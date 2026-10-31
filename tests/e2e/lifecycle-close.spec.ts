@@ -59,40 +59,22 @@ function alive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
 
-test("busy agent close keeps the pane through confirmation and Cancel; acceptance removes it", async ({ page, electronApp, runRoot, projectRoot }) => {
+test("closing a busy agent terminal is immediate, without a dialog", async ({ page, electronApp, runRoot }) => {
   const agent = await firstAgent(page);
   await workingAgent(page, runRoot, agent.id);
-  await mockLifecycleDialogs(electronApp, 1, true);
-  await clickTerminalClose(page, agent.id);
-  await expect.poll(() => lifecycleDialogs(electronApp).then((dialogs) => dialogs.length)).toBe(1);
-  const options = (await lifecycleDialogs(electronApp))[0];
-  expect(options.message).toBe(`Close terminal ${agent.id}?`);
-  expect(options.detail).toContain("active agent");
-  expect(options.detail).toContain(projectRoot);
-  expect(options.defaultId).toBe(1);
-  expect(await paneExists(page, agent.id)).toBe(true);
-  await answerLifecycleDialog(electronApp, 1);
-  await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((instances) => instances.map((instance) => instance.id)))).toContain(agent.id);
-  expect(await paneExists(page, agent.id)).toBe(true);
-  await answerLifecycleDialog(electronApp, 0);
+  await mockLifecycleDialogs(electronApp, 1);
   await clickTerminalClose(page, agent.id);
   await expect.poll(() => paneExists(page, agent.id)).toBe(false);
   await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((instances) => instances.map((instance) => instance.id)))).not.toContain(agent.id);
+  expect(await lifecycleDialogs(electronApp)).toHaveLength(0);
 });
 
-test("closing a long shell command discloses unknown activity and preserves it on Cancel", async ({ page, electronApp, projectRoot }) => {
+test("closing a shell with a long command stops it without a dialog", async ({ page, electronApp, projectRoot }) => {
   await firstAgent(page);
   const { instance, pid } = await shellCommand(page, projectRoot);
   await mockLifecycleDialogs(electronApp, 1);
-  const cancelled = await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), instance);
-  expect(cancelled).toEqual({ ok: false, cancelled: true });
-  expect(alive(pid)).toBe(true);
-  expect(await paneExists(page, instance.id)).toBe(true);
-  const options = (await lifecycleDialogs(electronApp))[0];
-  expect(options.detail).toContain("shell (command activity unknown)");
-  expect(options.detail).toContain("not a detach");
-  await answerLifecycleDialog(electronApp, 0);
   expect(await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), instance)).toEqual({ ok: true });
+  expect(await lifecycleDialogs(electronApp)).toHaveLength(0);
   await expect.poll(() => paneExists(page, instance.id)).toBe(false);
   await expect.poll(() => alive(pid), { timeout: 10_000 }).toBe(false);
 });
@@ -176,51 +158,32 @@ test("app quit closes an unfinished hook connection before stopping its terminal
   await expect.poll(() => alive(pid)).toBe(false);
 });
 
-test("normal app quit discloses all projects; Cancel preserves work and acceptance exits", async ({ page, electronApp, projectRoot, runRoot }) => {
+test("app quit closes every project without a dialog and stops their work", async ({ page, electronApp, projectRoot, runRoot }) => {
   await firstAgent(page);
-  const { instance, pid } = await shellCommand(page, projectRoot);
+  const { pid } = await shellCommand(page, projectRoot);
   const otherRoot = join(runRoot, "quit-other-project");
   mkdirSync(otherRoot, { recursive: true });
   writeFileSync(join(otherRoot, "other.txt"), "other project\n");
   await page.evaluate((path) => window.termina.projectOpenPath(path), otherRoot);
   const other = await shellCommand(page, otherRoot);
   await mockLifecycleDialogs(electronApp, 1);
+  const closed = electronApp.waitForEvent("close");
   // The fixture bypass is disabled only in this owned process for the real quit gate.
   await electronApp.evaluate(({ app }) => { process.env.NODE_ENV = "production"; app.quit(); });
-  await expect.poll(() => lifecycleDialogs(electronApp).then((dialogs) => dialogs.length)).toBe(1);
-  const options = (await lifecycleDialogs(electronApp))[0];
-  expect(options.message).toBe("Quit Termina?");
-  expect(options.detail).toContain(instance.id);
-  expect(options.detail).toContain(projectRoot);
-  expect(options.detail).toContain(other.instance.id);
-  expect(options.detail).toContain(otherRoot);
-  expect(alive(other.pid)).toBe(true);
-  expect(alive(pid)).toBe(true);
-  expect(await paneExists(page, instance.id)).toBe(true);
-  await answerLifecycleDialog(electronApp, 0);
-  const closed = electronApp.waitForEvent("close");
-  await electronApp.evaluate(({ app }) => { app.quit(); });
   await closed;
   await expect.poll(() => alive(pid), { timeout: 10_000 }).toBe(false);
   await expect.poll(() => alive(other.pid), { timeout: 10_000 }).toBe(false);
 });
 
-test("window close keeps work alive; later quit still confirms and stops it", async ({ page, electronApp, projectRoot }) => {
+test("window close keeps work alive; later quit stops it without a dialog", async ({ page, electronApp, projectRoot }) => {
   await firstAgent(page);
-  const { instance, pid } = await shellCommand(page, projectRoot);
+  const { pid } = await shellCommand(page, projectRoot);
   await mockLifecycleDialogs(electronApp, 1);
   await electronApp.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); });
   await expect.poll(() => electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0);
   expect(alive(pid)).toBe(true);
-  await electronApp.evaluate(({ app }) => { process.env.NODE_ENV = "production"; app.quit(); });
-  await expect.poll(() => lifecycleDialogs(electronApp).then((dialogs) => dialogs.length)).toBe(1);
-  const options = (await lifecycleDialogs(electronApp))[0];
-  expect(options.message).toBe("Quit Termina?");
-  expect(options.detail).toContain(instance.id);
-  expect(alive(pid)).toBe(true);
-  await answerLifecycleDialog(electronApp, 0);
   const closed = electronApp.waitForEvent("close");
-  await electronApp.evaluate(({ app }) => { app.quit(); });
+  await electronApp.evaluate(({ app }) => { process.env.NODE_ENV = "production"; app.quit(); });
   await closed;
   await expect.poll(() => alive(pid), { timeout: 10_000 }).toBe(false);
 });

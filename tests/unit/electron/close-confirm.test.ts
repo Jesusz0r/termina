@@ -80,15 +80,15 @@ describe("close consequence presentation", () => {
     expect(closeTaskText("  Fix\n the parser  ")).toBe("Fix the parser");
     expect(closeTaskText("a".repeat(300))).toBe("a".repeat(240) + "…");
     expect(closeTaskText(null)).toBeNull();
-    const options = closeConfirmation({ kind: "terminal", id: "term-1" }, [impact({ working: true, taskText: "Fix the parser" })])!;
+    const options = closeConfirmation({ kind: "project", root: "/one" }, [impact({ working: true, taskText: "Fix the parser" })])!;
     expect(options.detail).toContain("Task: Fix the parser");
     expect(options.detail).not.toContain("Task description unavailable");
   });
 
   it("does not ask for a clean idle agent, but shell activity is unknown", () => {
     expect(needsCloseConfirmation(impact())).toBe(false);
-    expect(closeConfirmation({ kind: "terminal", id: "term-1" }, [impact()])).toBeNull();
-    const options = closeConfirmation({ kind: "terminal", id: "term-1" }, [impact({ type: "shell" })])!;
+    expect(closeConfirmation({ kind: "interrupt", id: "term-1" }, [impact()])).toBeNull();
+    const options = closeConfirmation({ kind: "interrupt", id: "term-1" }, [impact({ type: "shell" })])!;
     expect(options.detail).toContain("command activity unknown");
     expect(options.message).toContain("term-1");
     expect(options.defaultId).toBe(1);
@@ -97,7 +97,7 @@ describe("close consequence presentation", () => {
   });
 
   it("names tasks, projects, children, checks, review, and candidate loss", () => {
-    const options = closeConfirmation({ kind: "app" }, [impact({ working: true, dispatchTask: "Fix the parser", childRunIds: ["bg-1", "bg-2"], verifying: true, changedFiles: 3 })], [{ projectRoot: "/two", count: 2, comparisonIds: ["cmp-1"] }])!;
+    const options = closeConfirmation({ kind: "project", root: "/one" }, [impact({ working: true, dispatchTask: "Fix the parser", childRunIds: ["bg-1", "bg-2"], verifying: true, changedFiles: 3 })], [{ projectRoot: "/two", count: 2, comparisonIds: ["cmp-1"] }])!;
     expect(options.detail).toContain("term-1 — dispatch worker — /one");
     for (const text of ["Fix the parser", "2 background child", "Verification in progress", "3 file(s) in Change Review", "2 candidate(s) in /two", "not reverted", "not guaranteed to stop", "not a detach"]) expect(options.detail).toContain(text);
   });
@@ -140,66 +140,31 @@ describe("main terminal close and interrupt gates", () => {
     expect(h.app.closeUserTerminal).not.toHaveBeenCalled();
   });
 
-  it("cancel preserves the terminal; acceptance closes exactly that target", async () => {
+  it("closes exactly that terminal immediately, without a dialog, even with live work", async () => {
     const h = harness();
-    h.showMessageBox.mockResolvedValueOnce({ response: 1 });
-    expect(await h.app.requestTerminalClose("term-1", 1)).toEqual({ ok: false, cancelled: true });
-    expect(h.first.closed).toBe(false);
-    expect(h.app.closeUserTerminal).not.toHaveBeenCalled();
+    h.children.set("term-1", ["bg-1"]);
+    h.app.verifyJobs.set("term-1", { child: { pid: 123 } });
     expect(await h.app.requestTerminalClose("term-1", 1)).toEqual({ ok: true });
+    expect(h.showMessageBox).not.toHaveBeenCalled();
     expect(h.app.closeUserTerminal).toHaveBeenCalledExactlyOnceWith("term-1");
     expect(h.second.closed).toBe(false);
   });
 
-  it("coalesces duplicate close requests into one confirmation", async () => {
+  it("a duplicate close request does not close the terminal twice", async () => {
     const h = harness();
-    const d = deferred();
-    h.showMessageBox.mockReturnValueOnce(d.promise);
     const first = h.app.requestTerminalClose("term-1", 1);
     const duplicate = h.app.requestTerminalClose("term-1", 1);
-    expect(first).toBe(duplicate);
-    expect(h.showMessageBox).toHaveBeenCalledTimes(1);
-    d.resolve({ response: 0 });
     expect(await first).toEqual({ ok: true });
+    expect(await duplicate).toMatchObject({ ok: false });
     expect(h.app.closeUserTerminal).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["document", "terminal", "project", "teardown", "children", "new run"])("fences a changed %s after confirmation", async (change) => {
+  it.each(["document", "teardown"])("refuses to close when the %s context is no longer current", async (change) => {
     const h = harness();
-    const d = deferred();
-    h.showMessageBox.mockReturnValueOnce(d.promise);
-    const request = h.app.requestTerminalClose("term-1", 1);
-    if (change === "document") h.app.target = {};
-    if (change === "terminal") h.terminals.set("term-1", { ...h.first, generation: 2 });
-    if (change === "project") h.projects.set("p1", { ...h.projects.get("p1")! });
+    if (change === "document") h.app.target = null;
     if (change === "teardown") h.app.switching.add("p1");
-    if (change === "children") h.children.set("term-1", ["bg-1"]);
-    if (change === "new run") h.first.currentRun = { id: "new-run" };
-    d.resolve({ response: 0 });
-    expect(await request).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(await h.app.requestTerminalClose("term-1", 1)).toMatchObject({ ok: false, error: expect.any(String) });
     expect(h.app.closeUserTerminal).not.toHaveBeenCalled();
-  });
-
-  it.each(["child", "verification"])("rejects a replaced %s even if its count stays the same", async (kind) => {
-    const h = harness();
-    h.children.set("term-1", ["bg-1"]);
-    h.app.verifyJobs.set("term-1", { child: { pid: 123 } });
-    const d = deferred();
-    h.showMessageBox.mockReturnValueOnce(d.promise);
-    const request = h.app.requestTerminalClose("term-1", 1);
-    if (kind === "child") h.children.set("term-1", ["bg-2"]);
-    else h.app.verifyJobs.set("term-1", { child: { pid: 456 } });
-    d.resolve({ response: 0 });
-    expect(await request).toMatchObject({ ok: false, error: expect.stringContaining("work changed") });
-    expect(h.app.closeUserTerminal).not.toHaveBeenCalled();
-  });
-
-  it("dialog failure fails closed and can be retried", async () => {
-    const h = harness();
-    h.showMessageBox.mockRejectedValueOnce(new Error("dialog unavailable"));
-    expect(await h.app.requestTerminalClose("term-1", 1)).toMatchObject({ ok: false, error: expect.stringContaining("dialog unavailable") });
-    expect(h.first.closed).toBe(false);
-    expect(await h.app.requestTerminalClose("term-1", 1)).toEqual({ ok: true });
   });
 
   it("uses live activity admission, not just the busy flag or a retained worker label", () => {
@@ -284,18 +249,19 @@ describe("main terminal close and interrupt gates", () => {
   });
 });
 
-describe("main project and quit consequence gates", () => {
-  it("allows native quit confirmation without a window, but fences a new document", async () => {
+describe("main project-close and quit gates", () => {
+  it("quit asks nothing about running work, only about unsaved editor buffers", async () => {
     const h = harness();
-    h.app.win = null;
-    h.app.target = null;
-    expect(await h.app.confirmCloseConsequences()).toBe(true);
-    expect(h.showMessageBox.mock.calls[0][0]).toMatchObject({ message: "Quit Termina?" });
-    h.showMessageBox.mockImplementationOnce(async () => { h.app.rendererGeneration++; return { response: 0 }; });
-    expect(await h.app.confirmCloseConsequences()).toBe(false);
+    h.projects.get("p2")!.worldlines.activeCandidates.mockResolvedValue(2);
+    expect(await h.app.confirmClose()).toBe(true);
+    expect(h.showMessageBox).not.toHaveBeenCalled();
+    expect(h.app.confirmUnsavedEditorBuffers).toHaveBeenCalledOnce();
+    expect(h.app.discardEditorDrafts).toHaveBeenCalledWith(["draft-token"]);
+    h.app.confirmUnsavedEditorBuffers.mockResolvedValueOnce({ ok: false, discardDraftTokens: [] });
+    expect(await h.app.confirmClose()).toBe(false);
   });
 
-  it("scopes project close, but quit includes background projects", async () => {
+  it("scopes project close to its own terminals and candidates, without a window too", async () => {
     const h = harness();
     h.projects.get("p2")!.worldlines.activeCandidates.mockResolvedValue(2);
     expect(await h.app.confirmCloseConsequences("p1")).toBe(true);
@@ -303,11 +269,13 @@ describe("main project and quit consequence gates", () => {
     expect(projectOptions.message).toBe("Close project /one?");
     expect(projectOptions.detail).toContain("term-1");
     expect(projectOptions.detail).not.toContain("term-2");
+    expect(projectOptions.detail).not.toContain("/two");
     expect(projectOptions.detail).toContain("Other projects remain open");
-    expect(await h.app.confirmCloseConsequences()).toBe(true);
-    const quitOptions = h.showMessageBox.mock.calls[1][1] as { detail: string };
-    expect(quitOptions.detail).toContain("term-2");
-    expect(quitOptions.detail).toContain("2 candidate(s) in /two");
+    h.app.win = null;
+    h.app.target = null;
+    expect(await h.app.confirmCloseConsequences("p1")).toBe(true);
+    h.showMessageBox.mockImplementationOnce(async () => { h.app.rendererGeneration++; return { response: 0 }; });
+    expect(await h.app.confirmCloseConsequences("p1")).toBe(false);
   });
 
   it("does not discard editor recovery copies after consequence cancellation", async () => {

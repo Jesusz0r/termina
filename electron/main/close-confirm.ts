@@ -53,17 +53,15 @@ function terminalDescription(impact: TerminalCloseImpact): string {
   return details.join("\n");
 }
 
-/** One presentation for terminal, project, and application lifecycle gates. */
+/** One presentation for the interrupt and project-close gates. */
 export function closeConfirmation(
-  scope: { kind: "terminal" | "interrupt"; id: string } | { kind: "project"; root: string } | { kind: "app" },
+  scope: { kind: "interrupt"; id: string } | { kind: "project"; root: string },
   terminals: TerminalCloseImpact[],
   candidates: CandidateCloseImpact[] = [],
 ): MessageBoxOptions | null {
   if (!candidates.some((candidate) => candidate.count > 0) && !terminals.some(needsCloseConfirmation)) return null;
   const interrupt = scope.kind === "interrupt";
-  const message = scope.kind === "project" ? `Close project ${scope.root}?`
-    : scope.kind === "app" ? "Quit Termina?"
-    : interrupt ? `Send Ctrl+C to ${scope.id}?` : `Close terminal ${scope.id}?`;
+  const message = scope.kind === "project" ? `Close project ${scope.root}?` : `Send Ctrl+C to ${scope.id}?`;
   const consequences = interrupt
     ? "This sends Ctrl+C to the terminal's foreground work; it does not close the terminal. Background child runs and separate verification commands are not directly stopped. If the owner exits, its background child runs are terminated."
     : "Closing ends the listed terminal sessions, stops their background child runs, and cancels their verification commands. Running commands are interrupted or terminated; separately detached processes are not guaranteed to stop. This is not a detach or a switch to background work. Files already written are not reverted. Terminal-local Change Review state is removed.";
@@ -73,13 +71,13 @@ export function closeConfirmation(
     details.push(`${candidate.count} candidate(s) in ${candidate.projectRoot} have source changes or session activity. Their work areas and activity will be discarded, except recovery files retained when cleanup cannot safely finish. Export anything you need before closing.`);
   }
   if (scope.kind === "project") details.push("Other projects remain open and keep running.");
-  if (scope.kind === "terminal" || interrupt) details.push("Other terminal tabs remain open, including separate dispatch workers.");
+  if (interrupt) details.push("Other terminal tabs remain open, including separate dispatch workers.");
   return {
     type: "warning",
     title: interrupt ? "Interrupt terminal" : "Close work",
     message,
     detail: details.join("\n\n"),
-    buttons: [interrupt ? "Send Ctrl+C" : scope.kind === "app" ? "Quit Termina" : scope.kind === "project" ? "Close project" : "Close terminal", "Cancel"],
+    buttons: [interrupt ? "Send Ctrl+C" : "Close project", "Cancel"],
     defaultId: 1,
     cancelId: 1,
   };

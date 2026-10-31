@@ -74,7 +74,7 @@ test.describe("Real background subagent lifecycle", () => {
   });
 
   for (const scope of ["terminal", "project", "app"] as const) {
-    test(`${scope} close discloses a real subagent, preserves it on Cancel and stops its command tree`, async ({ page, electronApp, projectRoot, runRoot }, testInfo) => {
+    test(`${scope} close stops a real subagent and its command tree (project close confirms first)`, async ({ page, electronApp, projectRoot, runRoot }, testInfo) => {
       await expect(page.locator("#splash")).toBeHidden();
       const owner = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.type === "agent")!;
       const eventsDir = join(runRoot, "events");
@@ -117,29 +117,29 @@ test.describe("Real background subagent lifecycle", () => {
       const otherIdentity = readSystemProcessIdentity(otherPid);
       expect(otherIdentity).not.toBeNull();
       await mockLifecycleDialogs(electronApp, 1);
-      const close = async () => {
-        if (scope === "terminal") return page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), owner);
-        if (scope === "project") return page.evaluate((id) => window.termina.projectClose(id), owner.projectId!);
-        await electronApp.evaluate(({ app }) => { process.env.NODE_ENV = "production"; app.quit(); });
-        await expect.poll(() => lifecycleDialogs(electronApp).then((dialogs) => dialogs.length)).toBe(1);
-        return { ok: false, cancelled: true };
-      };
-      expect(await close()).toMatchObject({ ok: false, cancelled: true });
-      const dialog = (await lifecycleDialogs(electronApp))[0];
-      expect(dialog.detail).toContain(`1 background child run(s): ${runId}`);
-      expect(dialog.detail).toContain(projectRoot);
-      expect(dialog.detail).toContain("stops their background child runs");
-      expect(dialog.defaultId).toBe(1);
-      expect(live()).toBe(true);
-      expect(readSubagentResultFile(eventsDir, owner.id, runId).status).toBe("missing");
-      expect((await page.evaluate(() => window.termina.getInstances())).some((instance) => instance.id === owner.id)).toBe(true);
-      await answerLifecycleDialog(electronApp, 0);
-      if (scope === "app") {
-        const closed = electronApp.waitForEvent("close");
-        await electronApp.evaluate(({ app }) => app.quit());
-        await closed;
-      } else {
+      if (scope === "project") {
+        // Project close is the remaining work-consequence gate; terminal close and quit are immediate.
+        const close = () => page.evaluate((id) => window.termina.projectClose(id), owner.projectId!);
+        expect(await close()).toMatchObject({ ok: false, cancelled: true });
+        const dialog = (await lifecycleDialogs(electronApp))[0];
+        expect(dialog.detail).toContain(`1 background child run(s): ${runId}`);
+        expect(dialog.detail).toContain(projectRoot);
+        expect(dialog.detail).toContain("stops their background child runs");
+        expect(dialog.defaultId).toBe(1);
+        expect(live()).toBe(true);
+        expect(readSubagentResultFile(eventsDir, owner.id, runId).status).toBe("missing");
+        expect((await page.evaluate(() => window.termina.getInstances())).some((instance) => instance.id === owner.id)).toBe(true);
+        await answerLifecycleDialog(electronApp, 0);
         expect(await close()).toMatchObject({ ok: true });
+      } else if (scope === "terminal") {
+        expect(await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), owner)).toEqual({ ok: true });
+      } else {
+        const closed = electronApp.waitForEvent("close");
+        await electronApp.evaluate(({ app }) => { process.env.NODE_ENV = "production"; app.quit(); });
+        await closed;
+      }
+      if (scope !== "app") {
+        expect(await lifecycleDialogs(electronApp)).toHaveLength(scope === "project" ? 2 : 0);
         await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((instances) => instances.map((instance) => instance.id)))).not.toContain(owner.id);
         expect((await page.evaluate(() => window.termina.getInstances())).some((instance) => instance.id === other.id)).toBe(true);
         expect(readSystemProcessIdentity(otherPid)).toBe(otherIdentity);

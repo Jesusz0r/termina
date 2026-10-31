@@ -1086,9 +1086,10 @@ terminal and leaves the candidate recoverable during the current app session.
 The candidate card can reopen the agent with the same candidate session. Discard is a
 comparison action.
 
-Before project switch or normal app quit, ask for confirmation when a candidate
-has source changes or session activity beyond its initial fork entry. Live
-candidates are intentionally not persistent. A confirmed close discards them.
+Before project close, ask for confirmation when a candidate has source changes
+or session activity beyond its initial fork entry. App quit does not ask; it
+discards live candidates like a confirmed close. Live candidates are
+intentionally not persistent.
 After a crash, recover any promotion journal first, then remove stale candidate
 processes, directories, sessions, controls,
 snapshot stores, and metadata.
@@ -1570,8 +1571,8 @@ evidence, runs; preflight and capture live in `bootstrap.ts`) and
 
 - Cancel pair creation at each phase.
 - Close one candidate terminal without silent discard.
-- Confirm before project switch or normal quit with candidate source or session
-  activity.
+- Confirm before project close with candidate source or session activity;
+  quit discards without asking.
 - Discard a live comparison.
 - Recover from killed agent, session worker, snapshot worker, Verify, and benchmark
   processes.

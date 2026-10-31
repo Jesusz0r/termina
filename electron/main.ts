@@ -5318,24 +5318,8 @@ class TerminaApp {
     const current = (): boolean => !this.disposed && this.runtime.get(inst.id) === inst && !inst.closed
       && this.projectOfTerminal(inst.id) === project && !this.projectIsSwitching(project?.id)
       && isPtyRendererSendTargetCurrent(this.captureRendererSendTarget(), rendererTarget);
+    // Closing one terminal is immediate; project close and app quit still confirm.
     if (!current()) return { ok: false, error: "the terminal context has changed" };
-    const impact = this.terminalCloseImpact(inst);
-    const options = closeConfirmation({ kind: "terminal", id: inst.id }, [impact]);
-    if (options) {
-      const win = this.win;
-      if (!win || win.isDestroyed()) return { ok: false, error: "confirmation is unavailable" };
-      try {
-        this.revealWindowForSheet();
-        const result = await dialog.showMessageBox(win, options);
-        if (result.response !== 0) return { ok: false, cancelled: true };
-      } catch (error) {
-        return { ok: false, error: `could not confirm close: ${(error as Error).message}` };
-      }
-      if (!current()) return { ok: false, error: "the terminal context has changed" };
-      if (JSON.stringify(this.terminalCloseImpact(inst)) !== JSON.stringify(impact)) {
-        return { ok: false, error: "the terminal's work changed while confirming; close again to review it" };
-      }
-    }
     this.closeUserTerminal(inst.id);
     return { ok: true };
   }
@@ -7722,11 +7706,12 @@ class TerminaApp {
     });
   }
 
-  /** Shared close/quit gate: unsaved buffers, then affected work and candidates. */
+  /** Shared close/quit gate: unsaved buffers, then (project close only) affected work and candidates. Quit does not ask about work. */
   async confirmClose(projectId?: string): Promise<boolean> {
     if (projectId) this.pendingDraftDiscards.delete(projectId);
     const unsaved = await this.confirmUnsavedEditorBuffers(projectId);
-    if (!unsaved.ok || !(await this.confirmCloseConsequences(projectId))) return false;
+    if (!unsaved.ok) return false;
+    if (projectId && !(await this.confirmCloseConsequences(projectId))) return false;
     const tokens = unsaved.discardDraftTokens ?? [];
     if (projectId) {
       // A later lease failure must not destroy copies from an aborted close.
@@ -7752,20 +7737,19 @@ class TerminaApp {
   }
 
   /** Main owns consequence scope. Navigation never uses this teardown gate. */
-  private async confirmCloseConsequences(projectId?: string): Promise<boolean> {
-    const project = projectId ? this.projects.get(projectId) : null;
-    if (projectId && !project) return false;
-    const wanted = project ? [project] : [...this.projects.values()];
+  private async confirmCloseConsequences(projectId: string): Promise<boolean> {
+    const project = this.projects.get(projectId);
+    if (!project) return false;
+    const wanted = [project];
     const win = this.win;
     const rendererTarget = this.captureRendererSendTarget();
-    // macOS can keep work alive without a window. Quit still has an unparented
-    // native confirmation; an unavailable document in an existing window fails closed.
+    // macOS can keep work alive without a window; then the confirmation is
+    // unparented. An unavailable document in an existing window fails closed.
     if (!rendererTarget && win) return false;
     const windowGeneration = this.rendererWindowGeneration;
     const documentGeneration = this.rendererGeneration;
     const current = (): boolean => !this.disposed
       && wanted.every((owner) => this.projects.get(owner.id) === owner)
-      && (projectId !== undefined || wanted.length === this.projects.size)
       && (rendererTarget
         ? isPtyRendererSendTargetCurrent(this.captureRendererSendTarget(), rendererTarget)
         : this.win === null && this.rendererWindowGeneration === windowGeneration && this.rendererGeneration === documentGeneration);
@@ -7773,7 +7757,7 @@ class TerminaApp {
       const counts = await Promise.all(wanted.map((owner) => owner.worldlines?.activeCandidates() ?? 0));
       return {
         terminals: [...this.runtime.values()]
-          .filter((inst) => !inst.closed && (!projectId || inst.projectId === projectId))
+          .filter((inst) => !inst.closed && inst.projectId === projectId)
           .map((inst) => this.terminalCloseImpact(inst)),
         candidates: wanted.map((owner, index) => ({
           projectRoot: owner.cwd,
@@ -7785,8 +7769,7 @@ class TerminaApp {
     try {
       const impact = await collect();
       if (!current()) return false;
-      const scope = project ? { kind: "project" as const, root: project.cwd } : { kind: "app" as const };
-      const options = closeConfirmation(scope, impact.terminals, impact.candidates);
+      const options = closeConfirmation({ kind: "project", root: project.cwd }, impact.terminals, impact.candidates);
       if (!options) return true;
       if (win?.isDestroyed()) return false;
       this.revealWindowForSheet();

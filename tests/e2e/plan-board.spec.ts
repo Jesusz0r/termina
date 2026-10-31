@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameS
 import type { Terminal } from "@xterm/xterm";
 import { parseSidecarRecord } from "../../electron/sidecar.ts";
 import { readSystemProcessIdentity } from "../../shared/process-identity.ts";
-import { answerLifecycleDialog, lifecycleDialogs, mockLifecycleDialogs } from "./lifecycle-dialog.ts";
+import { lifecycleDialogs, mockLifecycleDialogs } from "./lifecycle-dialog.ts";
 
 /**
  * Plans travel through the real agent → sidecar → main → plan:update path.
@@ -484,7 +484,7 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     await testInfo.attach("abrupt-dispatch-exit", { body: JSON.stringify({ workerId, pid, identity, interrupted, attention, retry }, null, 2), contentType: "application/json" });
   });
 
-  test("closing an executing dispatch discloses its task, preserves Cancel and stops the actual command", async ({ page, runRoot, electronApp }, testInfo) => {
+  test("closing an executing dispatch closes immediately and stops the actual command", async ({ page, runRoot, electronApp }, testInfo) => {
     await expect(page.locator("#splash")).toBeHidden();
     const ownerId = await activeInstanceId(page);
     const taskText = "Run a bounded hello.txt check";
@@ -509,21 +509,9 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     expect(alive()).toBe(true);
     const worker = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === workerId)!;
     expect(worker).toMatchObject({ busy: true, dispatchWorker: true });
-    await mockLifecycleDialogs(electronApp, 1, true);
-    const cancelled = page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), worker);
-    await expect.poll(() => lifecycleDialogs(electronApp).then((dialogs) => dialogs.length)).toBe(1);
-    const options = (await lifecycleDialogs(electronApp))[0]!;
-    expect(options.message).toBe(`Close terminal ${workerId}?`);
-    expect(options.detail).toContain("dispatch worker");
-    expect(options.detail).toContain(taskText);
-    expect(options.detail).toContain(worker.cwd);
-    expect(alive()).toBe(true);
-    await answerLifecycleDialog(electronApp, 1);
-    expect(await cancelled).toEqual({ ok: false, cancelled: true });
-    expect(alive()).toBe(true);
-    expect((await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]?.workerId).toBe(workerId);
-    await answerLifecycleDialog(electronApp, 0);
+    await mockLifecycleDialogs(electronApp, 1);
     expect(await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), worker)).toEqual({ ok: true });
+    expect(await lifecycleDialogs(electronApp)).toHaveLength(0);
     await expect.poll(alive).toBe(false);
     await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBeTruthy();
     await testInfo.attach("dispatch-at-close", { body: JSON.stringify({
@@ -545,7 +533,7 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("incomplete");
     const retry = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]!;
     expect(retry.dispatchResult!.workerId).not.toBe(workerId);
-    await testInfo.attach("executing-dispatch-close", { body: JSON.stringify({ options, workerId, pid, interrupted, retry }, null, 2), contentType: "application/json" });
+    await testInfo.attach("executing-dispatch-close", { body: JSON.stringify({ workerId, pid, interrupted, retry }, null, 2), contentType: "application/json" });
   });
 
   test("mid-run credential rejection retains failed attention; TUI login admits an explicit retry", async ({ page, runRoot }, testInfo) => {

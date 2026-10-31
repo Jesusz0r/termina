@@ -2,12 +2,11 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test, expect, launchOwnedElectron, closeOwnedElectron } from "./fixtures.ts";
 import { quoteShellArg } from "../../shared/terminal-control.ts";
-import { mockLifecycleDialogs, lifecycleDialogs, answerLifecycleDialog } from "./lifecycle-dialog.ts";
 
 const executablePath = resolve(process.env.TERMINA_E2E_PACKAGED_EXECUTABLE
   ?? `release/mac${process.arch === "arm64" ? "-arm64" : ""}/Termina.app/Contents/MacOS/Termina`);
 
-test("packaged Termina cancels quit, then exits with a live terminal and an unfinished hook", async ({ runRoot, projectRoot }) => {
+test("packaged Termina quits without a dialog and stops a live terminal and an unfinished hook", async ({ runRoot, projectRoot }) => {
   test.skip(process.platform !== "darwin" || !existsSync(executablePath), "Build the macOS app with electron-builder --mac --dir first");
   const env: Record<string, string> = {
     ...process.env,
@@ -39,14 +38,8 @@ test("packaged Termina cancels quit, then exits with a live terminal and an unfi
     });
     await expect.poll(() => existsSync(pidFile)).toBe(true);
     const pid = Number(readFileSync(pidFile, "utf8"));
-    await mockLifecycleDialogs(app, 1);
-    await app.evaluate(({ app }) => { process.env.NODE_ENV = "production"; app.quit(); });
-    await expect.poll(() => lifecycleDialogs(app).then((dialogs) => dialogs.length)).toBe(1);
-    expect((await lifecycleDialogs(app))[0]!.message).toBe("Quit Termina?");
-    expect(() => process.kill(pid, 0)).not.toThrow();
-    await answerLifecycleDialog(app, 0);
     const closed = app.waitForEvent("close");
-    await app.evaluate(({ app }) => app.quit());
+    await app.evaluate(({ app }) => { process.env.NODE_ENV = "production"; app.quit(); });
     await closed;
     await expect.poll(() => { try { process.kill(pid, 0); return true; } catch { return false; } }).toBe(false);
   } finally {
