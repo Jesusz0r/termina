@@ -1,9 +1,11 @@
 # Computer use
 
-> **Status:** in progress, revised 2026-10-31. The macOS desktop slice is
-> PR #483; the browser slice is PR #482, stacked on it. Not shipped. Do not cite it from the user guide, the website, or
-> `docs/reference/AGENT-CORE.md` until a slice has shipped. When a slice
-> ships, change this status in the same change.
+> **Status:** shipping in v0.1.73. Both slices are in `agent-core`, and the
+> release build stages `agent-browser` and `agent-desktop` into
+> `resources/bin`. Not yet smoke-tested by hand on macOS (Accessibility
+> grant, a real app window) and without a picker E2E. Do not cite it from
+> the user guide, the website, or `docs/reference/AGENT-CORE.md` until that
+> smoke test has run.
 
 ## Decision
 
