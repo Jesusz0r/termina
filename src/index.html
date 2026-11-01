@@ -18,6 +18,12 @@
         background: #1e1e1e;
         color: #d4d4d4;
       }
+      .brand-sprite {
+        position: absolute;
+        width: 0;
+        height: 0;
+        overflow: hidden;
+      }
       #splash {
         position: fixed;
         inset: 0;
@@ -59,8 +65,25 @@
     </style>
   </head>
   <body>
+    <svg class="brand-sprite" aria-hidden="true" focusable="false">
+      <symbol id="termina-mark" viewBox="0 0 1024 1024">
+        <defs>
+          <mask id="termina-mark-ring" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+            <rect width="1024" height="1024" fill="#fff" />
+            <circle cx="300" cy="708" r="30" fill="#000" />
+          </mask>
+        </defs>
+        <g mask="url(#termina-mark-ring)">
+          <path d="M300 316 L548 512 L300 708" fill="none" stroke="currentColor" stroke-width="76" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="300" cy="316" r="62" fill="currentColor" />
+          <circle cx="300" cy="708" r="50" fill="none" stroke="currentColor" stroke-width="40" />
+          <circle cx="548" cy="512" r="88" fill="currentColor" />
+          <rect x="640" y="652" width="168" height="64" rx="14" fill="currentColor" />
+        </g>
+      </symbol>
+    </svg>
     <div id="splash">
-      <svg class="brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><line x1="180" y1="636" x2="650" y2="636" stroke="currentColor" stroke-opacity="0.35" stroke-width="56" stroke-linecap="round"/><circle cx="250" cy="636" r="54" fill="currentColor"/><circle cx="410" cy="636" r="54" fill="currentColor"/><circle cx="568" cy="636" r="70" fill="currentColor"/><path d="M568 636Q612 566 692 506" fill="none" stroke="currentColor" stroke-width="56" stroke-linecap="round"/><circle cx="800" cy="420" r="62" fill="none" stroke="currentColor" stroke-width="50"/></svg>
+      <svg class="brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#termina-mark" /></svg>
       <div class="pulse"></div>
       <div class="hint">starting…</div>
     </div>
@@ -80,7 +103,7 @@
         </aside>
         <div id="explorer">
           <div class="explorer-header">
-            <svg class="header-logo brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><line x1="180" y1="636" x2="650" y2="636" stroke="currentColor" stroke-opacity="0.35" stroke-width="56" stroke-linecap="round"/><circle cx="250" cy="636" r="54" fill="currentColor"/><circle cx="410" cy="636" r="54" fill="currentColor"/><circle cx="568" cy="636" r="70" fill="currentColor"/><path d="M568 636Q612 566 692 506" fill="none" stroke="currentColor" stroke-width="56" stroke-linecap="round"/><circle cx="800" cy="420" r="62" fill="none" stroke="currentColor" stroke-width="50"/></svg>
+            <svg class="header-logo brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#termina-mark" /></svg>
             <span class="explorer-title">Files</span>
             <button type="button" id="btn-min-explorer" class="pane-toggle" title="Minimize explorer" aria-label="Minimize explorer">–</button>
           </div>
@@ -208,7 +231,7 @@
             </div>
             <template id="editor-empty-template">
               <div class="editor-empty">
-                <svg class="empty-logo brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><line x1="180" y1="636" x2="650" y2="636" stroke="currentColor" stroke-opacity="0.35" stroke-width="56" stroke-linecap="round"/><circle cx="250" cy="636" r="54" fill="currentColor"/><circle cx="410" cy="636" r="54" fill="currentColor"/><circle cx="568" cy="636" r="70" fill="currentColor"/><path d="M568 636Q612 566 692 506" fill="none" stroke="currentColor" stroke-width="56" stroke-linecap="round"/><circle cx="800" cy="420" r="62" fill="none" stroke="currentColor" stroke-width="50"/></svg>
+                <svg class="empty-logo brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#termina-mark" /></svg>
                 <div class="empty-title">Termina</div>
                 <div class="empty-sub empty-welcome">
                   Open a folder to start — the agent edits live beside its terminal.
