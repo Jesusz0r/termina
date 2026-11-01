@@ -24,9 +24,9 @@ A virtual machine is a different product. Do not ship one in this plan.
 
 The product also approved a separate **macOS desktop slice** on 2026-10-31:
 `agent-core/main/desktop.ts` over the native `agent-desktop` CLI. It is
-opt-in, macOS-primary-only, per-app and per-action approved, and is not part
-of the browser owner. The browser must remain headless and must not drive
-the desktop.
+opt-in, macOS-primary-only, per-app observation and input approved, and is
+not part of the browser owner. The browser must remain headless and must not
+drive the desktop.
 
 ## Do not build
 
@@ -89,8 +89,10 @@ Approved 2026-10-31 as a separate owner, not as part of the browser.
 - No slash command or enable flag: the model decides when a task needs a
   native app and calls the tool. The approvals below are the control.
   `/clear` clears approved apps and refs.
-- Per-app observation approval, plus a separate approval for
-  `click`, `type`, `set_value`, `press`, and `scroll`.
+- Per-app observation approval, plus one per-app input approval for
+  `click`, `type`, `set_value`, `press`, and `scroll`. Approving input for
+  an app covers every later action on it until `/clear`; approve once
+  covers a single action.
 - No screenshots, clipboard, notifications, app/window lifecycle, pointer
   input, or headed mode. Termina's own window is blocked by the requested
   name and by the app `agent-desktop` resolved (`Electron` in development).
@@ -110,8 +112,8 @@ These stay true after the first slice. Do not describe the slice as
 closing them.
 
 - The macOS desktop tool is unsandboxed and operates under the user's
-  Accessibility permission. Per-app and per-action approval is the control;
-  it is not a sandbox.
+  Accessibility permission. One observation approval plus one input
+  approval per app is the control; it is not a sandbox.
 - macOS grants Accessibility to the responsible app, Termina. The grant
   likely also reaches the agent's `bash` and the terminal shells
   (`osascript`, System Events), which have no per-app approval. Confirm
@@ -128,8 +130,8 @@ closing them.
   bash. The profile is not a secret from the agent. It is isolated from
   the user's browser, from promotion, and from the browser child.
 - The browser reaches the host's loopback and private network, unlike
-  `fetch`. The per-action ask with the full origin is the control. Do not
-  describe the browser as network-isolated.
+  `fetch`. The per-origin approval, which shows scheme, host, and port in
+  full, is the control. Do not describe the browser as network-isolated.
 - A SIGKILLed agent leaves its browser state directory (cookies,
   downloads) and `/tmp/tb-*` behind until the OS temp reaper runs; the
   daemon stops itself after 5 idle minutes.
@@ -147,9 +149,10 @@ confinement rule cannot hold for a Chrome driver.
 - Owner: `agent-core/main/browser.ts` over `agent-browser` v0.41.0,
   staged checksum-pinned into `resources/bin` with its Apache-2.0 and
   axe-core licenses by `scripts/prepare-native-tools.ts`. Spawned only
-  through `agent-core/main/native-cli.ts`. `browser` is in
-  `KERNEL_TOOL_NAMES`. The MCP surface (29 tools, about 82 KB of schema)
-  is not used.
+  through `agent-core/main/native-cli.ts`, except the process-exit
+  `closeSync`, which cannot await and uses one bounded synchronous spawn.
+  `browser` is in `KERNEL_TOOL_NAMES`. The MCP surface (29 tools, about
+  82 KB of schema) is not used.
 - Offered on macOS and Linux to interactive primary sessions. Absent from
   print runs, subagents, read-only sessions, and worldline candidates
   (they auto-approve, and Chrome cannot start inside the candidate
@@ -178,14 +181,16 @@ confinement rule cannot hold for a Chrome driver.
   file URL, upload, download path, tab, or raw flag. `press` refuses
   paste chords (`Meta+v`, `Control+v`, `Shift+Insert`); text enters only
   through `fill`/`type`, which the user approved.
-- Approval: `open`, `click`, `fill`, `type`, and `press` ask every time
-  through `queueApproval`, with Deny and Approve once only. The prompt
-  shows scheme, host, and port in full; path and typed text are
-  display-capped. A click on a ref names its role and label. `snapshot`,
-  `get`, and `wait` do not ask, and refuse until an approved `open` has
-  loaded a page. Denial executes nothing. Without a local picker the call
-  is denied, never left waiting. `TERMINA_CORE_APPROVE=all` does not skip
-  these asks; it only sets bash's permission mode.
+- Approval: `open`, `click`, `fill`, `type`, and `press` go through
+  `queueApproval` with Deny, Approve once, and Allow this origin. Approving
+  an origin covers navigation and page input on it until `/clear`; approve
+  once covers a single action. The prompt shows scheme, host, and port in
+  full; path and typed text are display-capped. A click on a ref names its
+  role and label. `snapshot`, `get`, and `wait` do not ask, and refuse until
+  an approved `open` has loaded a page. Denial executes nothing. Without a
+  local picker the call is denied, never left waiting.
+  `TERMINA_CORE_APPROVE=all` does not skip these asks; it only sets bash's
+  permission mode.
 - Page guard: the page stays on the origin of the last approved `open`.
   A redirect to another origin fails and leaves a blank page. Before
   every read and after every action, extra tabs (popups) are closed and

@@ -139,6 +139,22 @@ describe("desktop tool", () => {
     expect(s.isAppApproved("Finder")).toBe(false);
   });
 
+  it("remembers one input approval per app until reset, apart from observation", () => {
+    const s = session();
+    expect(s.isInputApproved("Finder")).toBe(false);
+    s.approveInput("Finder");
+    // The same app, whatever its case, keeps the approval for later actions.
+    expect(s.isInputApproved("Finder")).toBe(true);
+    expect(s.isInputApproved("finder")).toBe(true);
+    // Input approval covers one app and never implies observation.
+    expect(s.isInputApproved("Google Chrome")).toBe(false);
+    expect(s.isAppApproved("Finder")).toBe(false);
+    s.approveApp("Finder");
+    s.reset();
+    expect(s.isInputApproved("Finder")).toBe(false);
+    expect(s.isAppApproved("Finder")).toBe(false);
+  });
+
   it("formats permission errors and does not manufacture a snapshot", async () => {
     const s = session();
     const failed = await s.run(request({ action: "get", ref: "@s1:e1", property: "text" }));

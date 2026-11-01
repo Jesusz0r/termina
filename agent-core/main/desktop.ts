@@ -601,6 +601,7 @@ export class DesktopSession {
   private readonly timeoutMs: number;
   private readonly snapshots = new Map<string, DesktopSnapshot>();
   private readonly approvedApps = new Set<string>();
+  private readonly approvedInputApps = new Set<string>();
 
   constructor(options: DesktopSessionOptions) {
     this.binaryPath = options.binaryPath;
@@ -611,10 +612,11 @@ export class DesktopSession {
     ensurePrivateDirectory(options.stateRoot);
   }
 
-  /** Drop refs and app approvals; `/clear` starts the next task from nothing. */
+  /** Drop refs, app approvals and app input approvals; `/clear` starts the next task from nothing. */
   reset(): void {
     this.snapshots.clear();
     this.approvedApps.clear();
+    this.approvedInputApps.clear();
   }
 
   approveApp(app: string): void {
@@ -623,6 +625,15 @@ export class DesktopSession {
 
   isAppApproved(app: string): boolean {
     return this.approvedApps.has(normalizeApp(app));
+  }
+
+  /** One input approval per app covers click, type, set_value, press and scroll until `/clear`. */
+  approveInput(app: string): void {
+    this.approvedInputApps.add(normalizeApp(app));
+  }
+
+  isInputApproved(app: string): boolean {
+    return this.approvedInputApps.has(normalizeApp(app));
   }
 
   appForSnapshot(snapshotId: string): string | null {
@@ -647,9 +658,10 @@ export class DesktopSession {
 
   async run(request: DesktopRequest, shouldStop?: () => boolean): Promise<DesktopRunResult> {
     const argv = desktopArgv(request);
-    const waitBudget = request.action === "wait" && "timeoutMs" in request
-      ? request.timeoutMs + DESKTOP_TIMEOUT_GRACE_MS
-      : this.timeoutMs;
+    // The CLI's own timeout must fire first so its structured error, including
+    // the retry disposition, reaches the model instead of our kill.
+    const requestedTimeout = "timeoutMs" in request ? request.timeoutMs : undefined;
+    const waitBudget = requestedTimeout === undefined ? this.timeoutMs : requestedTimeout + DESKTOP_TIMEOUT_GRACE_MS;
     const result = await runNativeCli(this.binaryPath, argv, {
       cwd: this.stateRoot,
       env: nativeCliEnv(this.cwd, {

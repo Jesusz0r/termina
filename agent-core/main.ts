@@ -204,6 +204,7 @@ import {
 } from "./main/desktop.ts";
 import {
   BrowserSession,
+  browserApprovalOrigin,
   browserApprovalPrompt,
   browserRequestNeedsApproval,
   browserToolDefinition,
@@ -1433,12 +1434,18 @@ async function confirmDesktopObservationNow(session: DesktopSession, app: string
   return true;
 }
 
-async function confirmDesktopActionNow(request: DesktopRequest, app: string): Promise<boolean> {
+async function confirmDesktopActionNow(session: DesktopSession, request: DesktopRequest, app: string): Promise<boolean> {
+  if (session.isInputApproved(app)) return true;
   if (!surface?.active()) return false;
-  const line = await approvalPicker.ask(`Approve desktop action? ${desktopRequestLabel(request)} (App: ${app})`, [
+  const line = await approvalPicker.ask(`Approve desktop input? ${desktopRequestLabel(request)} (App: ${app})`, [
     { name: "Deny", hint: "do not run this action", submit: "/approve deny" },
     { name: "Approve once", hint: "run this action once", submit: "/approve once" },
+    { name: "Allow input for this app", hint: "click, type, press and scroll on this app until /clear", submit: "/approve desktop-input" },
   ]);
+  if (line === "/approve desktop-input") {
+    session.approveInput(app);
+    return true;
+  }
   return line === "/approve once";
 }
 
@@ -1467,7 +1474,7 @@ async function confirmDesktopCall(use: ToolUse): Promise<{ ok: true } | { ok: fa
         outcome = { ok: false, error: `error: ${app} has no approved observation; snapshot it first` };
         return false;
       }
-      const approved = await confirmDesktopActionNow(request, app);
+      const approved = await confirmDesktopActionNow(session, request, app);
       outcome = approved ? { ok: true } : { ok: false, error: "error: desktop action denied" };
       return approved;
     }
@@ -1500,7 +1507,7 @@ function ensureBrowserSession(): BrowserSession | { error: string } {
   }
 }
 
-/** open/click/fill/type/press ask every time; there is no allow-all choice. */
+/** open/click/fill/type/press ask once per origin; approving an origin covers it until `/clear`. */
 async function confirmBrowserCall(use: ToolUse): Promise<{ ok: true } | { ok: false; error: string }> {
   const parsed = parseBrowserRequest(use.input);
   if (!parsed.ok) return { ok: false, error: `error: ${parsed.error}` };
@@ -1510,6 +1517,8 @@ async function confirmBrowserCall(use: ToolUse): Promise<{ ok: true } | { ok: fa
   const refused = session.admit(request);
   if (refused) return { ok: false, error: `error: ${refused}` };
   if (!browserRequestNeedsApproval(request)) return { ok: true };
+  const origin = browserApprovalOrigin(request, session.pageOrigin);
+  if (origin !== null && session.isOriginApproved(origin)) return { ok: true };
   if (!surface?.active()) return { ok: false, error: "error: browser actions need an interactive approval" };
   const ref = "selector" in request && request.selector?.startsWith("@") ? session.refLabel(request.selector) : null;
   const question = browserApprovalPrompt(request, session.pageOrigin, ref);
@@ -1518,8 +1527,11 @@ async function confirmBrowserCall(use: ToolUse): Promise<{ ok: true } | { ok: fa
     const line = await approvalPicker.ask(question, [
       { name: "Deny", hint: "do not run this browser action", submit: "/approve deny" },
       { name: "Approve once", hint: "run this browser action once", submit: "/approve once" },
+      { name: "Allow this origin", hint: "navigate and type on this origin until /clear", submit: "/approve browser-origin" },
     ]);
-    approved = line === "/approve once" && browserSession === session;
+    const allowed = browserSession === session && (line === "/approve once" || line === "/approve browser-origin");
+    if (allowed && line === "/approve browser-origin" && origin !== null) session.approveOrigin(origin);
+    approved = allowed;
     return approved;
   });
   return approved ? { ok: true } : { ok: false, error: "error: browser action denied" };

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { isRecord } from "../../../shared/guards.ts";
 import {
   BrowserSession,
+  browserApprovalOrigin,
   browserApprovalPrompt,
   browserRequestLabel,
   browserRequestNeedsApproval,
@@ -186,6 +187,19 @@ describe("browser tool", () => {
     expect(existsSync(stateRoot)).toBe(false);
     expect(session.isClosed).toBe(true);
     expect(session.admit(request({ action: "open", url: "http://localhost:3000" }))).toContain("closed");
+  });
+
+  it("scopes an approved origin to itself and drops it on close", async () => {
+    const session = browser();
+    // open covers the requested URL's origin; page actions cover the page's origin.
+    expect(browserApprovalOrigin(request({ action: "open", url: "http://localhost:3000/app?tab=2" }), null)).toBe("http://localhost:3000");
+    expect(browserApprovalOrigin(request({ action: "click", selector: "#go" }), "http://localhost:3000")).toBe("http://localhost:3000");
+    expect(session.isOriginApproved("http://localhost:3000")).toBe(false);
+    session.approveOrigin("http://localhost:3000");
+    expect(session.isOriginApproved("http://localhost:3000")).toBe(true);
+    expect(session.isOriginApproved("http://localhost:4000")).toBe(false);
+    await session.close();
+    expect(session.isOriginApproved("http://localhost:3000")).toBe(false);
   });
 
   it("fails a redirect to an origin the user did not approve and leaves a blank page", async () => {
