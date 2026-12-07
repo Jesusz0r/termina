@@ -34,30 +34,24 @@ pub(crate) fn promotion_symlink_at(target: &CStr, parent: RawFd, name: &CStr) ->
 /// Read directory names through a descriptor. `std::fs::read_dir` is not
 /// suitable for this boundary because it would re-resolve the directory by
 /// pathname after an ancestor swap.
-pub(crate) fn promotion_clear_errno() {
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+unsafe fn errno_ptr() -> *mut libc::c_int {
     #[cfg(target_os = "linux")]
-    unsafe {
-        *libc::__errno_location() = 0;
-    }
+    unsafe { libc::__errno_location() }
     #[cfg(target_os = "macos")]
-    unsafe {
-        *libc::__error() = 0;
-    }
+    unsafe { libc::__error() }
+}
+
+pub(crate) fn promotion_clear_errno() {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    unsafe { *errno_ptr() = 0; }
 }
 
 pub(crate) fn promotion_errno() -> i32 {
-    #[cfg(target_os = "linux")]
-    unsafe {
-        *libc::__errno_location()
-    }
-    #[cfg(target_os = "macos")]
-    unsafe {
-        *libc::__error()
-    }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    unsafe { *errno_ptr() }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    {
-        0
-    }
+    { 0 }
 }
 
 /// One descriptor-relative directory stream. Keeping the `DIR *` open while

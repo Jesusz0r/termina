@@ -44,11 +44,8 @@ export class ProviderSseError extends Error {
   }
 }
 
-const SSE_ENCODER = new TextEncoder();
-
-
 function sseUtf8Bytes(value: string): number {
-  return SSE_ENCODER.encode(value).byteLength;
+  return Buffer.byteLength(value, "utf8");
 }
 
 
@@ -105,22 +102,24 @@ function takeSseEvents(
   flush: boolean,
   filter?: (event: Record<string, unknown>) => boolean,
 ): SseBufferState {
+  let pos = 0;
   let nl: number;
-  while ((nl = buffer.indexOf("\n")) !== -1) {
-    const rawLine = buffer.slice(0, nl);
+  while ((nl = buffer.indexOf("\n", pos)) !== -1) {
+    const rawLine = buffer.slice(pos, nl);
     const line = rawLine.trim();
-    buffer = buffer.slice(nl + 1);
+    pos = nl + 1;
     bufferBytes -= sseUtf8Bytes(rawLine) + 1;
     pushSseLine(line, state, filter);
   }
+  const rest = pos > 0 ? buffer.slice(pos) : buffer;
   if (flush) {
-    const tail = buffer.trim();
+    const tail = rest.trim();
     // Ignore a non-data tail at EOF exactly like the line loop does: a
     // truncated final line is not an event.
     if (tail && tail.startsWith("data:")) pushSseLine(tail, state, filter);
     return { buffer: "", bytes: 0 };
   }
-  return { buffer, bytes: Math.max(0, bufferBytes) };
+  return { buffer: rest, bytes: Math.max(0, bufferBytes) };
 }
 
 

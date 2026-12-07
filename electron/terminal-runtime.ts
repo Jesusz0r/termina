@@ -247,8 +247,19 @@ export class TerminalRuntime {
   }
 
   finishMutation(streamId: string, requestId?: string): void {
+    if (requestId !== undefined) {
+      const key = JSON.stringify([streamId, requestId]);
+      const action = this.mutations.get(key);
+      if (action && action.streamId === streamId) {
+        this.mutations.delete(key);
+        action.release?.();
+        action.release = null;
+      }
+      this.resolveWindowClose();
+      return;
+    }
     for (const [key, action] of this.mutations) {
-      if (action.streamId !== streamId || (requestId !== undefined && key !== JSON.stringify([streamId, requestId]))) continue;
+      if (action.streamId !== streamId) continue;
       this.mutations.delete(key);
       action.release?.();
       action.release = null;

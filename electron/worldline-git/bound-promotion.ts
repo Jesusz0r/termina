@@ -5,7 +5,7 @@
  * electron/worldline-git.ts (issue #38).
  */
 import { coreClient } from "./core-process.js";
-import { lstatSync } from "node:fs";
+import { lstat } from "node:fs/promises";
 
 
 /** Decimal device/inode identity used by the native promotion boundary. */
@@ -257,7 +257,7 @@ export async function boundPromotionOpenDirectory(options: {
 }): Promise<PromotionFsIdentity> {
   let expectedIdentity = options.expectedIdentity;
   if (!expectedIdentity && !options.capability) {
-    const metadata = lstatSync(options.path, { bigint: true });
+    const metadata = await lstat(options.path, { bigint: true });
     if (!metadata.isDirectory() || metadata.isSymbolicLink()) throw new Error("bound promotion directory is not a real directory");
     expectedIdentity = { dev: String(metadata.dev), ino: String(metadata.ino) };
   }

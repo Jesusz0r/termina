@@ -652,10 +652,6 @@ export class DesktopSession {
     return null;
   }
 
-  windowTitleForSnapshot(snapshotId: string): string | undefined {
-    return this.snapshots.get(snapshotId)?.windowTitle;
-  }
-
   async run(request: DesktopRequest, shouldStop?: () => boolean): Promise<DesktopRunResult> {
     const argv = desktopArgv(request);
     // The CLI's own timeout must fire first so its structured error, including

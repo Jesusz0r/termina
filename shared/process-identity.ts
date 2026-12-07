@@ -2,6 +2,40 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { platform } from "node:os";
 
+let cachedBootId: string | null | undefined;
+
+/**
+ * Best-effort stable boot identity for launch-scoping quarantine markers.
+ * Linux reads the kernel boot id file; macOS reads kern.boottime; anything
+ * else (or any failure) yields null and markers fall back to pid-only
+ * binding. Cached: a process never crosses a reboot.
+ */
+export function currentBootId(): string | null {
+  if (cachedBootId !== undefined) return cachedBootId;
+  cachedBootId = null;
+  try {
+    if (process.platform === "linux") {
+      const raw = readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim().toLowerCase();
+      if (/^[0-9a-f-]{8,128}$/.test(raw)) cachedBootId = raw;
+    } else if (process.platform === "darwin") {
+      for (const sysctl of ["/usr/sbin/sysctl", "sysctl"]) {
+        try {
+          const raw = execFileSync(sysctl, ["-n", "kern.boottime"], { encoding: "utf8", timeout: 5000 }).trim();
+          if (raw.length > 0 && raw.length <= 256) {
+            cachedBootId = raw;
+            break;
+          }
+        } catch {
+          /* Try the next sysctl candidate. */
+        }
+      }
+    }
+  } catch {
+    cachedBootId = null;
+  }
+  return cachedBootId;
+}
+
 /** Return a stable process-birth identity, or null when the OS cannot prove it. */
 export function readSystemProcessIdentity(pid: number): string | null {
   if (!Number.isSafeInteger(pid) || pid <= 0) return null;

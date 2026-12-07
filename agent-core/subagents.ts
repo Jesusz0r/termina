@@ -14,8 +14,9 @@
  * exactly-once invariant is already enforced here and covered by tests.
  */
 
-import { existsSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
+import { atomicWriteJsonSync } from "./subagents/io.ts";
 import { utf8TextPrefix } from "./tool-output.ts";
 
 export { utf8TextPrefix as truncateUtf8, utf8TextSuffix } from "./tool-output.ts";
@@ -362,19 +363,6 @@ export function parseSubagentTaskFile(raw: unknown): { ok: true; file: SubagentT
       createdAt: typeof v.createdAt === "number" ? v.createdAt : Date.now(),
     },
   };
-}
-
-/** Atomic JSON write (tmp + rename) so the host sees a complete task file or none. */
-function atomicWriteJsonSync(dir: string, name: string, body: string): boolean {
-  try {
-    const target = join(dir, name);
-    const temp = `${target}.${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}.tmp`;
-    writeFileSync(temp, body, { mode: 0o600 });
-    renameSync(temp, target);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** Write the host handoff before emitting the sidecar spawn record (file lands first). */

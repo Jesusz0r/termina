@@ -16,6 +16,16 @@ fn tree_map_cache() -> &'static Mutex<TreeMapCache> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+fn insert_bounded(cache: &mut TreeMapCache, tree_oid: Oid, map: std::sync::Arc<TreeMap>) {
+    if !cache.contains_key(&tree_oid) && cache.len() >= TREE_MAP_CACHE_SIZE {
+        // Evict one arbitrary entry. Any policy beats a full walk here.
+        if let Some(oldest) = cache.keys().next().cloned() {
+            cache.remove(&oldest);
+        }
+    }
+    cache.insert(tree_oid, map);
+}
+
 /// Cached flat map of a tree. The core process handles requests one at a
 /// time, so the parent tree of the next capture is usually cached.
 pub(crate) fn collect_tree_map_cached(
@@ -31,30 +41,17 @@ pub(crate) fn collect_tree_map_cached(
         return Ok(hit.clone());
     }
     let map = std::sync::Arc::new(collect_tree_map(repo, tree_oid)?);
-    // Invariant: core serves one request at a time, so this mutex is never poisoned.
     let mut cache = tree_map_cache()
         .lock()
         .expect("tree-map cache mutex is never poisoned: core handles requests one at a time");
-    if cache.len() >= TREE_MAP_CACHE_SIZE {
-        // Evict one arbitrary entry. Any policy beats a full walk here.
-        if let Some(oldest) = cache.keys().next().cloned() {
-            cache.remove(&oldest);
-        }
-    }
-    cache.insert(tree_oid, map.clone());
+    insert_bounded(&mut cache, tree_oid, map.clone());
     Ok(map)
 }
 
 /// Remember the flat map of a freshly written tree.
 pub(crate) fn cache_tree_map(tree_oid: Oid, map: std::sync::Arc<TreeMap>) {
-    // Invariant: core serves one request at a time, so this mutex is never poisoned.
     let mut cache = tree_map_cache()
         .lock()
         .expect("tree-map cache mutex is never poisoned: core handles requests one at a time");
-    if cache.len() >= TREE_MAP_CACHE_SIZE {
-        if let Some(oldest) = cache.keys().next().cloned() {
-            cache.remove(&oldest);
-        }
-    }
-    cache.insert(tree_oid, map);
+    insert_bounded(&mut cache, tree_oid, map);
 }

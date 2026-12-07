@@ -310,6 +310,16 @@ export function sessionBlockChars(block: Record<string, unknown>): number {
 }
 
 
+/** Exact UTF-8 byte length and SHA-256 of a JSON value in a single stringify. */
+export function sessionBlockBytesAndHash(value: unknown): { bytes: number; sha256: string } | null {
+  const json = sessionBlockJson(value);
+  if (json === null) return null;
+  const bytes = Buffer.byteLength(json, "utf8");
+  const sha256 = createHash("sha256").update(json, "utf8").digest("hex");
+  return { bytes, sha256 };
+}
+
+
 /** Exact UTF-8 byte length of a JSON value, used by receipt verification. */
 export function sessionBlockBytes(value: unknown): number | null {
   const json = sessionBlockJson(value);
@@ -595,13 +605,13 @@ export async function yieldToEventLoop(): Promise<void> {
 }
 
 
-export function inspectEntry(path: string): { kind: "file" | "dir" | "symlink" | "other"; size: number } | null {
+export function inspectEntry(path: string): { kind: "file" | "dir" | "symlink" | "other"; size: number; mtimeMs: number } | null {
   try {
     const info = lstatSync(path);
-    if (info.isSymbolicLink()) return { kind: "symlink", size: info.size };
-    if (info.isFile()) return { kind: "file", size: info.size };
-    if (info.isDirectory()) return { kind: "dir", size: info.size };
-    return { kind: "other", size: info.size };
+    if (info.isSymbolicLink()) return { kind: "symlink", size: info.size, mtimeMs: info.mtimeMs };
+    if (info.isFile()) return { kind: "file", size: info.size, mtimeMs: info.mtimeMs };
+    if (info.isDirectory()) return { kind: "dir", size: info.size, mtimeMs: info.mtimeMs };
+    return { kind: "other", size: info.size, mtimeMs: info.mtimeMs };
   } catch {
     return null;
   }

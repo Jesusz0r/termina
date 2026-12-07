@@ -17,7 +17,7 @@ const stub = vi.hoisted(() => {
   }));
   return { events, focus, editor, createModel, createDiffEditor: vi.fn((_element: HTMLElement, _options: unknown) => editor) };
 });
-vi.mock("monaco-editor", () => ({
+vi.mock("../../../src/monaco", () => ({
   editor: { createDiffEditor: stub.createDiffEditor, createModel: stub.createModel },
   Uri: { parse: (value: string) => value },
 }));

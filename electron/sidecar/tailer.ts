@@ -5,7 +5,6 @@
  * watch/poll lifecycle. Split from electron/sidecar.ts (issue #38).
  */
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, type FSWatcher, watch } from "node:fs";
 import { link as linkFile, open as openFile, readdir as readDirectory, rename as renameFile, stat as statFile, unlink as unlinkFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -13,10 +12,11 @@ import { isValidTerminalId } from "../../agent-core/main/sidecar.js";
 import { durableAtomicWrite } from "../../shared/durable-write.js";
 import { syncDirectory, syncDirectoryAsync } from "../../shared/fsync.js";
 import { isRecord } from "../../shared/guards.js";
+import { currentBootId } from "../../shared/process-identity.js";
 import { MAX_SIDECAR_BYTES, MAX_SIDECAR_RECORD_BYTES, SIDECAR_BACKPRESSURE_FILE_PREFIX, SIDECAR_CURSOR_VERSION, SIDECAR_DRAIN_FILE_TOKEN, SIDECAR_FINAL_GUARD_FILE_TOKEN, SIDECAR_MAX_SEQUENCE_GAP_POLLS, SIDECAR_PROOF_MAX_BYTES, SIDECAR_QUARANTINE_FILE_PREFIX, SIDECAR_RETAINED_FILE_TOKEN, SIDECAR_SEALED_FILE_SUFFIX, SIDECAR_SEALED_PROOF_SUFFIX, SIDECAR_TAIL_READ_BYTES, SIDECAR_VERIFY_MAX_READS, SIDECAR_VERIFY_READ_CHUNK_BYTES } from "./events.js";
 import type { SidecarEvent, SidecarMeta } from "./events.js";
 import { parseSidecarRecord, sidecarEnvelope, sidecarEventBody } from "./parse.js";
-import type { SidecarEventDelivery } from "./queue.js";
+import { noteSidecarEventBytes, type SidecarEventDelivery } from "./queue.js";
 
 
 interface StreamState {
@@ -201,7 +201,7 @@ async function readBoundedText(path: string, maxBytes: number): Promise<string> 
       }
       // Read only within the hard cap. Growth past the cap is detected by the
       // post-read stat below; no sentinel byte is admitted past the boundary.
-      const buffer = Buffer.alloc(Math.min(SIDECAR_VERIFY_READ_CHUNK_BYTES, remaining));
+      const buffer = Buffer.allocUnsafe(Math.min(SIDECAR_VERIFY_READ_CHUNK_BYTES, remaining));
       const result = await handle.read(buffer, 0, buffer.length, position);
       if (result.bytesRead === 0) {
         // A concurrent append can race an EOF read. Re-stat and continue only
@@ -239,38 +239,6 @@ function sameDurableSidecarCursor(left: DurableSidecarCursor, right: DurableSide
 }
 
 
-let cachedBootId: string | null | undefined;
-/** Best-effort stable boot identity for launch-scoping quarantine markers.
- * Linux reads the kernel boot id file; macOS reads kern.boottime; anything
- * else (or any failure) yields null and markers fall back to pid-only
- * binding. Cached: a process never crosses a reboot. */
-function currentBootId(): string | null {
-  if (cachedBootId !== undefined) return cachedBootId;
-  cachedBootId = null;
-  try {
-    if (process.platform === "linux") {
-      const raw = readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim().toLowerCase();
-      if (/^[0-9a-f-]{8,128}$/.test(raw)) cachedBootId = raw;
-    } else if (process.platform === "darwin") {
-      for (const sysctl of ["/usr/sbin/sysctl", "sysctl"]) {
-        try {
-          const raw = execFileSync(sysctl, ["-n", "kern.boottime"], { encoding: "utf8", timeout: 5000 }).trim();
-          if (raw.length > 0 && raw.length <= 256) {
-            cachedBootId = raw;
-            break;
-          }
-        } catch {
-          /* Try the next sysctl candidate. */
-        }
-      }
-    }
-  } catch {
-    cachedBootId = null;
-  }
-  return cachedBootId;
-}
-
-
 /** True when pid names a live process. EPERM means it exists under another user. */
 function isProducerAlive(pid: number): boolean {
   if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) return false;
@@ -282,6 +250,9 @@ function isProducerAlive(pid: number): boolean {
   }
 }
 
+
+const POLL_MIN_MS = 300;
+const POLL_MAX_MS = 1_200;
 
 export class SidecarTailer {
   /** Pending scan cursor; durableCursors is advanced only after delivery ack. */
@@ -333,7 +304,9 @@ export class SidecarTailer {
   private lifecycleGeneration = 0;
   private terminalGenerations = new Map<string, number>();
   private stopping = false;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private started = false;
+  private pollDelayMs = POLL_MIN_MS;
+  private timer: ReturnType<typeof setTimeout> | null = null;
   private watcher: FSWatcher | null = null;
   private pendingTails = new Map<string, ReturnType<typeof setTimeout>>();
   /** Terminals with possibly-unread bytes since the last tail pass. Set by
@@ -396,7 +369,7 @@ export class SidecarTailer {
    * sealed retirement the same way. Settled retained anchors stay out of the
    * countdowns (they would pin idle tails forever) and are observed by a
    * cheap size probe instead: quiet while drained, tailed on late appends. */
-  private needsSegmentRevisit(id: string): boolean {
+  private async needsSegmentRevisit(id: string): Promise<boolean> {
     if (this.segmentDrainPaths.has(id)) return true;
     const prefix = `${id}\u0000`;
     for (const key of this.segmentEmptyPolls.keys()) {
@@ -404,7 +377,7 @@ export class SidecarTailer {
       // Countdowns for vanished segments clean themselves instead of
       // pinning the old tick cadence on a name that can never progress.
       try {
-        statSync(join(this.dir, key.slice(prefix.length)));
+        await statFile(join(this.dir, key.slice(prefix.length)));
         return true;
       } catch {
         this.segmentEmptyPolls.delete(key);
@@ -413,7 +386,7 @@ export class SidecarTailer {
     const anchor = this.retainedSegments.get(id);
     if (anchor !== undefined) {
       try {
-        if (statSync(join(this.dir, anchor)).size !== (this.segmentOffsets.get(this.segmentStateKey(id, anchor)) ?? 0)) return true;
+        if ((await statFile(join(this.dir, anchor))).size !== (this.segmentOffsets.get(this.segmentStateKey(id, anchor)) ?? 0)) return true;
       } catch {
         // A vanished anchor must fail closed in readTail, not idle quietly.
         return true;
@@ -425,27 +398,44 @@ export class SidecarTailer {
   /** Cheap missed-event probe for the active file. Segment transitions
    * rename inside the watched dir and arrive via schedule(); appends move
    * the size away from the read cursor, truncation the other way. */
-  private activeMoved(id: string): boolean {
+  private async activeMoved(id: string): Promise<boolean> {
     try {
-      return statSync(join(this.dir, `${id}.jsonl`)).size !== this.offsets.get(id);
+      return (await statFile(join(this.dir, `${id}.jsonl`))).size !== this.offsets.get(id);
     } catch {
       // A missing active file matters only when the cursor claims bytes.
       return (this.offsets.get(id) ?? 0) > 0;
     }
   }
 
+  private armPoll(delayMs: number): void {
+    if (!this.started || this.stopping || this.offsets.size === 0) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.runPollCycle();
+    }, delayMs);
+  }
+
+  private async runPollCycle(): Promise<void> {
+    if (!this.started || this.stopping) return;
+    // Recovery poll: catch events the watcher missed. Also re-arm the
+    // watcher when the directory did not exist yet. Live ids stay clean
+    // while the watcher runs, so idle terminals back off from 300ms to 1200ms.
+    if (!this.watcher) this.armWatch();
+    const hadWork = await this.pollTick();
+    if (!this.started || this.stopping || this.offsets.size === 0) return;
+    this.pollDelayMs = hadWork ? POLL_MIN_MS : Math.min(POLL_MAX_MS, this.pollDelayMs * 2);
+    this.armPoll(this.pollDelayMs);
+  }
+
   start(): void {
-    if (this.timer) return;
+    if (this.started) return;
+    this.started = true;
     this.stopping = false;
+    this.pollDelayMs = POLL_MIN_MS;
     this.sweepStaleTempFiles();
     this.armWatch();
-    this.timer = setInterval(() => {
-      // Recovery poll: catch events the watcher missed. Also re-arm the
-      // watcher when the directory did not exist yet. Live ids stay clean
-      // while the watcher runs, so idle terminals cost no tail pass here.
-      if (!this.watcher) this.armWatch();
-      void this.pollTick();
-    }, 300);
+    if (this.offsets.size > 0) this.armPoll(this.pollDelayMs);
   }
 
   /** Sweep crash-littered sidecar publish tmps. Tailer tmps carry the owner
@@ -494,7 +484,9 @@ export class SidecarTailer {
     }
   }
 
-  private async pollTick(): Promise<void> {
+  private async pollTick(): Promise<boolean> {
+    if (this.offsets.size === 0) return false;
+    let hadWork = !this.watcher;
     // One directory sweep per tick catches segment renames a live-but-lossy
     // watcher may drop. The active-size probe below cannot see sealed
     // sources, and a rotation with a quiet new active file would otherwise
@@ -515,17 +507,21 @@ export class SidecarTailer {
       if (generation === undefined) continue;
       if (this.quarantined.has(id)) continue;
       if (!this.isLive(id, generation)) continue;
-      if (this.paused.has(id)) void this.checkBacklog(id, undefined, generation);
-      else if (
+      if (this.paused.has(id)) {
+        hadWork = true;
+        void this.checkBacklog(id, undefined, generation);
+      } else if (
         !this.watcher || this.dirty.has(id) || this.inFlight.has(id) ||
         this.sequenceGapDeferred.has(id) || this.untailedSinceWatch.has(id) ||
-        this.needsSegmentRevisit(id) || this.activeMoved(id)
+        (await this.needsSegmentRevisit(id)) || (await this.activeMoved(id))
       ) {
+        hadWork = true;
         this.dirty.delete(id);
         this.wakeCounts.poll++;
         void this.tail(id, generation);
       }
     }
+    return hadWork;
   }
 
   /** Watch the events directory; a new line triggers an immediate tail. */
@@ -550,7 +546,8 @@ export class SidecarTailer {
 
   /** Debounce tails so a burst of appends tails once. */
   private schedule(id: string): void {
-    if (!this.timer || this.stopping) return;
+    if (!this.started || this.stopping) return;
+    this.pollDelayMs = POLL_MIN_MS;
     const generation = this.terminalGenerations.get(id);
     if (generation === undefined) return;
     this.dirty.add(id);
@@ -613,9 +610,26 @@ export class SidecarTailer {
     const file = join(this.dir, `${id}.jsonl`);
     let start = 0;
     let fileSize = 0;
-    this.cleanupOrphanProofs(id);
-    const sealedNames = this.listSealedSegmentsSync(id);
-    const retainedNames = this.listRetainedSegmentsSync(id);
+    const sealedNames: string[] = [];
+    const retainedNames: string[] = [];
+    try {
+      const dirNames = readdirSync(this.dir);
+      const nameSet = new Set(dirNames);
+      const proofSuffix = `${SIDECAR_SEALED_FILE_SUFFIX}${SIDECAR_SEALED_PROOF_SUFFIX}`;
+      for (const name of dirNames) {
+        if (name.startsWith(`.${id}.jsonl.`) && name.endsWith(proofSuffix)) {
+          const sealedName = name.slice(0, -SIDECAR_SEALED_PROOF_SUFFIX.length);
+          if (!nameSet.has(sealedName)) void durableUnlink(join(this.dir, name));
+          continue;
+        }
+        if (this.isSealedSegmentName(id, name)) sealedNames.push(name);
+        else if (this.isRetainedSegmentName(id, name)) retainedNames.push(name);
+      }
+      sealedNames.sort();
+      retainedNames.sort();
+    } catch {
+      /* The directory may not exist until the producer starts. */
+    }
     // A lifecycle that starts with segments is owed one bootstrap tail so
     // anchor binding and structural quarantine checks run at least once even
     // when every probe is quiet. Segment-free watches stay lazy.
@@ -724,6 +738,8 @@ export class SidecarTailer {
     const wasHeld = this.lastHold.get(id) === true;
     this.lastHold.delete(id);
     if (this.isHeld(id) || wasHeld) this.notifyHold(id);
+    this.pollDelayMs = POLL_MIN_MS;
+    if (this.started && !this.stopping) this.armPoll(this.pollDelayMs);
   }
 
   /** Establish a new lifecycle and wait until its initial cursor is durable.
@@ -783,10 +799,12 @@ export class SidecarTailer {
 
   stop(): void {
     this.stopping = true;
+    this.started = false;
+    this.pollDelayMs = POLL_MIN_MS;
     this.lifecycleGeneration++;
     const generations = new Map(this.terminalGenerations);
     this.terminalGenerations.clear();
-    if (this.timer) clearInterval(this.timer);
+    if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.watcher?.close();
     this.watcher = null;
@@ -850,7 +868,7 @@ export class SidecarTailer {
   private isLive(id: string, generation: number | undefined): generation is number {
     return generation !== undefined
       && !this.stopping
-      && this.timer !== null
+      && this.started
       && this.terminalGenerations.get(id) === generation
       && this.offsets.has(id);
   }
@@ -913,6 +931,27 @@ export class SidecarTailer {
       }
     }
 
+    this.sequenceGapDeferred.delete(id);
+    if (
+      retainedNames.length === 0
+      && segmentNames.sealed.length === 0
+      && !retainedName
+      && !this.segmentDrainPaths.has(id)
+    ) {
+      if (this.partialRecords.has(id) || this.oversizedRecords.has(id)) {
+        await this.checkBacklog(id, undefined, generation, segmentNames);
+        return;
+      }
+      await this.readSource(id, false, undefined, generation);
+      if (this.quarantined.has(id)) return;
+      if (this.sequenceGapDeferred.has(id)) {
+        this.pause(id, generation);
+        return;
+      }
+      await this.checkBacklog(id, undefined, generation, segmentNames);
+      return;
+    }
+
     const candidates: SegmentCandidate[] = [];
     const retainedCandidateName = this.retainedSegments.get(id) ?? retainedName;
     if (retainedCandidateName && !retainedNames.includes(retainedCandidateName)) retainedNames.push(retainedCandidateName);
@@ -924,7 +963,6 @@ export class SidecarTailer {
     // than segmented by pathname class. A final active read below still
     // catches an append racing the peek phase.
     candidates.push({ name: `${id}.jsonl`, active: true });
-    this.sequenceGapDeferred.delete(id);
     await this.drainSegmentCandidates(id, candidates, generation);
     if (!this.isLive(id, generation) || this.quarantined.has(id)) return;
     if (this.sequenceGapDeferred.has(id)) return;
@@ -1010,18 +1048,8 @@ export class SidecarTailer {
     return join(this.dir, `${name}${SIDECAR_SEALED_PROOF_SUFFIX}`);
   }
 
-  /** Remove only a proof whose matching sealed pathname is absent. */
-  private cleanupOrphanProofs(id: string): void {
-    try {
-      for (const name of readdirSync(this.dir)) {
-        if (!name.startsWith(`.${id}.jsonl.`) || !name.endsWith(`${SIDECAR_SEALED_FILE_SUFFIX}${SIDECAR_SEALED_PROOF_SUFFIX}`)) continue;
-        const sealedName = name.slice(0, -SIDECAR_SEALED_PROOF_SUFFIX.length);
-        if (existsSync(join(this.dir, sealedName))) continue;
-        void durableUnlink(join(this.dir, name));
-      }
-    } catch {
-      /* The directory may not exist until the producer starts. */
-    }
+  private async listSealedSegments(id: string): Promise<string[]> {
+    return (await this.listSegmentNames(id)).sealed;
   }
 
   private async sealedRetirementProof(name: string, identity: string): Promise<SealedRetirementProof | null> {
@@ -1098,30 +1126,6 @@ export class SidecarTailer {
     } catch {
       return false;
     }
-  }
-
-  private listSealedSegmentsSync(id: string): string[] {
-    try {
-      return readdirSync(this.dir)
-        .filter((name) => this.isSealedSegmentName(id, name))
-        .sort();
-    } catch {
-      return [];
-    }
-  }
-
-  private listRetainedSegmentsSync(id: string): string[] {
-    try {
-      return readdirSync(this.dir)
-        .filter((name) => this.isRetainedSegmentName(id, name))
-        .sort();
-    } catch {
-      return [];
-    }
-  }
-
-  private async listSealedSegments(id: string): Promise<string[]> {
-    return (await this.listSegmentNames(id)).sealed;
   }
 
   private async listSegmentNames(id: string): Promise<SidecarSegmentNames> {
@@ -1358,7 +1362,9 @@ export class SidecarTailer {
           // A newline would make this record larger than the hard cap.
           return { envelope: null, hasBytes: true, oversized: true };
         }
-        const buffer = Buffer.alloc(Math.min(SIDECAR_TAIL_READ_BYTES, remaining));
+        const buffer = Buffer.allocUnsafe(
+          Math.min(SIDECAR_TAIL_READ_BYTES, remaining, Math.max(4096, initialSize - position)),
+        );
         const result = await handle.read(buffer, 0, buffer.length, position);
         if (result.bytesRead === 0) {
           // EOF is racy with an append. Re-stat before deciding that the
@@ -1454,46 +1460,51 @@ export class SidecarTailer {
         this.quarantine(id, generation, "canonical generation appeared beside a retained identity anchor");
         return;
       }
-      const ranked: Array<{ candidate: SegmentCandidate; peek: PeekedSegmentRecord; rank: number }> = [];
-      for (const candidate of pending.values()) {
-        const peek = await this.peekSegmentRecord(id, candidate.name, generation, !candidate.active);
-        if (peek.oversized && !candidate.active) {
-          // A segment source cannot safely skip an over-cap record: its
-          // sequence is unknowable and active data must not overtake it. Keep
-          // an explicit in-memory state for the lifecycle and persist the
-          // terminal-local quarantine before any cursor advancement.
-          const state = this.sourceState(id, true, candidate.name);
-          state.oversized ??= { bytes: this.maxRecordBytes, diagnosticEmitted: false };
-          this.reportOversizedRecord(id, state.oversized);
-          this.storeSourceState(id, true, state, candidate.name);
-          this.quarantine(id, generation, `sidecar source ${candidate.name} exceeded the ${this.maxRecordBytes}-byte record cap`);
-          return;
+      let chosen: SegmentCandidate;
+      if (pending.size === 1) {
+        chosen = pending.values().next().value!;
+      } else {
+        const ranked: Array<{ candidate: SegmentCandidate; peek: PeekedSegmentRecord; rank: number }> = [];
+        for (const candidate of pending.values()) {
+          const peek = await this.peekSegmentRecord(id, candidate.name, generation, !candidate.active);
+          if (peek.oversized && !candidate.active) {
+            // A segment source cannot safely skip an over-cap record: its
+            // sequence is unknowable and active data must not overtake it. Keep
+            // an explicit in-memory state for the lifecycle and persist the
+            // terminal-local quarantine before any cursor advancement.
+            const state = this.sourceState(id, true, candidate.name);
+            state.oversized ??= { bytes: this.maxRecordBytes, diagnosticEmitted: false };
+            this.reportOversizedRecord(id, state.oversized);
+            this.storeSourceState(id, true, state, candidate.name);
+            this.quarantine(id, generation, `sidecar source ${candidate.name} exceeded the ${this.maxRecordBytes}-byte record cap`);
+            return;
+          }
+          const expected = this.streams.get(id)?.sequence;
+          const next = expected === undefined ? undefined : expected + 1;
+          const isNext = next !== undefined && peek.envelope?.seq === next;
+          ranked.push({
+            candidate,
+            peek,
+            // An incomplete first line is an unknown earlier record. It must
+            // remain ahead of every complete later candidate until the line is
+            // completed or the hard cap proves it oversized.
+            // An oversized line is ranked first so readSource can reject it at
+            // its bounded first chunk; a later active sequence cannot overtake
+            // an unterminated over-cap source.
+            rank: peek.oversized ? -2 : peek.incomplete ? -1 : isNext ? 0 : peek.envelope ? 1 : peek.hasBytes ? 2 : 3,
+          });
         }
-        const expected = this.streams.get(id)?.sequence;
-        const next = expected === undefined ? undefined : expected + 1;
-        const isNext = next !== undefined && peek.envelope?.seq === next;
-        ranked.push({
-          candidate,
-          peek,
-          // An incomplete first line is an unknown earlier record. It must
-          // remain ahead of every complete later candidate until the line is
-          // completed or the hard cap proves it oversized.
-          // An oversized line is ranked first so readSource can reject it at
-          // its bounded first chunk; a later active sequence cannot overtake
-          // an unterminated over-cap source.
-          rank: peek.oversized ? -2 : peek.incomplete ? -1 : isNext ? 0 : peek.envelope ? 1 : peek.hasBytes ? 2 : 3,
+        if (!this.isLive(id, generation) || this.quarantined.has(id)) return;
+        ranked.sort((left, right) => {
+          if (left.rank !== right.rank) return left.rank - right.rank;
+          const leftSeq = left.peek.envelope?.seq ?? Number.MAX_SAFE_INTEGER;
+          const rightSeq = right.peek.envelope?.seq ?? Number.MAX_SAFE_INTEGER;
+          if (leftSeq !== rightSeq) return leftSeq - rightSeq;
+          if (left.candidate.retained !== right.candidate.retained) return left.candidate.retained ? -1 : 1;
+          return left.candidate.name < right.candidate.name ? -1 : left.candidate.name > right.candidate.name ? 1 : 0;
         });
+        chosen = ranked[0]!.candidate;
       }
-      if (!this.isLive(id, generation) || this.quarantined.has(id)) return;
-      ranked.sort((left, right) => {
-        if (left.rank !== right.rank) return left.rank - right.rank;
-        const leftSeq = left.peek.envelope?.seq ?? Number.MAX_SAFE_INTEGER;
-        const rightSeq = right.peek.envelope?.seq ?? Number.MAX_SAFE_INTEGER;
-        if (leftSeq !== rightSeq) return leftSeq - rightSeq;
-        if (left.candidate.retained !== right.candidate.retained) return left.candidate.retained ? -1 : 1;
-        return left.candidate.name < right.candidate.name ? -1 : left.candidate.name > right.candidate.name ? 1 : 0;
-      });
-      const chosen = ranked[0]!.candidate;
       if (chosen.active) {
         await this.readSource(id, false, undefined, generation, false);
       } else {
@@ -1636,7 +1647,7 @@ export class SidecarTailer {
           // its initial stat and open(). Never read a new active inode under
           // the old cursor: its records could overtake a sealed identity.
           if (this.fileIdentity(await handle.stat()) !== identity) return;
-          const buffer = Buffer.alloc(cap);
+          const buffer = Buffer.allocUnsafe(cap);
           const result = await handle.read(buffer, 0, cap, readOffset);
           chunk = buffer.subarray(0, result.bytesRead);
         } finally {
@@ -1771,6 +1782,7 @@ export class SidecarTailer {
       }
       const event = sidecarEventBody(envelope, rec);
       if (event) {
+        noteSidecarEventBytes(event, recordBytes);
         let delivery: SidecarEventDelivery | boolean | void | Promise<SidecarEventDelivery | boolean | void> = true;
         try {
           delivery = this.onEvent(id, event);

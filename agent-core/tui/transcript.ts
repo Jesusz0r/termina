@@ -51,6 +51,9 @@ function isC1(code: number): boolean {
 
 
 export function sanitizeText(input: string, start: SanitizerState): { text: string; state: SanitizerState } {
+  if (start.mode === "ground" && !/[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(input)) {
+    return { text: input, state: { ...start } };
+  }
   const state: SanitizerState = { ...start };
   let out = "";
   const flushIncomplete = (): void => {

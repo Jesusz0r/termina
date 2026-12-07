@@ -77,11 +77,17 @@ export function validateSandboxResourceLimits(limits: SandboxResourceLimits): vo
   }
 }
 
+const executableCache = new Map<string, boolean>();
+
 function executableAvailable(path: string): boolean {
+  const cached = executableCache.get(path);
+  if (cached !== undefined) return cached;
   try {
     accessSync(path, fsConstants.X_OK);
+    executableCache.set(path, true);
     return true;
   } catch {
+    executableCache.set(path, false);
     return false;
   }
 }

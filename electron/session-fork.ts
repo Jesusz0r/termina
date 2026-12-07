@@ -193,7 +193,10 @@ export class SessionForkClient {
   forkCore(opts: CoreSessionForkOpts, callOptions?: SessionForkCallOptions): Promise<CoreSessionForkResult> {
     return this.enqueue(() => {
       if (callOptions?.signal?.aborted) throw abortError();
-      return this.dispatchCore(opts, callOptions?.signal);
+      return this.dispatch("fork-core", opts, {
+        signal: callOptions?.signal,
+        destinationSessionFile: opts.destinationSessionFile,
+      });
     });
   }
 
@@ -205,12 +208,12 @@ export class SessionForkClient {
     if (this.pending.size >= SESSION_WORKER_QUEUE_HIGH_WATER) {
       return Promise.reject(new Error("session worker queue is at its high-water mark; retry after pending work drains"));
     }
-    return this.dispatchAdmission(sessionFile, callOptions?.signal);
+    return this.dispatch("admit-core", { sessionFile }, { signal: callOptions?.signal });
   }
 
   /** Reclaim an empty core-session bundle through native bound cleanup. */
   discardEmptyCoreSession(sessionFile: string): Promise<CoreSessionDiscardResult> {
-    return this.enqueue(() => this.dispatchDiscardCore({ sessionFile }));
+    return this.enqueue(() => this.dispatch("discard-core-empty", { sessionFile }));
   }
 
   /**
@@ -222,7 +225,7 @@ export class SessionForkClient {
   searchSessions(opts: SessionSearchOpts, callOptions?: SessionForkCallOptions): Promise<SessionSearchResult> {
     if (this.disposed) return Promise.reject(new Error("session worker disposed"));
     if (callOptions?.signal?.aborted) return Promise.reject(abortError());
-    return this.dispatchSearch(opts, callOptions?.signal);
+    return this.dispatch("search-sessions", opts, { signal: callOptions?.signal });
   }
 
   /**
@@ -232,7 +235,10 @@ export class SessionForkClient {
    */
   exportPatch(opts: ExportPatchOpts): Promise<ExportPatchResult> {
     if (this.disposed) return Promise.reject(new Error("session worker disposed"));
-    return this.dispatchExportPatch(opts);
+    return this.dispatch("export-patch", opts, {
+      timeoutMs: EXPORT_PATCH_TIMEOUT_MS,
+      timeoutMessage: "export patch timed out",
+    });
   }
 
   /**
@@ -244,7 +250,7 @@ export class SessionForkClient {
    */
   lineDiff(opts: LineDiffOpts): Promise<LineDiffResult> {
     if (this.disposed) return Promise.reject(new Error("session worker disposed"));
-    return this.dispatchLineDiff(opts);
+    return this.dispatch("line-diff", opts);
   }
 
   /**
@@ -254,7 +260,7 @@ export class SessionForkClient {
    */
   readPrompt(opts: ReadPromptOpts): Promise<ReadPromptResult> {
     if (this.disposed) return Promise.reject(new Error("session worker disposed"));
-    return this.dispatchReadPrompt(opts);
+    return this.dispatch("read-prompt", opts);
   }
 
   dispose(): Promise<void> {
@@ -284,181 +290,52 @@ export class SessionForkClient {
     return settled;
   }
 
-  private dispatchCore(payload: CoreSessionForkOpts, signal?: AbortSignal): Promise<CoreSessionForkResult> {
+  private dispatch<T>(
+    kind: PendingRequest["kind"],
+    payload: object,
+    opts?: {
+      signal?: AbortSignal;
+      destinationSessionFile?: string;
+      timeoutMs?: number;
+      timeoutMessage?: string;
+    },
+  ): Promise<T> {
     return new Promise((resolve, reject) => {
-      const requestId = `fork-core-${++this.seq}`;
+      const requestId = `${kind}-${++this.seq}`;
       const worker = this.ensure();
-      const cancel = (): void => {
-        if (!this.pending.has(requestId) || this.worker !== worker) return;
-        const msg: SessionForkCancelRequest = { op: "cancel", requestId };
-        try {
-          worker.postMessage(msg);
-        } catch {
-          // A worker failure/exit rejects the same pending request.
-        }
-      };
-      const pending: PendingRequest = {
-        kind: "fork-core",
-        resolve: (value) => resolve(value as CoreSessionForkResult),
-        reject,
-        destinationSessionFile: payload.destinationSessionFile,
-        ...(signal ? { removeAbortListener: () => signal.removeEventListener("abort", cancel) } : {}),
-      };
-      this.pending.set(requestId, pending);
-      if (signal) signal.addEventListener("abort", cancel, { once: true });
-      try {
-        const msg: CoreSessionForkRequest = { ...payload, op: "fork-core", requestId };
-        worker.postMessage(msg);
-        if (signal?.aborted) cancel();
-      } catch (err) {
-        this.takePending(requestId);
-        reject(err instanceof Error ? err : new Error(String(err)));
-      }
-    });
-  }
-
-  private dispatchAdmission(sessionFile: string, signal?: AbortSignal): Promise<CoreSessionAdmissionResult> {
-    return new Promise((resolve, reject) => {
-      const requestId = `admit-core-${++this.seq}`;
-      const worker = this.ensure();
+      const signal = opts?.signal;
       const cancel = (): void => {
         if (!this.pending.has(requestId) || this.worker !== worker) return;
         try {
           worker.postMessage({ op: "cancel", requestId } satisfies SessionForkCancelRequest);
         } catch {
-          // Worker exit reconciliation owns the pending request.
+          // A worker failure/exit rejects the same pending request.
         }
       };
+      const timer = opts?.timeoutMs !== undefined
+        ? setTimeout(() => {
+            if (this.takePending(requestId)) reject(new Error(opts.timeoutMessage ?? `${kind} timed out`));
+          }, opts.timeoutMs)
+        : null;
       this.pending.set(requestId, {
-        kind: "admit-core",
-        resolve: (value) => resolve(value as CoreSessionAdmissionResult),
-        reject,
+        kind,
+        resolve: (value) => {
+          if (timer) clearTimeout(timer);
+          resolve(value as T);
+        },
+        reject: (error) => {
+          if (timer) clearTimeout(timer);
+          reject(error);
+        },
+        ...(opts?.destinationSessionFile ? { destinationSessionFile: opts.destinationSessionFile } : {}),
         ...(signal ? { removeAbortListener: () => signal.removeEventListener("abort", cancel) } : {}),
       });
       signal?.addEventListener("abort", cancel, { once: true });
       try {
-        worker.postMessage({ op: "admit-core", requestId, sessionFile } satisfies CoreSessionAdmissionRequest);
+        worker.postMessage({ ...payload, op: kind, requestId } as SessionWorkerRequest);
         if (signal?.aborted) cancel();
       } catch (err) {
-        this.takePending(requestId);
-        reject(err instanceof Error ? err : new Error(String(err)));
-      }
-    });
-  }
-
-  private dispatchDiscardCore(payload: CoreSessionDiscardOpts): Promise<CoreSessionDiscardResult> {
-    return new Promise((resolve, reject) => {
-      const requestId = `discard-core-empty-${++this.seq}`;
-      const worker = this.ensure();
-      this.pending.set(requestId, {
-        kind: "discard-core-empty",
-        resolve: (value) => resolve(value as CoreSessionDiscardResult),
-        reject,
-      });
-      try {
-        const msg: CoreSessionDiscardRequest = { ...payload, op: "discard-core-empty", requestId };
-        worker.postMessage(msg);
-      } catch (err) {
-        this.takePending(requestId);
-        reject(err instanceof Error ? err : new Error(String(err)));
-      }
-    });
-  }
-
-  private dispatchSearch(payload: SessionSearchOpts, signal?: AbortSignal): Promise<SessionSearchResult> {
-    return new Promise((resolve, reject) => {
-      const requestId = `search-sessions-${++this.seq}`;
-      const worker = this.ensure();
-      const cancel = (): void => {
-        if (!this.pending.has(requestId) || this.worker !== worker) return;
-        const msg: SessionForkCancelRequest = { op: "cancel", requestId };
-        try {
-          worker.postMessage(msg);
-        } catch {
-          // A worker failure/exit rejects the same pending request.
-        }
-      };
-      const pending: PendingRequest = {
-        kind: "search-sessions",
-        resolve: (value) => resolve(value as SessionSearchResult),
-        reject,
-        ...(signal ? { removeAbortListener: () => signal.removeEventListener("abort", cancel) } : {}),
-      };
-      this.pending.set(requestId, pending);
-      if (signal) signal.addEventListener("abort", cancel, { once: true });
-      try {
-        const msg: SessionSearchRequest = { ...payload, op: "search-sessions", requestId };
-        worker.postMessage(msg);
-        if (signal?.aborted) cancel();
-      } catch (err) {
-        this.takePending(requestId);
-        reject(err instanceof Error ? err : new Error(String(err)));
-      }
-    });
-  }
-
-  private dispatchExportPatch(payload: ExportPatchOpts): Promise<ExportPatchResult> {
-    return new Promise((resolve, reject) => {
-      const requestId = `export-patch-${++this.seq}`;
-      const worker = this.ensure();
-      const timer = setTimeout(() => {
-        // A late worker reply finds no pending entry and is dropped.
-        if (this.takePending(requestId)) reject(new Error("export patch timed out"));
-      }, EXPORT_PATCH_TIMEOUT_MS);
-      this.pending.set(requestId, {
-        kind: "export-patch",
-        resolve: (value) => {
-          clearTimeout(timer);
-          resolve(value as ExportPatchResult);
-        },
-        reject: (error) => {
-          clearTimeout(timer);
-          reject(error);
-        },
-      });
-      try {
-        const msg: ExportPatchRequest = { ...payload, op: "export-patch", requestId };
-        worker.postMessage(msg);
-      } catch (err) {
-        clearTimeout(timer);
-        this.takePending(requestId);
-        reject(err instanceof Error ? err : new Error(String(err)));
-      }
-    });
-  }
-
-  private dispatchLineDiff(payload: LineDiffOpts): Promise<LineDiffResult> {
-    return new Promise((resolve, reject) => {
-      const requestId = `line-diff-${++this.seq}`;
-      const worker = this.ensure();
-      this.pending.set(requestId, {
-        kind: "line-diff",
-        resolve: (value) => resolve(value as LineDiffResult),
-        reject,
-      });
-      try {
-        const msg: LineDiffRequest = { ...payload, op: "line-diff", requestId };
-        worker.postMessage(msg);
-      } catch (err) {
-        this.takePending(requestId);
-        reject(err instanceof Error ? err : new Error(String(err)));
-      }
-    });
-  }
-
-  private dispatchReadPrompt(payload: ReadPromptOpts): Promise<ReadPromptResult> {
-    return new Promise((resolve, reject) => {
-      const requestId = `read-prompt-${++this.seq}`;
-      const worker = this.ensure();
-      this.pending.set(requestId, {
-        kind: "read-prompt",
-        resolve: (value) => resolve(value as ReadPromptResult),
-        reject,
-      });
-      try {
-        const msg: ReadPromptRequest = { ...payload, op: "read-prompt", requestId };
-        worker.postMessage(msg);
-      } catch (err) {
+        if (timer) clearTimeout(timer);
         this.takePending(requestId);
         reject(err instanceof Error ? err : new Error(String(err)));
       }

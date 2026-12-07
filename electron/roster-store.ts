@@ -120,6 +120,10 @@ export async function loadRosterFile(path: string): Promise<LoadedRoster> {
 export class TerminalRosterStore {
   /** Per-roster async commit tails preserve close/open ordering off the main loop. */
   private commits = new Map<string, Promise<void>>();
+  /** Last JSON payload known durable at each roster path, to skip unchanged writes. */
+  private lastCommittedJson = new Map<string, string>();
+  /** Latest pending snapshot per path so burst saves coalesce into one write. */
+  private pendingRosters = new Map<string, TerminalRosterEntry[]>();
 
   constructor(private readonly host: TerminalRosterHost) {}
 
@@ -159,36 +163,47 @@ export class TerminalRosterStore {
 
   save(path: string, terminals: RosterTerminal[], unrestored: TerminalRosterEntry[]): void {
     const live = terminals.map((inst) => this.entryFor(inst));
-    const roster = composeTerminalRoster(live, unrestored);
+    const composed = composeTerminalRoster(live, unrestored);
+    this.pendingRosters.set(path, composed);
+    if (this.commits.has(path)) return;
     const dir = dirname(path);
-    const previous = this.commits.get(path) ?? Promise.resolve();
     // Local writer: same exclusive-temp + file sync + rename as
     // shared/durable-write.ts, but parent-dir fsync is sync (`syncParentDir`)
     // so roster tests can probe that sequence. Commit chaining stays here.
-    const commit = previous.then(async () => {
-      const entries = fitTerminalRoster(roster);
-      await mkdir(dir, { recursive: true, mode: 0o700 });
-      const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
-      let handle: Awaited<ReturnType<typeof open>> | undefined;
-      try {
-        handle = await open(tmp, "wx", 0o600);
-        await handle.writeFile(`${JSON.stringify({ terminals: entries })}\n`, "utf8");
-        await handle.sync();
-        await handle.close();
-        handle = undefined;
-        await fsRename(tmp, path);
-        syncParentDir(path);
-      } catch (error) {
+    const commit = (async () => {
+      while (this.pendingRosters.has(path)) {
+        const roster = this.pendingRosters.get(path)!;
+        this.pendingRosters.delete(path);
+        const entries = fitTerminalRoster(roster);
+        const json = `${JSON.stringify({ terminals: entries })}\n`;
+        if (this.lastCommittedJson.get(path) === json) continue;
+        await mkdir(dir, { recursive: true, mode: 0o700 });
+        const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
+        let handle: Awaited<ReturnType<typeof open>> | undefined;
         try {
-          await handle?.close();
-        } catch {
-          /* best-effort fd cleanup */
+          handle = await open(tmp, "wx", 0o600);
+          await handle.writeFile(json, "utf8");
+          await handle.sync();
+          await handle.close();
+          handle = undefined;
+          await fsRename(tmp, path);
+          syncParentDir(path);
+          this.lastCommittedJson.set(path, json);
+        } catch (error) {
+          this.lastCommittedJson.delete(path);
+          try {
+            await handle?.close();
+          } catch {
+            /* best-effort fd cleanup */
+          }
+          await rm(tmp, { force: true }).catch(() => undefined);
+          throw error;
         }
-        await rm(tmp, { force: true }).catch(() => undefined);
-        throw error;
       }
-    });
+    })();
     const settled = commit.catch((err) => {
+      this.pendingRosters.delete(path);
+      this.lastCommittedJson.delete(path);
       const message = (err as Error).message;
       console.warn(`[main] could not save terminal roster: ${message}`);
       this.host.rosterSaveFailed?.(message);

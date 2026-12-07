@@ -22,18 +22,27 @@ export function freezeDeep<T>(value: T): T {
 }
 
 
+const CONTROL_CHAR_RE = /[\x00-\x1f\x7f-\x9f]/;
+
+function exceedsCodePointLimit(value: string, limit: number): boolean {
+  if (value.length <= limit) return false;
+  let count = 0;
+  for (let i = 0; i < value.length; ) {
+    const cp = value.codePointAt(i)!;
+    i += cp > 0xffff ? 2 : 1;
+    if (++count > limit) return true;
+  }
+  return false;
+}
+
 export function text(value: unknown, name: string, required = false): string | null {
   if (value === null || value === undefined) {
     if (required) throw new Error(`${name} is required`);
     return null;
   }
   if (typeof value !== "string") throw new Error(`${name} must be a string or null`);
-  const chars = [...value];
-  if (chars.length > MAX_STRING_CHARS) throw new Error(`${name} exceeds ${MAX_STRING_CHARS} characters`);
-  if (chars.some((character) => {
-    const code = character.codePointAt(0) ?? 0;
-    return code < 0x20 || (code >= 0x7f && code <= 0x9f);
-  })) throw new Error(`${name} contains a control character`);
+  if (exceedsCodePointLimit(value, MAX_STRING_CHARS)) throw new Error(`${name} exceeds ${MAX_STRING_CHARS} characters`);
+  if (CONTROL_CHAR_RE.test(value)) throw new Error(`${name} contains a control character`);
   const normalized = required ? value.trim() : value;
   if (required && normalized.length === 0) throw new Error(`${name} must not be empty`);
   return normalized || null;
@@ -459,10 +468,11 @@ function validTraceLinkIndex(value: unknown): value is TraceLinkIndex {
       !attemptIds.valid || !summaryAttemptIds.valid ||
       (item.finalAttemptId !== null && item.finalAttemptId !== undefined && !validExistingId(item.finalAttemptId)) ||
       typeof item.retained !== "boolean" || !validTraceTurn(item.traceTurn) || typeof item.unknown !== "boolean") return false;
-    if (new Set(attemptIds.values).size !== attemptIds.values.length ||
+    const attemptIdSet = new Set(attemptIds.values);
+    if (attemptIdSet.size !== attemptIds.values.length ||
       new Set(summaryAttemptIds.values).size !== summaryAttemptIds.values.length ||
-      summaryAttemptIds.values.some((idValue) => !attemptIds.values.includes(idValue)) ||
-      (item.finalAttemptId !== null && item.finalAttemptId !== undefined && !attemptIds.values.includes(item.finalAttemptId))) return false;
+      summaryAttemptIds.values.some((idValue) => !attemptIdSet.has(idValue)) ||
+      (item.finalAttemptId !== null && item.finalAttemptId !== undefined && !attemptIdSet.has(item.finalAttemptId))) return false;
     const key = JSON.stringify([item.runId, item.taskId]);
     if (settlementKeys.has(key)) return false;
     settlementKeys.add(key);
@@ -475,11 +485,7 @@ function validTraceLinkIndex(value: unknown): value is TraceLinkIndex {
 }
 
 export function validExistingId(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= MAX_ID_CHARS &&
-    ![...value].some((character) => {
-      const code = character.codePointAt(0) ?? 0;
-      return code < 0x20 || (code >= 0x7f && code <= 0x9f);
-    });
+  return typeof value === "string" && value.length > 0 && value.length <= MAX_ID_CHARS && !CONTROL_CHAR_RE.test(value);
 }
 
 export function nonnegativeCounter(value: unknown): value is number {

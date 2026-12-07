@@ -5,7 +5,7 @@
  * Split from electron/worldline-git.ts (issue #38).
  */
 import { createHash, randomUUID } from "node:crypto";
-import { lstatSync } from "node:fs";
+import { lstat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { boundPromotionCreateDirectory, boundPromotionOpenDirectory, boundPromotionReadFile, boundPromotionRemoveTree, boundPromotionWriteFile } from "./bound-promotion.js";
 import type { BoundPromotionExpectedLeaf, BoundPromotionExpectedMissing, PromotionFsIdentity } from "./bound-promotion.js";
@@ -38,7 +38,7 @@ async function expectedDestinationForBoundWrite(options: {
     });
     let mode = options.mode ?? 0o600;
     try {
-      mode = lstatSync(join(options.root, ...options.components)).mode & 0o777;
+      mode = (await lstat(join(options.root, ...options.components))).mode & 0o777;
     } catch {
       /* Native read authenticated the existing leaf; keep the safe default. */
     }
@@ -54,7 +54,7 @@ async function expectedDestinationForBoundWrite(options: {
   } catch (error) {
     const path = join(options.root, ...options.components);
     try {
-      lstatSync(path);
+      await lstat(path);
     } catch (probeError) {
       if (probeError && typeof probeError === "object" && "code" in probeError && probeError.code === "ENOENT") {
         return { state: { type: "missing" } };
@@ -208,8 +208,8 @@ export async function bindOwnedEntry(
   expectedIdentity?: PromotionFsIdentity,
 ): Promise<BoundOwnedEntry> {
   const parentPath = dirname(path);
-  const parentExpected = expectedParentIdentity ?? (() => {
-    const metadata = lstatSync(parentPath, { bigint: true });
+  const parentExpected = expectedParentIdentity ?? await (async () => {
+    const metadata = await lstat(parentPath, { bigint: true });
     if (!metadata.isDirectory() || metadata.isSymbolicLink()) throw new Error("owned entry parent is not a real directory");
     return { dev: String(metadata.dev), ino: String(metadata.ino) };
   })();
@@ -217,7 +217,7 @@ export async function bindOwnedEntry(
     path: parentPath,
     expectedIdentity: parentExpected,
   });
-  const metadata = lstatSync(path, { bigint: true });
+  const metadata = await lstat(path, { bigint: true });
   if (!metadata.isFile() && !metadata.isSymbolicLink()) throw new Error("owned entry is not a regular file or symlink");
   const identity = { dev: String(metadata.dev), ino: String(metadata.ino) };
   if (expectedIdentity && (identity.dev !== expectedIdentity.dev || identity.ino !== expectedIdentity.ino)) {
@@ -246,19 +246,19 @@ export async function bindOwnedDirectory(
   expectedParentIdentity?: PromotionFsIdentity,
 ): Promise<BoundOwnedDirectory> {
   const parentPath = dirname(path);
-  const pathIdentity = (candidate: string, field: string): PromotionFsIdentity => {
-    const metadata = lstatSync(candidate, { bigint: true });
+  const pathIdentity = async (candidate: string, field: string): Promise<PromotionFsIdentity> => {
+    const metadata = await lstat(candidate, { bigint: true });
     if (!metadata.isDirectory() || metadata.isSymbolicLink()) throw new Error(`${field} is not a real directory`);
     return { dev: String(metadata.dev), ino: String(metadata.ino) };
   };
-  const parentExpected = expectedParentIdentity ?? pathIdentity(parentPath, "owned directory parent");
+  const parentExpected = expectedParentIdentity ?? await pathIdentity(parentPath, "owned directory parent");
   const parentIdentity = await boundPromotionOpenDirectory({
     path: parentPath,
     expectedIdentity: parentExpected,
   });
   const identity = await boundPromotionOpenDirectory({
     path,
-    expectedIdentity: pathIdentity(path, "owned directory"),
+    expectedIdentity: await pathIdentity(path, "owned directory"),
   });
   const verifiedParent = await boundPromotionOpenDirectory({
     path: parentPath,
@@ -271,12 +271,11 @@ export async function bindOwnedDirectory(
 }
 
 
-/** Remove an owned directory only through its identity-bound parent. */
-export async function removeBoundOwnedDirectory(options: {
-  binding: BoundOwnedDirectory;
-  testHook?: { stage: string; readyPath: string; releasePath: string };
-}): Promise<void> {
-  const { binding } = options;
+async function removeBoundOwned(
+  binding: BoundOwnedDirectory | BoundOwnedEntry,
+  kindLabel: "directory" | "entry",
+  testHook?: { stage: string; readyPath: string; releasePath: string },
+): Promise<void> {
   const expectedParent = { dev: binding.parentIdentity.dev, ino: binding.parentIdentity.ino };
   let parent: PromotionFsIdentity;
   try {
@@ -292,7 +291,7 @@ export async function removeBoundOwnedDirectory(options: {
   }
   const leafName = basename(binding.path);
   if (!leafName || leafName === "." || leafName === ".." || leafName.includes("/") || leafName.includes("\\")) {
-    throw new Error("owned directory leaf name is invalid");
+    throw new Error(`owned ${kindLabel} leaf name is invalid`);
   }
   await boundPromotionRemoveTree({
     root: binding.parentPath,
@@ -300,8 +299,16 @@ export async function removeBoundOwnedDirectory(options: {
     components: [leafName],
     parentIdentity: parent,
     expectedIdentity: { dev: binding.identity.dev, ino: binding.identity.ino },
-    ...(options.testHook ? { testHook: options.testHook } : {}),
+    ...(testHook ? { testHook } : {}),
   });
+}
+
+/** Remove an owned directory only through its identity-bound parent. */
+export async function removeBoundOwnedDirectory(options: {
+  binding: BoundOwnedDirectory;
+  testHook?: { stage: string; readyPath: string; releasePath: string };
+}): Promise<void> {
+  return removeBoundOwned(options.binding, "directory", options.testHook);
 }
 
 
@@ -310,28 +317,5 @@ export async function removeBoundOwnedEntry(options: {
   binding: BoundOwnedEntry;
   testHook?: { stage: string; readyPath: string; releasePath: string };
 }): Promise<void> {
-  const { binding } = options;
-  const expectedParent = { dev: binding.parentIdentity.dev, ino: binding.parentIdentity.ino };
-  let parent: PromotionFsIdentity;
-  try {
-    parent = await boundPromotionOpenDirectory({
-      path: binding.parentPath,
-      expectedIdentity: expectedParent,
-      ...(binding.parentIdentity.capability ? { capability: binding.parentIdentity.capability } : {}),
-    });
-  } catch {
-    parent = await boundPromotionOpenDirectory({ path: binding.parentPath, expectedIdentity: expectedParent });
-  }
-  const leafName = basename(binding.path);
-  if (!leafName || leafName === "." || leafName === ".." || leafName.includes("/") || leafName.includes("\\")) {
-    throw new Error("owned entry leaf name is invalid");
-  }
-  await boundPromotionRemoveTree({
-    root: binding.parentPath,
-    rootIdentity: parent,
-    components: [leafName],
-    parentIdentity: parent,
-    expectedIdentity: { dev: binding.identity.dev, ino: binding.identity.ino },
-    ...(options.testHook ? { testHook: options.testHook } : {}),
-  });
+  return removeBoundOwned(options.binding, "entry", options.testHook);
 }

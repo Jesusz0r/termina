@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use super::binding::{
     AnchoredPath, BoundSourceRepository, CaptureRoot, open_store, preload_cached_blobs,
 };
-use super::hash::{apply_rewrite_hooks, hash_path, rewrite_hooks};
+use super::hash::{apply_rewrite_hooks, hash_path, read_regular_file_hashed, rewrite_hooks};
 use super::parent_delta::{
     ParentDelta, publish_parent_delta, remember_dirty_stats, reused_parent_state,
     try_parent_status_delta, verify_sparse_changes,
@@ -71,6 +71,7 @@ pub(crate) fn enumerate_domain(
     let statuses = repo
         .statuses(Some(
             &mut StatusOptions::new()
+                .show(git2::StatusShow::Workdir)
                 .include_untracked(true)
                 .recurse_untracked_dirs(true),
         ))
@@ -344,10 +345,105 @@ pub(crate) fn op_capture(req: &Value) -> Result<Value, String> {
     let mut flat: HashMap<String, FlatEntry> = HashMap::new();
     let mut new_blob_bytes = 0u64;
     let mut dirty_stats: HashMap<String, (FileIdentity, u32, Oid)> = HashMap::new();
-    for (rel_path, path, cached, reuse_parent) in resolved_paths {
+    const PARALLEL_HASH_BATCH_MAX_FILES: usize = 32;
+    const PARALLEL_HASH_MAX_FILE_BYTES: u64 = 1024 * 1024;
+    let parallel_workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .clamp(1, 4);
+    let store_format = store.object_format();
+    let mut iter = resolved_paths.into_iter().peekable();
+    while let Some((rel_path, path, cached, reuse_parent)) = iter.next() {
         let Some(path) = path else {
             continue;
         };
+        if !reuse_parent
+            && cached.is_none()
+            && hooks.is_empty()
+            && parallel_workers > 1
+            && path.identity.is_file()
+            && path.identity.len <= PARALLEL_HASH_MAX_FILE_BYTES.min(max_file_bytes)
+        {
+            let mut batch = vec![(rel_path, path)];
+            while batch.len() < PARALLEL_HASH_BATCH_MAX_FILES {
+                let can_batch = iter.peek().is_some_and(|(_, next_path, next_cached, next_reuse)| {
+                    !*next_reuse
+                        && next_cached.is_none()
+                        && next_path.as_ref().is_some_and(|p| {
+                            p.identity.is_file()
+                                && p.identity.len <= PARALLEL_HASH_MAX_FILE_BYTES.min(max_file_bytes)
+                        })
+                });
+                if !can_batch {
+                    break;
+                }
+                let (next_rel, next_path, _, _) = iter.next().expect("peeked element");
+                batch.push((next_rel, next_path.expect("peeked file")));
+            }
+            if batch.len() >= 4 {
+                let mut results: Vec<Option<Result<(u32, Oid, Vec<u8>), String>>> =
+                    (0..batch.len()).map(|_| None).collect();
+                let worker_count = parallel_workers.min(batch.len());
+                let chunk_size = batch.len().div_ceil(worker_count);
+                std::thread::scope(|scope| {
+                    let batch_ref = &batch;
+                    let capture_fs_ref = &capture_fs;
+                    let hooks_ref = &hooks;
+                    for (worker_id, result_chunk) in results.chunks_mut(chunk_size).enumerate() {
+                        let start = worker_id * chunk_size;
+                        scope.spawn(move || {
+                            for (offset, slot) in result_chunk.iter_mut().enumerate() {
+                                let (_, item_path) = &batch_ref[start + offset];
+                                *slot = Some(read_regular_file_hashed(
+                                    store_format,
+                                    capture_fs_ref,
+                                    item_path,
+                                    max_file_bytes,
+                                    hooks_ref,
+                                ));
+                            }
+                        });
+                    }
+                });
+                for ((item_rel, item_path), outcome) in batch.into_iter().zip(results) {
+                    let (mode, oid, bytes) = outcome.expect("worker populated batch slot")?;
+                    let (written_oid, new_bytes) = write_blob(
+                        &mut object_transaction,
+                        &store,
+                        &bytes,
+                        new_blob_bytes,
+                        max_new_blob_bytes,
+                        Some(oid),
+                    )?;
+                    new_blob_bytes = new_blob_bytes
+                        .checked_add(new_bytes)
+                        .ok_or("new-blob byte accounting overflow")?;
+                    dirty_stats.insert(item_rel.clone(), (item_path.identity, mode, written_oid));
+                    flat.insert(item_rel, (mode, written_oid));
+                }
+                continue;
+            }
+            for (item_rel, item_path) in batch {
+                let item_identity = item_path.identity;
+                if let Some((mode, oid, new_bytes)) = hash_path(
+                    &mut object_transaction,
+                    &store,
+                    &capture_fs,
+                    item_path,
+                    max_file_bytes,
+                    new_blob_bytes,
+                    max_new_blob_bytes,
+                    &hooks,
+                )? {
+                    new_blob_bytes = new_blob_bytes
+                        .checked_add(new_bytes)
+                        .ok_or("new-blob byte accounting overflow")?;
+                    dirty_stats.insert(item_rel.clone(), (item_identity, mode, oid));
+                    flat.insert(item_rel, (mode, oid));
+                }
+            }
+            continue;
+        }
         let identity = path.identity;
         let hashed = cached.is_none();
         let captured = if reuse_parent {

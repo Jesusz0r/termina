@@ -4,10 +4,10 @@ use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::time::SystemTime;
 
-use git2::{Oid, Repository};
+use git2::{ObjectFormat, Oid, Repository};
 use serde_json::Value;
 
-use crate::util::{open_at, read_link_at, stat_at, stat_file};
+use crate::util::{object_oid_for_format, open_at, read_link_at, stat_at, stat_file};
 use crate::{StoreObjectTransaction, write_blob};
 
 use super::binding::{AnchoredPath, CaptureRoot};
@@ -94,6 +94,84 @@ pub(crate) fn apply_rewrite_hooks(
     Ok(())
 }
 
+/// Open, verify, read, and hash one descriptor-anchored regular file without
+/// mutating the object store, allowing safe worker-thread batching.
+pub(crate) fn read_regular_file_hashed(
+    format: ObjectFormat,
+    capture_root: &CaptureRoot,
+    path: &AnchoredPath,
+    max_file_bytes: u64,
+    before_read: &[(String, String, bool)],
+) -> Result<(u32, Oid, Vec<u8>), String> {
+    let display = capture_root.display_path(&path.rel_path);
+    if path.identity.len > max_file_bytes {
+        return Err(format!(
+            "file exceeds the {max_file_bytes} byte budget: {}",
+            display.display()
+        ));
+    }
+    let mut file = open_at(
+        path.parent.as_raw_fd(),
+        &path.leaf,
+        libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
+    )
+    .map_err(|e| format!("open failed for {}: {e}", display.display()))?;
+    let before = stat_file(&file).map_err(|e| format!("fstat failed: {e}"))?;
+    if path.identity != before || !before.is_file() {
+        return Err(format!(
+            "file replaced while captured: {}",
+            display.display()
+        ));
+    }
+    let original_mtime = if before_read.iter().any(|(_, _, restore)| *restore) {
+        Some(
+            file.metadata()
+                .and_then(|metadata| metadata.modified())
+                .map_err(|e| format!("rewrite hook mtime failed: {e}"))?,
+        )
+    } else {
+        None
+    };
+    apply_rewrite_hooks(path, before_read, original_mtime)?;
+    let initial_cap = usize::try_from(before.len).unwrap_or(0).saturating_add(1);
+    let mut bytes = Vec::with_capacity(initial_cap);
+    let read_limit = max_file_bytes.checked_add(1).unwrap_or(u64::MAX);
+    Read::by_ref(&mut file)
+        .take(read_limit)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("read failed: {e}"))?;
+    let after = stat_file(&file).map_err(|e| format!("fstat failed: {e}"))?;
+    if before != after {
+        return Err(format!(
+            "file changed while captured: {}",
+            display.display()
+        ));
+    }
+    let path_after = stat_at(path.parent.as_raw_fd(), &path.leaf)
+        .map_err(|_| format!("file vanished while captured: {}", display.display()))?;
+    if path_after != after {
+        return Err(format!(
+            "file replaced while captured: {}",
+            display.display()
+        ));
+    }
+    // The stat above approved the size. A file can grow between the stat
+    // and the read: verify the budget again after the bytes are in memory.
+    if bytes.len() as u64 > max_file_bytes {
+        return Err(format!(
+            "file grew past the {max_file_bytes} byte budget while captured: {}",
+            display.display()
+        ));
+    }
+    let mode = if before.mode & 0o111 != 0 {
+        0o100755
+    } else {
+        0o100644
+    };
+    let oid = object_oid_for_format(format, "blob", &bytes);
+    Ok((mode, oid, bytes))
+}
+
 /// Hash one descriptor-anchored working-tree path into the store. Returns
 /// None for a directory (a gitlink). Returns (mode, oid, new bytes).
 pub(crate) fn hash_path(
@@ -144,78 +222,22 @@ pub(crate) fn hash_path(
     if !path.identity.is_file() {
         return Err("unsupported file type".to_string());
     }
-    if path.identity.len > max_file_bytes {
-        return Err(format!(
-            "file exceeds the {max_file_bytes} byte budget: {}",
-            display.display()
-        ));
-    }
-    let mut file = open_at(
-        path.parent.as_raw_fd(),
-        &path.leaf,
-        libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
-    )
-    .map_err(|e| format!("open failed for {}: {e}", display.display()))?;
-    let before = stat_file(&file).map_err(|e| format!("fstat failed: {e}"))?;
-    if path.identity != before || !before.is_file() {
-        return Err(format!(
-            "file replaced while captured: {}",
-            display.display()
-        ));
-    }
-    let original_mtime = if before_read.iter().any(|(_, _, restore)| *restore) {
-        Some(
-            file.metadata()
-                .and_then(|metadata| metadata.modified())
-                .map_err(|e| format!("rewrite hook mtime failed: {e}"))?,
-        )
-    } else {
-        None
-    };
-    apply_rewrite_hooks(&path, before_read, original_mtime)?;
-    let mut bytes = Vec::new();
-    let read_limit = max_file_bytes.checked_add(1).unwrap_or(u64::MAX);
-    Read::by_ref(&mut file)
-        .take(read_limit)
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("read failed: {e}"))?;
-    let after = stat_file(&file).map_err(|e| format!("fstat failed: {e}"))?;
-    if before != after {
-        return Err(format!(
-            "file changed while captured: {}",
-            display.display()
-        ));
-    }
-    let path_after = stat_at(path.parent.as_raw_fd(), &path.leaf)
-        .map_err(|_| format!("file vanished while captured: {}", display.display()))?;
-    if path_after != after {
-        return Err(format!(
-            "file replaced while captured: {}",
-            display.display()
-        ));
-    }
-    // The stat above approved the size. A file can grow between the stat
-    // and the read: verify the budget again after the bytes are in memory.
-    if bytes.len() as u64 > max_file_bytes {
-        return Err(format!(
-            "file grew past the {max_file_bytes} byte budget while captured: {}",
-            display.display()
-        ));
-    }
-    let mode = if before.mode & 0o111 != 0 {
-        0o100755
-    } else {
-        0o100644
-    };
-    let (oid, new_bytes) = write_blob(
+    let (mode, oid, bytes) = read_regular_file_hashed(
+        repo.object_format(),
+        capture_root,
+        &path,
+        max_file_bytes,
+        before_read,
+    )?;
+    let (written_oid, new_bytes) = write_blob(
         transaction,
         repo,
         &bytes,
         current_new_blob_bytes,
         max_new_blob_bytes,
-        None,
+        Some(oid),
     )?;
-    Ok(Some((mode, oid, new_bytes)))
+    Ok(Some((mode, written_oid, new_bytes)))
 }
 
 #[cfg(test)]

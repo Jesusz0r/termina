@@ -103,6 +103,13 @@ export function wrapSpans(spans: StyledSpan[], width: number): Array<{ frags: St
     row = [];
     used = 0;
   };
+  const pushSlice = (text: string, style: StyleId, link?: string): void => {
+    if (!text) return;
+    const last = row[row.length - 1];
+    if (last && last.style === style && last.link === link) last.text += text;
+    else row.push(link ? { text, style, link } : { text, style });
+    used += text.length;
+  };
   const add = (g: string, style: StyleId, link?: string): void => {
     if (g === "\n") {
       flush();
@@ -122,7 +129,28 @@ export function wrapSpans(spans: StyledSpan[], width: number): Array<{ frags: St
     else row.push(link ? { text: g, style, link } : { text: g, style });
     used += placed;
   };
-  for (const span of spans) forEachGrapheme(span.text, (g) => add(g, span.style, span.link));
+  for (const span of spans) {
+    if (!/[^\x20-\x7e\n]/.test(span.text)) {
+      let pos = 0;
+      const text = span.text;
+      while (pos < text.length) {
+        const nl = text.indexOf("\n", pos);
+        const lineEnd = nl === -1 ? text.length : nl;
+        while (pos < lineEnd) {
+          if (used >= cols) flush();
+          const take = Math.min(cols - used, lineEnd - pos);
+          pushSlice(text.slice(pos, pos + take), span.style, span.link);
+          pos += take;
+        }
+        if (nl !== -1) {
+          flush();
+          pos = nl + 1;
+        }
+      }
+      continue;
+    }
+    forEachGrapheme(span.text, (g) => add(g, span.style, span.link));
+  }
   rows.push({ frags: row, cells: used });
   return rows;
 }

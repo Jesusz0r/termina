@@ -6,6 +6,7 @@
  */
 import { outboundUrlError } from "../main/url.ts";
 import { durableAtomicWrite } from "../../shared/durable-write.ts";
+import { isRecord } from "../../shared/guards.ts";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -204,11 +205,6 @@ export type McpConfigEdit =
   | { op: "remove"; name: string }
   | { op: "disable"; name: string }
   | { op: "enable"; name: string };
-
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
 
 
 function mcpServerNameError(name: string): string | null {

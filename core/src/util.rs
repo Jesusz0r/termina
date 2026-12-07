@@ -46,25 +46,37 @@ pub(crate) fn object_format(value: &str) -> Result<ObjectFormat, String> {
     }
 }
 
-/// The hash of an object for the store's object format.
-pub(crate) fn object_oid(repo: &Repository, kind: &str, content: &[u8]) -> Oid {
-    let header = format!("{} {}\0", kind, content.len()).into_bytes();
-    let digest = match repo.object_format() {
+/// The hash of an object for an explicit Git object format.
+pub(crate) fn object_oid_for_format(format: ObjectFormat, kind: &str, content: &[u8]) -> Oid {
+    use std::io::Write;
+    let mut header_buf = [0u8; 64];
+    let header_len = {
+        let mut cursor = std::io::Cursor::new(&mut header_buf[..]);
+        let _ = write!(&mut cursor, "{} {}\0", kind, content.len());
+        cursor.position() as usize
+    };
+    let header = &header_buf[..header_len];
+    match format {
         ObjectFormat::Sha1 => {
             let mut hasher = Sha1::new();
-            hasher.update(&header);
+            hasher.update(header);
             hasher.update(content);
-            hasher.finalize().to_vec()
+            let digest = hasher.finalize();
+            Oid::from_bytes(&digest).expect("digest length matches the object format")
         }
         ObjectFormat::Sha256 => {
             let mut hasher = Sha256::new();
-            hasher.update(&header);
+            hasher.update(header);
             hasher.update(content);
-            hasher.finalize().to_vec()
+            let digest = hasher.finalize();
+            Oid::from_bytes(&digest).expect("digest length matches the object format")
         }
-    };
-    // Invariant: Sha1/Sha256 finalize length matches this repo's object format.
-    Oid::from_bytes(&digest).expect("digest length matches the object format")
+    }
+}
+
+/// The hash of an object for the store's object format.
+pub(crate) fn object_oid(repo: &Repository, kind: &str, content: &[u8]) -> Oid {
+    object_oid_for_format(repo.object_format(), kind, content)
 }
 
 /// The loose-object path of a blob in the store, or None when the oid

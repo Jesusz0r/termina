@@ -1,5 +1,6 @@
 /**
- * Track whether the PTY child asked for modifier key reporting.
+ * Track whether the PTY child asked for modifier key reporting, application
+ * cursor keys (DECSET 1), or bracketed paste (DECSET 2004).
  *
  * xterm.js always emits CSI `1;<mod>X`. That form is only defined once the
  * child enables modifyOtherKeys (`CSI > 4 ; Pv m`, Pv 1 or 2) or the kitty
@@ -19,6 +20,7 @@ export class PtyKeyboardModeTracker {
   private modifyOtherKeys = 0;
   private readonly kittyStack: number[] = [];
   private _applicationCursor = false;
+  private _bracketedPaste = false;
   private remnant = "";
 
   /** Child wants modifier-parameter sequences, not legacy keys. */
@@ -31,6 +33,11 @@ export class PtyKeyboardModeTracker {
   /** DECSET 1. Legacy arrows are SS3, not CSI. */
   get applicationCursor(): boolean {
     return this._applicationCursor;
+  }
+
+  /** DECSET 2004. Bracketed paste mode. */
+  get bracketedPaste(): boolean {
+    return this._bracketedPaste;
   }
 
   feed(chunk: string): void {
@@ -49,7 +56,28 @@ export class PtyKeyboardModeTracker {
         i = esc + 1;
         continue;
       }
-      const parsed = parseCsi(text, esc + 2);
+      const mark = text[esc + 2];
+      // Fast-skip standard non-private CSI sequences (SGR colors, cursor moves, etc.)
+      // without allocating a Csi object or params array.
+      if (mark !== "?" && mark !== ">" && mark !== "<" && mark !== "=") {
+        let j = esc + 2;
+        while (j < text.length) {
+          const code = text.charCodeAt(j);
+          if (code >= 0x20 && code <= 0x3f) {
+            j++;
+            continue;
+          }
+          break;
+        }
+        if (j >= text.length) {
+          this.hold(text.slice(esc));
+          return;
+        }
+        const final = text.charCodeAt(j);
+        i = final >= FINAL_START && final <= FINAL_END ? j + 1 : esc + 2;
+        continue;
+      }
+      const parsed = parsePrivateCsi(text, esc + 2, mark);
       if (parsed === "incomplete") {
         this.hold(text.slice(esc));
         return;
@@ -60,8 +88,10 @@ export class PtyKeyboardModeTracker {
   }
 
   private apply(seq: Csi): void {
-    if (seq.private === "?" && (seq.final === "h" || seq.final === "l") && hasParam(seq.params, 1)) {
-      this._applicationCursor = seq.final === "h";
+    if (seq.private === "?" && (seq.final === "h" || seq.final === "l")) {
+      const enabled = seq.final === "h";
+      if (hasParam(seq.params, 1)) this._applicationCursor = enabled;
+      if (hasParam(seq.params, 2004)) this._bracketedPaste = enabled;
       return;
     }
     if (seq.private === ">" && seq.final === "m" && seq.params[0] === 4 && seq.params.length >= 2) {
@@ -98,14 +128,8 @@ type Csi = {
   next: number;
 };
 
-function parseCsi(text: string, start: number): Csi | "incomplete" | null {
-  let i = start;
-  let privateMark = "";
-  const mark = text[i];
-  if (mark === "?" || mark === ">" || mark === "<" || mark === "=") {
-    privateMark = mark;
-    i++;
-  }
+function parsePrivateCsi(text: string, start: number, privateMark: string): Csi | "incomplete" | null {
+  let i = start + 1;
   const params: number[] = [];
   let n = 0;
   let digits = 0;

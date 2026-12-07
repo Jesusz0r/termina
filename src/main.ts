@@ -5,34 +5,6 @@
  * Right: per-project Monaco editor + file explorer, live-synced via the watcher.
  * The agent's sidecar events drive auto-open and the modified list.
  */
-import editorWorker from "monaco-editor/editor/editor.worker?worker";
-import tsWorker from "monaco-editor/language/typescript/ts.worker?worker";
-import jsonWorker from "monaco-editor/language/json/json.worker?worker";
-import cssWorker from "monaco-editor/language/css/css.worker?worker";
-import htmlWorker from "monaco-editor/language/html/html.worker?worker";
-
-(self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = {
-  getWorker(_: unknown, label: string) {
-    switch (label) {
-      case "json":
-        return new jsonWorker();
-      case "css":
-      case "scss":
-      case "less":
-        return new cssWorker();
-      case "html":
-      case "handlebars":
-      case "razor":
-        return new htmlWorker();
-      case "typescript":
-      case "javascript":
-        return new tsWorker();
-      default:
-        return new editorWorker();
-    }
-  },
-};
-
 import "./styles.css";
 import "@xterm/xterm/css/xterm.css";
 import { PtyView } from "./pty-view";
@@ -1668,7 +1640,8 @@ async function createProjectTerminal(type: "agent" | "shell", shell?: string): P
   const fromTerminalId = type === "agent" && source?.projectId === projectId && !source.error && !source.exited
     ? source.instanceId : undefined;
   try {
-    const result = await window.termina.createTerminal({ type, projectId,
+    const result = await window.termina.createTerminal({
+      type, projectId,
       ...(shell ? { shell } : {}), ...(fromTerminalId ? { fromTerminalId } : {}),
     });
     if (result.ok && result.id && activeProjectId === projectId && activeProjectGeneration === projectGeneration) {
@@ -1994,6 +1967,9 @@ document.addEventListener("focusout", syncTerminalFocusScope);
 // async IPC, so suites settle it before pressing TUI chords.
 (window as unknown as Record<string, unknown>).__terminalFocusScope = () => lastReportedTerminalFocus;
 
+let cachedShortcutSource: typeof prefs.current.shortcuts | null = null;
+let cachedShortcutLookup = new Map<string, CommandId>();
+
 window.addEventListener(
   "keydown",
   (e) => {
@@ -2008,8 +1984,14 @@ window.addEventListener(
     // their bound command. The menu blanks the same chords (see
     // syncTerminalFocusScope), so neither layer steals them on Windows/Linux.
     if (isTuiOwnedShortcut(target) && isCoreTerminalFocused()) return;
-    const entries = Object.entries(prefs.current.shortcuts) as [CommandId, string][];
-    const command = entries.find(([, bound]) => bound && normalizeShortcut(bound) === target)?.[0];
+    if (cachedShortcutSource !== prefs.current.shortcuts) {
+      cachedShortcutSource = prefs.current.shortcuts;
+      const entries = Object.entries(prefs.current.shortcuts) as [CommandId, string][];
+      cachedShortcutLookup = new Map(
+        entries.filter(([, bound]) => Boolean(bound)).map(([cmd, bound]) => [normalizeShortcut(bound), cmd]),
+      );
+    }
+    const command = cachedShortcutLookup.get(target);
     if (!command || !commands.has(command)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -2159,32 +2141,33 @@ window.termina.onPtyModes(({ id, generation, bracketedPasteMode, modifierReporti
   pane.view.setKeyboardMode({ modifierReporting, applicationCursor });
 });
 
-window.termina.onPtyData(({ id, generation, windowGeneration, rendererGeneration, sequence, data }) => {
+function handleSequencedPtyEvent(
+  id: string,
+  generation: number,
+  windowGeneration: number,
+  rendererGeneration: number,
+  sequence: number,
+  entry: { kind: "data"; data: string } | { kind: "exit"; code: number },
+  allowErroredPane = false,
+): void {
   const pane = panes.get(id);
-  if (!pane || pane.error || pane.generation !== generation) return;
-  const result = pane.ptySequenceLedger.accept({ kind: "data", sequence, data });
+  if (!pane || (!allowErroredPane && pane.error) || pane.generation !== generation) return;
+  const result = pane.ptySequenceLedger.accept({ ...entry, sequence });
   if (result.kind === "duplicate") {
-    // A replay can race a duplicate delivery in the same renderer document;
-    // acknowledge it without writing the terminal bytes twice.
+    // A replay/marker in one document is already rendered; acknowledge without re-rendering.
     window.termina.acknowledgePtyData({ id, generation, windowGeneration, rendererGeneration, sequence });
     return;
   }
   if (result.kind !== "accepted") return;
   renderAcceptedPtyRecords(pane, result.records, id, generation, windowGeneration, rendererGeneration);
+}
+
+window.termina.onPtyData(({ id, generation, windowGeneration, rendererGeneration, sequence, data }) => {
+  handleSequencedPtyEvent(id, generation, windowGeneration, rendererGeneration, sequence, { kind: "data", data });
 });
 
 window.termina.onPtyExit(({ id, generation, windowGeneration, rendererGeneration, sequence, code }) => {
-  const pane = panes.get(id);
-  if (!pane || pane.generation !== generation) return;
-  const result = pane.ptySequenceLedger.accept({ kind: "exit", sequence, code });
-  if (result.kind === "duplicate") {
-    // A duplicate marker in one document is already rendered; retire the
-    // retained ledger record without writing the status line twice.
-    window.termina.acknowledgePtyData({ id, generation, windowGeneration, rendererGeneration, sequence });
-    return;
-  }
-  if (result.kind !== "accepted") return;
-  renderAcceptedPtyRecords(pane, result.records, id, generation, windowGeneration, rendererGeneration);
+  handleSequencedPtyEvent(id, generation, windowGeneration, rendererGeneration, sequence, { kind: "exit", code }, true);
 });
 
 /** Lock the editor while a busy agent owns the displayed workspace.

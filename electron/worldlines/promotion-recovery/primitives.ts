@@ -34,7 +34,8 @@ export function waitBounded<T>(promise: Promise<T>, timeoutMs: number): Promise<
 }
 
 
-export function awaitAbortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+export function awaitAbortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
   if (signal.aborted) return Promise.reject(new Error("candidate startup was cancelled"));
   return new Promise<T>((resolvePromise, rejectPromise) => {
     const onAbort = (): void => {

@@ -21,7 +21,7 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 import { execFile, spawn } from "node:child_process";
-import { existsSync, mkdirSync, statSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, mkdirSync, watch, type FSWatcher } from "node:fs";
 import { access, cp, lstat, mkdir, open, readFile, readdir, realpath as fsRealpath, rename as fsRename, rm, stat } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { revertReviewedFile } from "./review-revert.js";
 import { readPromotionEntry } from "./worldlines/promotion-recovery/entry-state.js";
 import { ensureBoundRelativeDirectory } from "./worldlines/promotion-recovery/bound-dirs.js";
+import { awaitAbortable } from "./worldlines/promotion-recovery/primitives.js";
 import { SessionForkClient } from "./session-fork.js";
 import { SessionRetentionOwner } from "./session-retention.js";
 import {
@@ -414,29 +415,6 @@ function detectShells(): Promise<{ name: string; path: string }[]> {
   return shellsPromise;
 }
 
-/** Stop waiting for a candidate tailer when its owning startup attempt closes. */
-function awaitCandidateAbortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return promise;
-  if (signal.aborted) return Promise.reject(new Error("candidate startup was cancelled"));
-  return new Promise<T>((resolvePromise, rejectPromise) => {
-    const onAbort = (): void => {
-      signal.removeEventListener("abort", onAbort);
-      rejectPromise(new Error("candidate startup was cancelled"));
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    void promise.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort);
-        resolvePromise(value);
-      },
-      (error) => {
-        signal.removeEventListener("abort", onAbort);
-        rejectPromise(error);
-      },
-    );
-  });
-}
-
 /**
  * All per-project state. One entry per opened folder.
  */
@@ -559,9 +537,23 @@ class TerminaApp {
 
   private runtime = new TerminalRuntime({
     sendChunk: (terminalId, terminalGeneration, windowGeneration, rendererGeneration, sequence, data) =>
-      this.sendPtyChunk(terminalId, terminalGeneration, windowGeneration, rendererGeneration, sequence, data),
+      this.sendPtyEvent("pty:data", windowGeneration, rendererGeneration, {
+        id: terminalId,
+        generation: terminalGeneration,
+        windowGeneration,
+        rendererGeneration,
+        sequence,
+        data,
+      }),
     sendExit: (terminalId, terminalGeneration, windowGeneration, rendererGeneration, sequence, code) =>
-      this.sendPtyExit(terminalId, terminalGeneration, windowGeneration, rendererGeneration, sequence, code),
+      this.sendPtyEvent("pty:exit", windowGeneration, rendererGeneration, {
+        id: terminalId,
+        generation: terminalGeneration,
+        windowGeneration,
+        rendererGeneration,
+        sequence,
+        code,
+      }),
     isDisposed: () => this.disposed,
     shouldAdmitSidecar: (terminalId) => this.shouldAdmitTerminalSidecar(terminalId),
     onSidecarEvent: (terminalId, event) => this.handleSidecarEvent(terminalId, event),
@@ -731,6 +723,8 @@ class TerminaApp {
     },
   });
   private paintWatchdog: ReturnType<typeof setInterval> | null = null;
+  private menuCache: [Electron.Menu | null, Electron.Menu | null] = [null, null];
+  private restoringProjects = false;
   private appUpdater: AppUpdateController | null = null;
   private installingUpdate = false;
   /** In-flight background verify runs by owner terminal id. */
@@ -1189,6 +1183,25 @@ class TerminaApp {
     return { processId, frameRoutingId };
   }
 
+  private resetPtyDocument(
+    windowGeneration: number,
+    opts: { processId: number; frameRoutingId: number; awaitingNewFrame: boolean; crashedFrame: { processId: number; frameRoutingId: number } | null },
+  ): true {
+    this.rendererReady = false;
+    this.rendererGeneration = ++rendererGenerationSeq;
+    this.rendererDocumentNonce = randomUUID();
+    this.editorDraftSession.reset();
+    this.rendererLoadGeneration = ++rendererLoadGenerationSeq;
+    this.rendererProcessId = opts.processId;
+    this.rendererFrameRoutingId = opts.frameRoutingId;
+    this.rendererLoadPending = true;
+    this.rendererAwaitingNewFrame = opts.awaitingNewFrame;
+    this.rendererCrashedFrame = opts.crashedFrame;
+    this.runtime.detachViewer(windowGeneration, this.rendererGeneration);
+    this.rendererPendingLoad = this.currentPtyLifecycle();
+    return true;
+  }
+
   /** Fence all queued delivery before a renderer document is replaced. */
   private advancePtyDocument(
     win: BrowserWindow,
@@ -1202,19 +1215,12 @@ class TerminaApp {
       || this.rendererWindowGeneration !== windowGeneration
       || win.isDestroyed()
     ) return false;
-    this.rendererReady = false;
-    this.rendererGeneration = ++rendererGenerationSeq;
-    this.rendererDocumentNonce = randomUUID();
-    this.editorDraftSession.reset();
-    this.rendererLoadGeneration = ++rendererLoadGenerationSeq;
-    this.rendererProcessId = processId;
-    this.rendererFrameRoutingId = frameRoutingId;
-    this.rendererLoadPending = true;
-    this.rendererAwaitingNewFrame = false;
-    this.rendererCrashedFrame = null;
-    this.runtime.detachViewer(windowGeneration, this.rendererGeneration);
-    this.rendererPendingLoad = this.currentPtyLifecycle();
-    return true;
+    return this.resetPtyDocument(windowGeneration, {
+      processId,
+      frameRoutingId,
+      awaitingNewFrame: false,
+      crashedFrame: null,
+    });
   }
 
   /**
@@ -1242,19 +1248,12 @@ class TerminaApp {
         frameRoutingId,
       )
     ) return false;
-    this.rendererReady = false;
-    this.rendererGeneration = ++rendererGenerationSeq;
-    this.rendererDocumentNonce = randomUUID();
-    this.editorDraftSession.reset();
-    this.rendererLoadGeneration = ++rendererLoadGenerationSeq;
-    this.rendererProcessId = 0;
-    this.rendererFrameRoutingId = 0;
-    this.rendererLoadPending = true;
-    this.rendererAwaitingNewFrame = true;
-    this.rendererCrashedFrame = { processId, frameRoutingId };
-    this.runtime.detachViewer(windowGeneration, this.rendererGeneration);
-    this.rendererPendingLoad = this.currentPtyLifecycle();
-    return true;
+    return this.resetPtyDocument(windowGeneration, {
+      processId: 0,
+      frameRoutingId: 0,
+      awaitingNewFrame: true,
+      crashedFrame: { processId, frameRoutingId },
+    });
   }
 
   /** Begin a helper-triggered reload without borrowing the old frame pair. */
@@ -1265,19 +1264,12 @@ class TerminaApp {
       || !this.isCurrentPtyDocument(win, windowGeneration, current.rendererGeneration)
       || win.isDestroyed()
     ) return false;
-    this.rendererReady = false;
-    this.rendererGeneration = ++rendererGenerationSeq;
-    this.rendererDocumentNonce = randomUUID();
-    this.editorDraftSession.reset();
-    this.rendererLoadGeneration = ++rendererLoadGenerationSeq;
-    this.rendererProcessId = 0;
-    this.rendererFrameRoutingId = 0;
-    this.rendererLoadPending = true;
-    this.rendererAwaitingNewFrame = true;
-    this.rendererCrashedFrame = null;
-    this.runtime.detachViewer(windowGeneration, this.rendererGeneration);
-    this.rendererPendingLoad = this.currentPtyLifecycle();
-    return true;
+    return this.resetPtyDocument(windowGeneration, {
+      processId: 0,
+      frameRoutingId: 0,
+      awaitingNewFrame: true,
+      crashedFrame: null,
+    });
   }
 
   /** The only path allowed to request a renderer reload. */
@@ -1512,6 +1504,12 @@ class TerminaApp {
   }
 
   private buildMenu(): void {
+    const slot = this.coreTerminalFocused ? 1 : 0;
+    const cached = this.menuCache[slot];
+    if (cached) {
+      Menu.setApplicationMenu(cached);
+      return;
+    }
     const send = (command: CommandId) => () => this.send("menu:command", { command });
     const shortcut = (command: ShortcutCommand): string | undefined => this.tuiScopedAccelerator(this.shortcutMap[command] || undefined);
     const update = updateMenuCopy(
@@ -1640,10 +1638,13 @@ class TerminaApp {
         ],
       },
     ];
-    Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+    const menu = Menu.buildFromTemplate(template);
+    this.menuCache[slot] = menu;
+    Menu.setApplicationMenu(menu);
   }
 
   private applyUpdateMenu(): void {
+    this.menuCache = [null, null];
     this.buildMenu();
   }
 
@@ -1736,6 +1737,7 @@ class TerminaApp {
 
   private setKeyboardShortcuts(raw: unknown): ShortcutMap {
     this.shortcutMap = sanitizeShortcutMap(raw, {} as ShortcutMap);
+    this.menuCache = [null, null];
     this.buildMenu();
     return { ...this.shortcutMap };
   }
@@ -1766,7 +1768,10 @@ class TerminaApp {
       this.preferences = candidate;
       nativeTheme.themeSource = candidate.theme === "light" ? "light" : "dark";
       if (activateShortcuts) this.shortcutMap = { ...candidate.shortcuts };
-      if (shortcutsChanged || thinkingChanged) this.buildMenu();
+      if (shortcutsChanged || thinkingChanged) {
+        this.menuCache = [null, null];
+        this.buildMenu();
+      }
       if (thinkingChanged) {
         const seq = candidate.showThinking ? SHOW_THINKING_CSI : HIDE_THINKING_CSI;
         for (const inst of this.runtime.values()) {
@@ -2318,7 +2323,7 @@ class TerminaApp {
     try {
       // The durable `await this.runtime.watchCandidateReady(terminalId)`
       // boundary is cancellation-raced so teardown cannot leave a waiter behind.
-      if (!(await awaitCandidateAbortable(this.runtime.watchCandidateReady(terminalId), opts.signal))) {
+      if (!(await awaitAbortable(this.runtime.watchCandidateReady(terminalId), opts.signal))) {
         throw new Error("candidate sidecar tailer could not establish a durable startup cursor");
       }
       if (opts.signal?.aborted) throw new Error("candidate startup was cancelled");
@@ -4264,11 +4269,11 @@ class TerminaApp {
     const cwd = workspace?.root;
     if (!project || !workspace || !cwd) return { hits: [] };
     const root = await this.canonicalPath(cwd);
-    const { source: lane, seq } = this.contentSearchSeq.next(source);
+    const { source: lane, seq, signal } = this.contentSearchSeq.next(source);
     const stop = () => this.disposed || !this.contentSearchSeq.current(lane, seq)
       || this.project() !== project || this.displayedWorkspace(project) !== workspace || workspace.root !== cwd;
     const candidates = await this.pathIndex.candidates(root, stop);
-    const { hits, truncated } = await searchProjectContent(root, pattern, { shouldStop: stop, candidates });
+    const { hits, truncated } = await searchProjectContent(root, pattern, { shouldStop: stop, signal, candidates });
     if (stop()) return { hits: [] };
     return truncated ? { hits, truncated: true } : { hits };
   }
@@ -6301,11 +6306,14 @@ class TerminaApp {
       this.pendingPreflights.delete(token);
       clearTimeout(pending.timer);
       this.releaseWriteLease(pending.workspaceId, pending.leaseRequester);
+    }
+    if (pending && pending.terminalId === inst.id || !(inst.currentRun && !inst.currentRun.settledAt)) {
+      const hasPreflight = Boolean(pending && pending.terminalId === inst.id);
       const run: RunRecord = {
         id: `run-${randomUUID()}`,
         terminalId: inst.id,
         workspaceId: inst.workspaceId,
-        startStateId: pending.startState?.commit ?? null,
+        startStateId: hasPreflight ? pending!.startState?.commit ?? null : null,
         settledStateId: null,
         promptPayloadFile: inst.pendingPrompt?.file ?? null,
         promptEventsDir: inst.pendingPrompt?.file ? this.eventsDirOf(inst) : null,
@@ -6320,62 +6328,31 @@ class TerminaApp {
         model: event.model ?? null,
         thinkingLevel: event.thinkingLevel ?? null,
         // Candidate start states support review, not primary-run replay.
-        replayable: ws?.primary !== false,
-        reason: ws?.primary === false ? "candidate runs cannot be replayed" : null,
+        replayable: hasPreflight ? ws?.primary !== false : false,
+        reason: hasPreflight
+          ? (ws?.primary === false ? "candidate runs cannot be replayed" : null)
+          : "the run started without a start preflight",
         interrupted: false,
         steering: false,
-        overlap: this.overlapInWorkspace(inst.workspaceId, inst.id),
+        overlap: hasPreflight ? this.overlapInWorkspace(inst.workspaceId, inst.id) : false,
         unownedEdits: 0,
         startedAt: Date.now(),
         settledAt: null,
         engine: "core",
       };
-      // The source must not have changed between preflight and start.
-      if (ws && ws.generation !== pending.generation) {
-        run.replayable = false;
-        run.reason = "the source changed while the run started";
-      }
-      if (!run.sessionFile) {
-        run.replayable = false;
-        run.reason = "the session is not persisted";
+      if (hasPreflight) {
+        // The source must not have changed between preflight and start.
+        if (ws && ws.generation !== pending!.generation) {
+          run.replayable = false;
+          run.reason = "the source changed while the run started";
+        }
+        if (!run.sessionFile) {
+          run.replayable = false;
+          run.reason = "the session is not persisted";
+        }
       }
       // A second agent running in the same workspace overlaps this run and
       // the other open run (WORLDLINES §5): both become ineligible.
-      this.markOverlappingAgents(inst, run);
-      this.pushRun(inst, run, manager);
-    } else if (inst.currentRun && !inst.currentRun.settledAt) {
-      // A retry or compaction of the open run. Keep its start state.
-    } else {
-      // No preflight (for example a queued follow-up): the run still runs
-      // but cannot be forked.
-      const run: RunRecord = {
-        id: `run-${randomUUID()}`,
-        terminalId: inst.id,
-        workspaceId: inst.workspaceId,
-        startStateId: null,
-        settledStateId: null,
-        promptPayloadFile: inst.pendingPrompt?.file ?? null,
-        promptEventsDir: inst.pendingPrompt?.file ? this.eventsDirOf(inst) : null,
-        promptText: inst.pendingPrompt?.text ?? null,
-        promptEntryId: event.entryId ?? null,
-        promptParentEntryId,
-        settledEntryId: null,
-        sessionFile: event.sessionFile ?? null,
-        sessionBranchFile: null,
-        uncertainSessionFile: null,
-        trustHashes: pending ? pending.trustHashes : null,
-        model: event.model ?? null,
-        thinkingLevel: event.thinkingLevel ?? null,
-        replayable: false,
-        reason: "the run started without a start preflight",
-        interrupted: false,
-        steering: false,
-        overlap: false,
-        unownedEdits: 0,
-        startedAt: Date.now(),
-        settledAt: null,
-        engine: "core",
-      };
       this.markOverlappingAgents(inst, run);
       this.pushRun(inst, run, manager);
     }
@@ -7948,7 +7925,7 @@ class TerminaApp {
           rendererTarget,
         );
       }
-      this.persistOpenProjects();
+      if (!this.restoringProjects) this.persistOpenProjects();
       return project;
     } finally {
       this.switchingProjects.delete(id);
@@ -8907,14 +8884,12 @@ class TerminaApp {
     return false;
   }
 
-  /** Deliver one bounded PTY chunk only to the current loaded renderer. */
-  private sendPtyChunk(
-    id: string,
-    terminalGeneration: number,
+  /** Deliver one bounded PTY chunk (or sequenced/mode PTY payload) only to the current loaded renderer. */
+  private sendPtyEvent(
+    channel: "pty:data" | "pty:exit" | "pty:modes",
     windowGeneration: number,
     rendererGeneration: number,
-    sequence: number,
-    data: string,
+    payload: unknown,
   ): boolean {
     const win = this.win;
     if (
@@ -8928,55 +8903,12 @@ class TerminaApp {
         this.reloadPtyDocument(win, windowGeneration);
         return false;
       }
-      win.webContents.send("pty:data", {
-        id,
-        generation: terminalGeneration,
-        windowGeneration,
-        rendererGeneration,
-        sequence,
-        data,
-      });
+      win.webContents.send(channel, payload);
       return true;
     } catch {
       // render-process-gone/destroy can race the readiness check. Returning
       // false leaves the chunk queued; invalidate the exact current document
       // and let its replacement navigation mint the next frame/nonce pair.
-      this.reloadPtyDocument(win, windowGeneration);
-      return false;
-    }
-  }
-
-  /** Deliver the sequenced natural-exit marker through the same ledger as data. */
-  private sendPtyExit(
-    id: string,
-    terminalGeneration: number,
-    windowGeneration: number,
-    rendererGeneration: number,
-    sequence: number,
-    code: number,
-  ): boolean {
-    const win = this.win;
-    if (
-      !win
-      || !this.rendererReady
-      || !this.isCurrentPtyDocument(win, windowGeneration, rendererGeneration)
-    ) return false;
-    try {
-      if (win.isDestroyed() || win.webContents.isDestroyed()) return false;
-      if (win.webContents.isCrashed()) {
-        this.reloadPtyDocument(win, windowGeneration);
-        return false;
-      }
-      win.webContents.send("pty:exit", {
-        id,
-        generation: terminalGeneration,
-        windowGeneration,
-        rendererGeneration,
-        sequence,
-        code,
-      });
-      return true;
-    } catch {
       this.reloadPtyDocument(win, windowGeneration);
       return false;
     }
@@ -8993,34 +8925,16 @@ class TerminaApp {
     rendererGeneration: number,
   ): boolean {
     const inst = this.runtime.get(id);
-    const win = this.win;
-    if (
-      !inst
-      || inst.generation !== terminalGeneration
-      || !win
-      || !this.rendererReady
-      || !this.isCurrentPtyDocument(win, windowGeneration, rendererGeneration)
-    ) return false;
-    try {
-      if (win.isDestroyed() || win.webContents.isDestroyed()) return false;
-      if (win.webContents.isCrashed()) {
-        this.reloadPtyDocument(win, windowGeneration);
-        return false;
-      }
-      win.webContents.send("pty:modes", {
-        id,
-        generation: terminalGeneration,
-        windowGeneration,
-        rendererGeneration,
-        bracketedPasteMode: inst.bracketedPasteMode,
-        modifierReporting: inst.modifierReporting,
-        applicationCursor: inst.applicationCursor,
-      });
-      return true;
-    } catch {
-      this.reloadPtyDocument(win, windowGeneration);
-      return false;
-    }
+    if (!inst || inst.generation !== terminalGeneration) return false;
+    return this.sendPtyEvent("pty:modes", windowGeneration, rendererGeneration, {
+      id,
+      generation: terminalGeneration,
+      windowGeneration,
+      rendererGeneration,
+      bracketedPasteMode: inst.bracketedPasteMode,
+      modifierReporting: inst.modifierReporting,
+      applicationCursor: inst.applicationCursor,
+    });
   }
 
   private registerIpc(): void {
@@ -9342,24 +9256,23 @@ class TerminaApp {
       return result;
     });
     // ---- Editor flush (run-start preflight) ----
-    ipcMain.handle("editor:flush-report", (_e, requestId: unknown, result: unknown) => {
-      if (typeof requestId !== "string") return;
-      if (!isFlushResult(result)) return;
-      const waiter = this.flushWaiters.get(requestId);
+    const resolveWaiter = <T>(
+      waiters: Map<string, { timer: ReturnType<typeof setTimeout>; resolve: (value: T) => void }>,
+      guard: (value: unknown) => value is T,
+      requestId: unknown,
+      result: unknown,
+    ): void => {
+      if (typeof requestId !== "string" || !guard(result)) return;
+      const waiter = waiters.get(requestId);
       if (!waiter) return;
       clearTimeout(waiter.timer);
-      this.flushWaiters.delete(requestId);
+      waiters.delete(requestId);
       waiter.resolve(result);
-    });
-    ipcMain.handle("editor:unsaved-report", (_e, requestId: unknown, result: unknown) => {
-      if (typeof requestId !== "string") return;
-      if (!isUnsavedConfirmResult(result)) return;
-      const waiter = this.unsavedWaiters.get(requestId);
-      if (!waiter) return;
-      clearTimeout(waiter.timer);
-      this.unsavedWaiters.delete(requestId);
-      waiter.resolve(result);
-    });
+    };
+    ipcMain.handle("editor:flush-report", (_e, requestId: unknown, result: unknown) =>
+      resolveWaiter(this.flushWaiters, isFlushResult, requestId, result));
+    ipcMain.handle("editor:unsaved-report", (_e, requestId: unknown, result: unknown) =>
+      resolveWaiter(this.unsavedWaiters, isUnsavedConfirmResult, requestId, result));
     /** The flush saves go through the lease holder (the preflight). */
     ipcMain.handle("file:flush-save", async (_e, absPath: string, content: string, writerId: string, owner: unknown, restore: unknown) => {
       if (typeof content !== "string" || Buffer.byteLength(content, "utf8") > MAX_OPEN_FILE_SIZE) return { ok: false, error: "file content is too large" };
@@ -9939,10 +9852,18 @@ class TerminaApp {
       // create its own root. Establish the app-owned root before any restored
       // core terminal or session fork can inspect it.
       await mkdir(this.coreSessionRoot(), { recursive: true, mode: 0o700 });
-      // Candidate workspace scopes inherit this canonical app-owned ancestor.
-      this.worldsRoot = await this.canonicalPath(this.worldsRoot);
-      this.preferences = await this.preferencesStore.load();
+      const [canonicalWorldsRoot, loadedPreferences] = await Promise.all([
+        // Candidate workspace scopes inherit this canonical app-owned ancestor.
+        this.canonicalPath(this.worldsRoot),
+        this.preferencesStore.load(),
+        // The launch scratch cleanup is native-bound and asynchronous.  A
+        // changed events root/ancestor is retained until provenance is repaired.
+        this.prepareEventsDir().then(() => this.cleanupStaleDispatchFiles()),
+      ]);
+      this.worldsRoot = canonicalWorldsRoot;
+      this.preferences = loadedPreferences;
       this.shortcutMap = { ...this.preferences.shortcuts };
+      this.menuCache = [null, null];
       this.appUpdater = createAppUpdater({
         send: (state) => {
           this.send("update:state", state);
@@ -9953,15 +9874,15 @@ class TerminaApp {
       this.registerMediaProtocol();
       this.startLoginHintWatch();
       void detectShells();
-      // The launch scratch cleanup is native-bound and asynchronous.  A
-      // changed events root/ancestor is retained until provenance is repaired.
-      await this.prepareEventsDir();
-      await this.cleanupStaleDispatchFiles();
       // Check if a directory was passed via CLI (`termina .`), open-file, or test fixture.
       const cliTarget = this.parseTargetCwdFromArgv(process.argv);
+      if (pendingOpenPromise) {
+        await pendingOpenPromise;
+        pendingOpenPromise = null;
+      }
       const initial = cliTarget ?? pendingOpenPath ?? process.env.TERMINA_INITIAL_CWD;
       pendingOpenPath = null;
-      const initialCwd = initial && existsSync(initial) ? initial : null;
+      const initialCwd = initial ? await stat(initial).then(() => initial, () => null) : null;
       this.tailer.onEvent = (id, event) => this.enqueueSidecarEvent(id, event);
       this.bindSidecarHold(this.tailer);
       this.tailer.start();
@@ -9993,6 +9914,7 @@ class TerminaApp {
     const { openProjects, activeProject } = this.preferences;
     this.bootProjectRoots = openProjects;
     this.absentProjectRoots = new Set(openProjects);
+    this.restoringProjects = true;
     try {
       if (initialCwd) {
         if (process.env.TERMINA_INITIAL_CWD && !cliTarget) {
@@ -10052,6 +9974,8 @@ class TerminaApp {
     } catch (err) {
       console.warn(`[main] project restore stopped: ${(err as Error).message}`);
     } finally {
+      this.restoringProjects = false;
+      if (typeof this.persistOpenProjects === "function") void this.persistOpenProjects();
       this.sendInstances();
     }
   }
@@ -10189,6 +10113,8 @@ class TerminaApp {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.contentSearchSeq.abortAll();
+    this.fileSearchSeq.abortAll();
     await this.externalHooks?.server.close();
     this.externalHooks = null;
     this.sourceAdmissions.dispose();
@@ -10363,6 +10289,7 @@ class TerminaApp {
         if (solid && cssHexEquals(solid, win.getBackgroundColor())) {
           blankCount = 0;
           healthy = true;
+          this.stopPaintWatchdog();
           return;
         }
         if (nativeImageLooksUnpainted(img)) {
@@ -10375,6 +10302,7 @@ class TerminaApp {
         } else {
           blankCount = 0;
           healthy = true;
+          this.stopPaintWatchdog();
         }
       })();
     }, 3000);
@@ -10413,22 +10341,27 @@ app.on("child-process-gone", (_e, details) => {
 });
 
 let pendingOpenPath: string | null = null;
+let pendingOpenPromise: Promise<void> | null = null;
 
 app.on("open-file", (event, filePath) => {
   event.preventDefault();
-  try {
-    const target = existsSync(filePath) && statSync(filePath).isFile() ? dirname(filePath) : filePath;
-    if (existsSync(target) && statSync(target).isDirectory()) {
+  const resolveOpen = (async () => {
+    try {
+      const fileStat = await stat(filePath);
+      const target = fileStat.isFile() ? dirname(filePath) : filePath;
+      const targetStat = target === filePath ? fileStat : await stat(target);
+      if (!targetStat.isDirectory()) return;
       if (app.isReady()) {
         appState.focusWindow();
         void appState.openProjectAt(target);
       } else {
         pendingOpenPath = target;
       }
+    } catch {
+      // Ignore unresolvable paths
     }
-  } catch {
-    // Ignore unresolvable paths
-  }
+  })();
+  if (!app.isReady()) pendingOpenPromise = resolveOpen;
 });
 
 if (!app.requestSingleInstanceLock()) {

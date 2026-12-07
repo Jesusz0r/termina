@@ -158,7 +158,8 @@ export function applyActivityEvent(input: AgentActivityInput, event: ActivitySig
         next.openToolIds.push(event.target);
       }
       break;
-    case "tool_end": {
+    case "tool_end":
+    case "external_tool_end":
       if (countableToolTarget(event.target)) {
         next.openToolIds = next.openToolIds.filter((id) => id !== event.target);
         if (event.isError) {
@@ -173,7 +174,6 @@ export function applyActivityEvent(input: AgentActivityInput, event: ActivitySig
         }
       }
       break;
-    }
     case "intervention_requested":
       if (next.intervention?.requestId !== event.requestId) {
         next.intervention = { requestId: event.requestId, kind: event.kind, since: event.since };
@@ -206,21 +206,6 @@ export function applyActivityEvent(input: AgentActivityInput, event: ActivitySig
       if (next.lastBoundary !== "external_turn") resetRun(next, "external_turn", null);
       if (countableToolTarget(event.target) && !next.openToolIds.includes(event.target)) {
         next.openToolIds.push(event.target);
-      }
-      break;
-    case "external_tool_end":
-      if (countableToolTarget(event.target)) {
-        next.openToolIds = next.openToolIds.filter((id) => id !== event.target);
-        if (event.isError) {
-          if (next.errorStreakTarget === event.target) next.errorStreak += 1;
-          else {
-            next.errorStreakTarget = event.target;
-            next.errorStreak = 1;
-          }
-        } else {
-          next.errorStreak = 0;
-          next.errorStreakTarget = null;
-        }
       }
       break;
     case "external_stop":

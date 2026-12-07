@@ -293,21 +293,6 @@ async function discardCoreEmptySession(msg: CoreSessionDiscardRequest): Promise<
   }
   try {
     const proof = inspected.proof;
-    // A terminal can race the initial read-only inspection while it is
-    // closing. Re-prove the exact empty shape immediately before handing the
-    // identities to native cleanup; any newly written content is retained.
-    const rechecked = await inspectEmptySessionBundle(msg.sessionFile);
-    if (!rechecked.ok) throw new Error(rechecked.error);
-    if (!rechecked.empty) {
-      post({ op: "discard-core-empty-result", requestId: msg.requestId, ok: true, removed: false });
-      return;
-    }
-    if (
-      rechecked.proof.rootIdentity.dev !== proof.rootIdentity.dev
-      || rechecked.proof.rootIdentity.ino !== proof.rootIdentity.ino
-      || rechecked.proof.bundleIdentity.dev !== proof.bundleIdentity.dev
-      || rechecked.proof.bundleIdentity.ino !== proof.bundleIdentity.ino
-    ) throw new Error("core session bundle identity changed; retained");
     const root = realpathSync(resolve(proof.projectDir));
     const rootInfo = lstatSync(root, { bigint: true });
     const bundlePath = join(root, basename(proof.bundleDir));

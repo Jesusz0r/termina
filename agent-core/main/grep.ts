@@ -41,6 +41,19 @@ const GREP_LINE_CHARS = 8_192;
 const GREP_ROW = /^(.+):(\d+):(.*)$/;
 
 const GREP_LINE_BYTE_CAP = GREP_LINE_CHARS * 4;
+const cachedRgPaths = new Map<string, string | null>();
+
+function resolveRgBin(root: string): string | null {
+  const key = `${root}\0${process.env.PATH ?? ""}`;
+  if (cachedRgPaths.has(key)) return cachedRgPaths.get(key)!;
+  const resolved = resolveTrustedBin("rg", root);
+  if (cachedRgPaths.size >= 16) {
+    const oldest = cachedRgPaths.keys().next().value;
+    if (oldest !== undefined) cachedRgPaths.delete(oldest);
+  }
+  cachedRgPaths.set(key, resolved);
+  return resolved;
+}
 
 function decodeGrepLine(value: Uint8Array): { text: string; truncated: boolean } {
   const bounded = new BoundedTextAccumulator({
@@ -512,7 +525,7 @@ export async function grepFiles(
     if (/[\[\]{}]/.test(input.glob)) return fail("error: glob only supports * ** ?");
   }
   if (!opts?.jsOnly) {
-    const rg = resolveTrustedBin("rg", root);
+    const rg = resolveRgBin(root);
     if (rg) {
       if (pattern.length < 1 || pattern.length > 256) return fail(unsafe ?? "error: pattern length must be 1–256");
       return grepRipgrep(rg, root, confined.abs, pattern, input.glob, { ...opts, shouldStop });

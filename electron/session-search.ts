@@ -242,7 +242,7 @@ async function resolveSessionHitPath(
   // Resolve the first ordinary path-like token too. Bound the scan because a
   // session message can contain a large pasted document.
   let scanned = 0;
-  for (const raw of parsed.text.split(/\s+/)) {
+  for (const raw of parsed.text.split(/\s+/, 65)) {
     if (scanned++ >= 64) break;
     const token = raw.replace(/^[\s'"([{<]+/, "").replace(/[\s'"\])}>.,;:!?]+$/, "");
     if (!token || (!token.includes("/") && !/\.[A-Za-z0-9_-]{1,12}$/.test(token))) continue;
@@ -380,18 +380,20 @@ export async function searchSessionFiles(opts: {
     return result;
   };
 
+  const needleRegex = new RegExp(
+    needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"),
+    "i",
+  );
   for (const file of files) {
     if (opts.shouldStop?.()) return cancelled();
-    let snapshot = sessionSegmentSnapshot(file);
-    if (!snapshot.ok) {
-      markUncertain(snapshot.error);
-      continue;
-    }
+    let snapshot: { ok: true; paths: string[]; key: string } | { ok: false; error: string } = file.segments
+      ? { ok: true, paths: file.segments, key: file.segments.join("\n") }
+      : { ok: true, paths: [file.path], key: file.path };
     for (let attempt = 0; attempt < 2; attempt++) {
       const hitStart = hits.length;
       const errorAtAttempt = error;
       let lineNum = 0;
-      let prevText = "";
+      const recentRawLines: string[] = [];
       let hitCap = false;
       for (const segment of snapshot.paths) {
         if (opts.shouldStop?.()) return cancelled();
@@ -414,16 +416,25 @@ export async function searchSessionFiles(opts: {
             }
             lineNum++;
             if (lineNum > MAX_SESSION_SEARCH_LINES) break;
-            const parsed = parseSessionMessageLine(line);
+            const mayMatch = line.includes("\\") || line.includes('"revision"') || needleRegex.test(line);
+            const parsed = mayMatch ? parseSessionMessageLine(line) : null;
             if (parsed) {
               const matchIdx = parsed.text.toLowerCase().indexOf(needle);
               if (matchIdx !== -1) {
+                let before = "";
+                for (let k = recentRawLines.length - 1; k >= 0; k--) {
+                  const prevParsed = parseSessionMessageLine(recentRawLines[k]!);
+                  if (prevParsed) {
+                    before = `[${prevParsed.role}] ${prevParsed.text.slice(0, 120)}`;
+                    break;
+                  }
+                }
                 const hitPath = await resolveSessionHitPath(parsed, opts.projectCwd, opts.canonicalize, isProjectFile);
                 hits.push({
                   sessionFile: file.name,
                   line: lineNum,
                   text: formatSessionHitSnippet({ role: parsed.role, text: parsed.text, matchIdx, matchLen: needle.length }),
-                  before: prevText,
+                  before,
                   after: "",
                   ts: sessionFileTime(file.name, file.mtimeMs),
                   filePath: hitPath ?? undefined,
@@ -433,7 +444,10 @@ export async function searchSessionFiles(opts: {
                   break;
                 }
               }
-              prevText = `[${parsed.role}] ${parsed.text.slice(0, 120)}`;
+            }
+            if (line.includes('"message"') || line.includes('"revision"')) {
+              recentRawLines.push(line);
+              if (recentRawLines.length > 4) recentRawLines.shift();
             }
             if (lineNum % 256 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
           }

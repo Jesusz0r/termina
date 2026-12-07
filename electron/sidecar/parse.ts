@@ -248,8 +248,9 @@ function boundedEdits(value: unknown): { edits: ToolEdits | undefined; clipped: 
       clipped = true;
     }
     const candidate = { ...(oldText !== undefined ? { oldText } : {}), ...(newText !== undefined ? { newText } : {}) };
-    if (totalBytes + Buffer.byteLength(JSON.stringify(candidate), "utf8") + 1 > SIDECAR_TOOL_EDIT_TOTAL_BYTES) break;
-    totalBytes += Buffer.byteLength(JSON.stringify(candidate), "utf8") + 1;
+    const candidateBytes = Buffer.byteLength(JSON.stringify(candidate), "utf8") + 1;
+    if (totalBytes + candidateBytes > SIDECAR_TOOL_EDIT_TOTAL_BYTES) break;
+    totalBytes += candidateBytes;
     edits.push(candidate);
   }
   return { edits, clipped: clipped || edits.length < value.length };

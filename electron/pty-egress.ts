@@ -206,8 +206,8 @@ interface PtyEgressQueueStats {
 
 interface QueuedChunk {
   kind: "data";
-  /** Fixed-capacity in paced mode, preventing tiny source quanta from building string ropes. */
-  data: Buffer;
+  /** String segments coalesced in paced mode; flattened once on seal. */
+  parts: string[];
   bytes: number;
   /** Sent records are immutable because renderer sequence deduplication keys only by sequence. */
   sealed: boolean;
@@ -257,6 +257,11 @@ function asPositiveInteger(value: number | undefined, fallback: number, name: st
  */
 export function* splitPtyData(data: string, maxBytes = PTY_EGRESS_CHUNK_BYTES): Generator<string> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error("invalid PTY egress chunk size");
+  if (data.length === 0) return;
+  if (data.length * 3 <= maxBytes) {
+    yield data;
+    return;
+  }
   let start = 0;
   while (start < data.length) {
     let end = start;
@@ -363,8 +368,7 @@ export class PtyEgressScheduler {
       || typeof data !== "string"
     ) return false;
     if (data.length === 0) return true;
-    const encoded = Buffer.from(data, "utf8");
-    const bytes = encoded.byteLength;
+    const bytes = Buffer.byteLength(data, "utf8");
     if (bytes > PTY_EGRESS_CHUNK_BYTES) {
       // The source adapter owns splitting. Rejecting rather than admitting
       // this quantum is what keeps one callback from bypassing high-water.
@@ -383,12 +387,10 @@ export class PtyEgressScheduler {
       return false;
     }
     if (coalesces) {
-      encoded.copy(tail.data, tail.bytes);
+      tail.parts.push(data);
       tail.bytes += bytes;
     } else {
-      const buffer = this.flushIntervalMs > 0 ? Buffer.allocUnsafe(PTY_EGRESS_CHUNK_BYTES) : encoded;
-      if (buffer !== encoded) encoded.copy(buffer);
-      queue.chunks.push({ kind: "data", data: buffer, bytes, sealed: false, sequence: queue.nextSequence++ });
+      queue.chunks.push({ kind: "data", parts: [data], bytes, sealed: false, sequence: queue.nextSequence++ });
     }
     queue.queuedBytes += bytes;
     if (this.retainedBytes(queue) >= this.maxQueueBytes || this.retainedChunks(queue) >= this.maxQueueChunks) {
@@ -709,7 +711,7 @@ export class PtyEgressScheduler {
               this.windowGeneration,
               this.rendererGeneration,
               record.sequence,
-              record.data.toString("utf8", 0, record.bytes),
+              record.parts.length === 1 ? record.parts[0]! : (record.parts = [record.parts.join("")])[0]!,
             ) !== false;
         } catch {
           sent = false;

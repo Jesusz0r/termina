@@ -146,34 +146,62 @@ export function utf8TextSuffix(value: string, maxBytes: number): string {
   return utf8BytePrefix(slice.subarray(start), slice.length - start).toString("utf8");
 }
 
-function flatten(sequences: readonly Uint8Array[]): Buffer {
-  return Buffer.concat(sequences.map((sequence) => Buffer.from(sequence)));
-}
+type FittedText = {
+  body: Buffer;
+  bodyBytes: number;
+  markerBytes: Uint8Array;
+};
 
 function defaultMarker(state: CompletionState): string {
   return state === "complete" ? "[output truncated]" : `[output incomplete: ${state}]`;
 }
 
-type FittedText = {
-  body: Buffer[];
-  bodyBytes: number;
-  markerBytes: Uint8Array;
-};
+function trimValidUtf8Buffer(
+  source: Buffer,
+  direction: BoundedTextDirection,
+  maxBytes: number,
+): Buffer {
+  if (maxBytes <= 0 || source.byteLength === 0) return Buffer.alloc(0);
+  if (source.byteLength <= maxBytes) return source;
+  if (direction === "head") {
+    let cut = maxBytes;
+    while (cut > 0 && isContinuation(source[cut]!)) cut -= 1;
+    return source.subarray(0, cut);
+  }
+  let start = source.byteLength - maxBytes;
+  while (start < source.byteLength && isContinuation(source[start]!)) start += 1;
+  return source.subarray(start);
+}
 
 /** Fit a complete-code-point body and marker into the final byte budget. */
 function fitText(
-  source: readonly Buffer[],
+  source: Buffer,
   direction: BoundedTextDirection,
   maxBytes: number,
   marker: string,
 ): FittedText {
   let markerBytes: Uint8Array = Buffer.from(marker, "utf8");
   if (markerBytes.byteLength > maxBytes) markerBytes = utf8BytePrefix(markerBytes, maxBytes);
-  const separatorBytes = source.length > 0 && markerBytes.byteLength > 0 ? 1 : 0;
+  const separatorBytes = source.byteLength > 0 && markerBytes.byteLength > 0 ? 1 : 0;
   const bodyLimit = Math.max(0, maxBytes - markerBytes.byteLength - separatorBytes);
-  const body = trimSequences(source, direction, bodyLimit);
-  const bodyBytes = sumBytes(body);
-  return { body, bodyBytes, markerBytes };
+  const body = trimValidUtf8Buffer(source, direction, bodyLimit);
+  return { body, bodyBytes: body.byteLength, markerBytes };
+}
+
+function isValidUtf8Slice(bytes: Uint8Array, start: number, length: number): boolean {
+  const first = bytes[start];
+  if (first === undefined) return false;
+  if (length === 1) return first <= 0x7f;
+  const second = bytes[start + 1];
+  if (second === undefined || !isContinuation(second)) return false;
+  if (first === 0xe0 && second < 0xa0) return false;
+  if (first === 0xed && second >= 0xa0) return false;
+  if (first === 0xf0 && second < 0x90) return false;
+  if (first === 0xf4 && second >= 0x90) return false;
+  for (let i = 2; i < length; i += 1) {
+    if (!isContinuation(bytes[start + i]!)) return false;
+  }
+  return true;
 }
 
 /**
@@ -187,8 +215,8 @@ export class BoundedTextAccumulator {
   private readonly maxBytes: number;
   private readonly direction: BoundedTextDirection;
   private readonly marker: BoundedTextMarker | undefined;
-  private readonly sequences: Buffer[] = [];
-  private sequenceStart = 0;
+  private readonly chunks: Buffer[] = [];
+  private chunkStart = 0;
   private pending: number[] = [];
   private sourceBytes = 0;
   private retainedBytesValue = 0;
@@ -207,9 +235,55 @@ export class BoundedTextAccumulator {
     if (typeof chunk !== "string" && !(chunk instanceof Uint8Array)) {
       throw new TypeError("bounded text chunks must be strings or Uint8Array values");
     }
-    const bytes = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : Buffer.from(chunk);
+    const isString = typeof chunk === "string";
+    const bytes = isString ? Buffer.from(chunk, "utf8") : chunk;
+    if (bytes.byteLength === 0) return;
     this.sourceBytes += bytes.byteLength;
-    for (const byte of bytes) this.consumeByte(byte);
+    if (this.direction === "head" && this.retainedBytesValue >= this.maxBytes) {
+      this.sourceTruncated = true;
+      return;
+    }
+    // JavaScript strings encode cleanly to complete UTF-8 via Buffer.from,
+    // including unpaired surrogate replacement. When no partial sequence is
+    // pending, the entire encoded buffer is valid UTF-8 without byte scanning.
+    if (isString && this.pending.length === 0) {
+      this.acceptValidSlice(bytes, false);
+      return;
+    }
+    let pos = 0;
+    while (pos < bytes.byteLength && this.pending.length > 0) {
+      this.consumeByte(bytes[pos]!);
+      pos += 1;
+    }
+    if (pos >= bytes.byteLength) return;
+    if (this.direction === "head" && this.retainedBytesValue >= this.maxBytes) {
+      this.sourceTruncated = true;
+      return;
+    }
+    while (pos < bytes.byteLength) {
+      let validEnd = pos;
+      while (validEnd < bytes.byteLength) {
+        const b = bytes[validEnd]!;
+        if (b <= 0x7f) {
+          validEnd += 1;
+          continue;
+        }
+        const len = expectedUtf8Length(b);
+        if (len === 0 || validEnd + len > bytes.byteLength || !isValidUtf8Slice(bytes, validEnd, len)) break;
+        validEnd += len;
+      }
+      if (validEnd > pos) {
+        this.acceptValidSlice(bytes.subarray(pos, validEnd), true);
+        pos = validEnd;
+        if (this.direction === "head" && this.retainedBytesValue >= this.maxBytes) {
+          if (pos < bytes.byteLength) this.sourceTruncated = true;
+          return;
+        }
+        continue;
+      }
+      this.consumeByte(bytes[pos]!);
+      pos += 1;
+    }
   }
 
   finish(state: CompletionState = "complete"): BoundedText {
@@ -221,7 +295,11 @@ export class BoundedTextAccumulator {
     }
 
     const needsMarker = this.sourceTruncated || state !== "complete";
-    const sourceBody = this.activeSequences();
+    const sourceBody = this.retainedBytesValue === 0
+      ? Buffer.alloc(0)
+      : this.chunkStart === 0 && this.chunks.length === 1
+        ? this.chunks[0]!
+        : Buffer.concat(this.chunks.slice(this.chunkStart), this.retainedBytesValue);
     const markerDetails = (retainedBytes: number): BoundedTextMarkerDetails => ({
       state,
       inputBytes: this.sourceBytes,
@@ -259,7 +337,7 @@ export class BoundedTextAccumulator {
 
     const { body, bodyBytes, markerBytes } = fitted;
 
-    const bodyText = flatten(body).toString("utf8");
+    const bodyText = body.toString("utf8");
     const markerText = Buffer.from(markerBytes).toString("utf8");
     const text = bodyText && markerText ? `${bodyText}\n${markerText}` : bodyText || markerText;
     const result: BoundedText = Object.freeze({
@@ -281,7 +359,7 @@ export class BoundedTextAccumulator {
     if (this.pending.length === 0) {
       const length = expectedUtf8Length(byte);
       if (length === 1) {
-        this.accept(Buffer.from([byte]));
+        this.acceptValidSlice(Buffer.from([byte]), false);
       } else if (length > 1) {
         this.pending.push(byte);
       } else {
@@ -296,7 +374,7 @@ export class BoundedTextAccumulator {
       if (this.pending.length === expected) {
         const sequence = this.pending;
         this.pending = [];
-        if (isValidUtf8Sequence(sequence)) this.accept(Buffer.from(sequence));
+        if (isValidUtf8Sequence(sequence)) this.acceptValidSlice(Buffer.from(sequence), false);
         else this.sourceTruncated = true;
       }
       return;
@@ -309,59 +387,92 @@ export class BoundedTextAccumulator {
     this.consumeByte(byte);
   }
 
-  private accept(sequence: Buffer): void {
+  private acceptValidSlice(slice: Uint8Array, copy: boolean): void {
+    if (slice.byteLength === 0) return;
     if (this.direction === "head") {
-      if (this.retainedBytesValue + sequence.byteLength <= this.maxBytes) {
-        this.sequences.push(sequence);
-        this.retainedBytesValue += sequence.byteLength;
-      } else {
+      const avail = this.maxBytes - this.retainedBytesValue;
+      if (avail <= 0) {
         this.sourceTruncated = true;
+        return;
+      }
+      if (slice.byteLength <= avail) {
+        this.chunks.push(copy ? Buffer.from(slice) : Buffer.from(slice.buffer, slice.byteOffset, slice.byteLength));
+        this.retainedBytesValue += slice.byteLength;
+        return;
+      }
+      // Preserve exact per-code-point fit semantics at the capacity edge.
+      let pos = 0;
+      let prefixEnd = 0;
+      while (pos < slice.byteLength) {
+        const len = expectedUtf8Length(slice[pos]!);
+        if (len === 0) break;
+        if (this.retainedBytesValue + (prefixEnd - 0) + len <= this.maxBytes && slice.byteLength >= pos + len) {
+          prefixEnd = pos + len;
+          pos += len;
+          continue;
+        }
+        break;
+      }
+      if (prefixEnd > 0) {
+        this.chunks.push(Buffer.from(slice.subarray(0, prefixEnd)));
+        this.retainedBytesValue += prefixEnd;
+      }
+      this.sourceTruncated = true;
+      // Handle a smaller trailing code point fitting after an oversized multibyte sequence.
+      for (let i = pos; i < slice.byteLength; ) {
+        const len = expectedUtf8Length(slice[i]!);
+        if (len === 0 || i + len > slice.byteLength) break;
+        const left = this.maxBytes - this.retainedBytesValue;
+        if (left <= 0) break;
+        if (len <= left) {
+          this.chunks.push(Buffer.from(slice.subarray(i, i + len)));
+          this.retainedBytesValue += len;
+        }
+        i += len;
       }
       return;
     }
 
-    this.sequences.push(sequence);
-    this.retainedBytesValue += sequence.byteLength;
-    while (this.retainedBytesValue > this.maxBytes && this.sequenceStart < this.sequences.length) {
-      this.retainedBytesValue -= this.sequences[this.sequenceStart]!.byteLength;
-      this.sequenceStart += 1;
-      this.sourceTruncated = true;
+    const retained = slice.byteLength > this.maxBytes
+      ? (() => {
+          this.sourceTruncated = true;
+          this.chunks.length = 0;
+          this.chunkStart = 0;
+          this.retainedBytesValue = 0;
+          let start = slice.byteLength - this.maxBytes;
+          while (start < slice.byteLength && isContinuation(slice[start]!)) start += 1;
+          return slice.subarray(start);
+        })()
+      : slice;
+    if (retained.byteLength === 0) return;
+    this.chunks.push(copy || retained !== slice ? Buffer.from(retained) : Buffer.from(retained.buffer, retained.byteOffset, retained.byteLength));
+    this.retainedBytesValue += retained.byteLength;
+    while (this.retainedBytesValue > this.maxBytes && this.chunkStart < this.chunks.length) {
+      const first = this.chunks[this.chunkStart]!;
+      const excess = this.retainedBytesValue - this.maxBytes;
+      if (first.byteLength <= excess) {
+        this.retainedBytesValue -= first.byteLength;
+        this.chunkStart += 1;
+        this.sourceTruncated = true;
+      } else {
+        let cut = excess;
+        while (cut < first.byteLength && isContinuation(first[cut]!)) cut += 1;
+        if (cut >= first.byteLength) {
+          this.retainedBytesValue -= first.byteLength;
+          this.chunkStart += 1;
+        } else {
+          this.chunks[this.chunkStart] = first.subarray(cut);
+          this.retainedBytesValue -= cut;
+        }
+        this.sourceTruncated = true;
+        break;
+      }
     }
-    // Keep the backing array bounded even for a long one-byte stream.
-    if (this.sequenceStart > 1024 && this.sequenceStart * 2 > this.sequences.length) {
-      this.sequences.splice(0, this.sequenceStart);
-      this.sequenceStart = 0;
+    if (this.chunkStart > 64 && this.chunkStart * 2 > this.chunks.length) {
+      this.chunks.splice(0, this.chunkStart);
+      this.chunkStart = 0;
     }
   }
-
-  private activeSequences(): Buffer[] {
-    return this.sequences.slice(this.sequenceStart);
-  }
-}
-
-function sumBytes(sequences: readonly Uint8Array[]): number {
-  return sequences.reduce((total, sequence) => total + sequence.byteLength, 0);
-}
-
-function trimSequences(
-  source: readonly Buffer[],
-  direction: BoundedTextDirection,
-  maxBytes: number,
-): Buffer[] {
-  if (maxBytes <= 0) return [];
-  const out = source.slice();
-  let bytes = sumBytes(out);
-  if (direction === "head") {
-    while (out.length > 0 && bytes > maxBytes) bytes -= out.pop()!.byteLength;
-  } else {
-    let start = 0;
-    while (start < out.length && bytes > maxBytes) {
-      bytes -= out[start]!.byteLength;
-      start += 1;
-    }
-    return out.slice(start);
-  }
-  return out;
 }
 
 export function boundText(input: string | Uint8Array, options: BoundedTextOptions): BoundedText {

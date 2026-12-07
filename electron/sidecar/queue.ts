@@ -107,6 +107,12 @@ const SIDECAR_HANDLER_MAX_ATTEMPTS = 10;
 const sidecarEventByteCache = new WeakMap<SidecarEvent, number>();
 
 
+/** Record pre-measured JSONL record byte length so enqueueTracked skips JSON.stringify. */
+export function noteSidecarEventBytes(event: SidecarEvent, bytes: number): void {
+  if (Number.isSafeInteger(bytes) && bytes > 0) sidecarEventByteCache.set(event, bytes);
+}
+
+
 function sidecarEventBytes(event: SidecarEvent): number {
   // Events are already parsed and bounded by the tail read.  Keep admission
   // accounting byte-accurate for multibyte prompt/model/path values.

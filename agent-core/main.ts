@@ -42,7 +42,7 @@ import { catalogKey, createRateCatalog } from "./main/rate-catalog.ts";
 import { modelLeaf } from "./models/families/identity.ts";
 import { claudeThinkingApi } from "./models/families/anthropic.ts";
 import { consumeAgentSessionEnvironment } from "../shared/agent-environment.ts";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { createInterface } from "node:readline";
@@ -895,8 +895,12 @@ async function settleTraceTask(status: string): Promise<void> {
     return;
   }
   try {
-    const collected = collectTaskToolOutcomes(traceRuntime.directory, task.runId, task.taskId);
-    const gated = applyNoQuietWins(status, collected.readable ? collected.outcomes : null);
+    const gated = status.toLowerCase() === "success"
+      ? (() => {
+          const collected = collectTaskToolOutcomes(traceRuntime.directory, task.runId, task.taskId);
+          return applyNoQuietWins(status, collected.readable ? collected.outcomes : null);
+        })()
+      : applyNoQuietWins(status, []);
     traceFailure(await traceRuntime.writeTaskSettled({
       runId: task.runId,
       taskId: task.taskId,
@@ -914,10 +918,6 @@ async function settleTraceTask(status: string): Promise<void> {
     activeTraceTask = null;
     inFlightTraceAttempt = null;
   }
-}
-
-function hashSystem(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex").slice(0, 16);
 }
 
 function cacheDiagnosticsForRequest(
@@ -1001,7 +1001,6 @@ async function writeMainTrace(opts: {
     cause: string | null;
     cost?: TraceRecordCostInput | null;
   } | null;
-  sysHash: string;
   cache: TraceCacheDiagnostics | null;
   started: number;
   attempt?: TraceAttemptState | null;
@@ -2546,8 +2545,28 @@ function recordRevision(kind: RevisionKind): void {
   lastCacheReadShare = null;
 }
 
+let cachedSystemTokens: { text: string; tokens: number } | null = null;
+function systemPromptTokens(): number {
+  const sys = frontMatter.systemPrompt();
+  if (cachedSystemTokens && cachedSystemTokens.text === sys) return cachedSystemTokens.tokens;
+  const tokens = estimateReclaimTokens(sys);
+  cachedSystemTokens = { text: sys, tokens };
+  return tokens;
+}
+
+let cachedToolSchemaTokens: { provider: string; model: string; source: unknown; tokens: number } | null = null;
 function toolSchemaTokens(): number {
-  return estimateReclaimTokens(requestTools(clientTools, route.provider, route.model));
+  if (
+    cachedToolSchemaTokens
+    && cachedToolSchemaTokens.provider === route.provider
+    && cachedToolSchemaTokens.model === route.model
+    && cachedToolSchemaTokens.source === clientTools
+  ) {
+    return cachedToolSchemaTokens.tokens;
+  }
+  const tokens = estimateReclaimTokens(requestTools(clientTools, route.provider, route.model));
+  cachedToolSchemaTokens = { provider: route.provider, model: route.model, source: clientTools, tokens };
+  return tokens;
 }
 
 function retainedOverlayTokens(): number {
@@ -2741,7 +2760,7 @@ async function reclaim(ignoreCooldown = false): Promise<number> {
     {
       // Snapshots are not prune targets, but all retained snapshots occupy
       // the provider window until their prompt anchors are evicted.
-      systemTokens: estimateReclaimTokens(frontMatter.systemPrompt()) + retainedOverlayTokens(),
+      systemTokens: systemPromptTokens() + retainedOverlayTokens(),
       toolSchemaTokens: toolSchemaTokens(),
       usable,
       protectTokens: protectTokens(),
@@ -2837,15 +2856,20 @@ function truncate(protectTurns: number = PROTECT_TURNS): boolean {
 let lastHandoff: string | null = null;
 
 function totalTokens(): number {
-  return estimateReclaimTokens(frontMatter.systemPrompt()) + toolSchemaTokens() + retainedOverlayTokens() + history.reduce((s, m) => s + m.tokens, 0);
+  return systemPromptTokens() + toolSchemaTokens() + retainedOverlayTokens() + history.reduce((s, m) => s + m.tokens, 0);
 }
 
 /** Estimates of messages appended after the bill. The bill does not include them. */
 function tokensSinceBill(): number {
   if (lastBilledTokens === null || billedHistoryLength >= history.length) return 0;
   let sum = 0;
-  for (let i = billedHistoryLength; i < history.length; i++) sum += history[i]!.tokens;
-  return sum + requestOverlays.tokens(history.slice(billedHistoryLength), estimateReclaimTokens);
+  for (let i = billedHistoryLength; i < history.length; i++) {
+    const message = history[i]!;
+    sum += message.tokens;
+    const overlay = requestOverlays.get(message.sseq);
+    if (overlay) sum += estimateReclaimTokens(overlay.text);
+  }
+  return sum;
 }
 
 /**
@@ -3357,15 +3381,11 @@ async function completeTextBody(
   const cacheKey = cacheIdentity?.key;
   const sendCacheKey = Boolean(cacheKey) && cacheCapabilitySupported(providerId, model, CACHE_CAPABILITY_FEATURE.promptCacheKey);
   const sendSessionId = providerId === "openrouter" ? cacheKey || undefined : undefined;
-  if (proto === "anthropic-messages") {
-    const thinking = thinkingRequestFor(providerId, model, "off", providerProtocol(providerId, model));
-    const requestBody = {
-      model,
-      max_tokens: summaryMaxTokens,
-      system,
-      messages: [{ role: "user", content: prompt }],
-      ...(thinking ? { thinking } : {}),
-    };
+  const sendSummary = async <T>(
+    requestBody: Record<string, unknown>,
+    stream: boolean,
+    parseResponse: (res: Response, requestCache: TraceCacheDiagnostics) => Promise<T>,
+  ): Promise<T> => {
     const requestCache = cacheDiagnosticsForRequest(
       requestBody,
       { provider: providerId, protocol: proto, model },
@@ -3379,24 +3399,31 @@ async function completeTextBody(
       requestBody,
       signal,
       model,
-      true,
+      stream,
       false,
       cacheIdentity,
       onRetry ? async (event) => onRetry(event, requestCache) : undefined,
     );
     if (!res.ok) await apiFailure(res);
-    const data = await readBoundedJson(res) as { usage?: Record<string, number>; content?: Array<{ type: string; text?: string }> };
-    const text = (data.content ?? []).map((c) => c.text ?? "").join("").trim();
-    return {
-      text,
-      usage: normalizeProviderUsage(data.usage),
-      ttftMs: null,
-      cache: requestCache,
-    };
+    return parseResponse(res, requestCache);
+  };
+  if (proto === "anthropic-messages") {
+    const thinking = thinkingRequestFor(providerId, model, "off", proto);
+    return sendSummary({
+      model,
+      max_tokens: summaryMaxTokens,
+      system,
+      messages: [{ role: "user", content: prompt }],
+      ...(thinking ? { thinking } : {}),
+    }, true, async (res, requestCache) => {
+      const data = await readBoundedJson(res) as { usage?: Record<string, number>; content?: Array<{ type: string; text?: string }> };
+      const text = (data.content ?? []).map((c) => c.text ?? "").join("").trim();
+      return { text, usage: normalizeProviderUsage(data.usage), ttftMs: null, cache: requestCache };
+    });
   }
   if (proto === "google-generate") {
-    const effort = reasoningEffortFor(providerId, model, "off", providerProtocol(providerId, model), routeReasoningLevels(providerId, model));
-    const requestBody = googleGenerateBody(
+    const effort = reasoningEffortFor(providerId, model, "off", proto, routeReasoningLevels(providerId, model));
+    return sendSummary(googleGenerateBody(
       system,
       [{ role: "user", content: prompt }],
       [],
@@ -3404,78 +3431,32 @@ async function completeTextBody(
         maxTokens: summaryMaxTokens,
         ...(effort ? { reasoningEffort: effort, googleThinking: true } : {}),
       },
-    );
-    const requestCache = cacheDiagnosticsForRequest(
-      requestBody,
-      { provider: providerId, protocol: proto, model },
-      cacheIdentity,
-      null,
-      null,
-    );
-    onCache?.(requestCache);
-    const res = await providerPost(
-      providerId,
-      requestBody,
-      signal,
-      model,
-      true,
-      false,
-      cacheIdentity,
-      onRetry ? async (event) => onRetry(event, requestCache) : undefined,
-    );
-    if (!res.ok) await apiFailure(res);
-    if (!res.body) throw new Error(`API ${res.status}`);
-    const events = await readProviderSseJson(res.body, signal, requestCache);
-    const parsed = googleResultFromEvents(events, () => {}, Date.now());
-    if (parsed.error) throw new Error(parsed.error);
-    return {
-      text: textFromStreamBlocks(parsed.blocks),
-      usage: parsed.usage,
-      ttftMs: parsed.ttftMs,
-      cache: requestCache,
-    };
+    ), true, async (res, requestCache) => {
+      if (!res.body) throw new Error(`API ${res.status}`);
+      const events = await readProviderSseJson(res.body, signal, requestCache);
+      const parsed = googleResultFromEvents(events, () => {}, Date.now());
+      if (parsed.error) throw new Error(parsed.error);
+      return { text: textFromStreamBlocks(parsed.blocks), usage: parsed.usage, ttftMs: parsed.ttftMs, cache: requestCache };
+    });
   }
   if (usesResponsesApi(providerId, model)) {
     // Codex and Zen GPT require a streaming list input. String input and stream:false return 400.
-    const requestBody = responsesBody(model, system, [{ role: "user", content: prompt }], [], {
+    return sendSummary(responsesBody(model, system, [{ role: "user", content: prompt }], [], {
       provider: providerId,
       maxTokens: summaryMaxTokens,
       ...(sendCacheKey ? { cacheKey } : {}),
       ...(sendSessionId ? { sessionId: sendSessionId } : {}),
       includeEncryptedReasoning: false,
       ...(summaryReasoning ? { reasoningEffort: summaryReasoning } : {}),
+    }), true, async (res, requestCache) => {
+      if (!res.body) throw new Error(`API ${res.status}`);
+      const events = await readProviderSseJson(res.body, signal, requestCache);
+      const parsed = responsesResultFromEvents(events, () => {}, Date.now());
+      if (parsed.error) throw new Error(parsed.error);
+      return { text: textFromStreamBlocks(parsed.blocks), usage: parsed.usage, ttftMs: parsed.ttftMs, cache: requestCache };
     });
-    const requestCache = cacheDiagnosticsForRequest(
-      requestBody,
-      { provider: providerId, protocol: proto, model },
-      cacheIdentity,
-      null,
-      null,
-    );
-    onCache?.(requestCache);
-    const res = await providerPost(
-      providerId,
-      requestBody,
-      signal,
-      model,
-      true,
-      false,
-      cacheIdentity,
-      onRetry ? async (event) => onRetry(event, requestCache) : undefined,
-    );
-    if (!res.ok) await apiFailure(res);
-    if (!res.body) throw new Error(`API ${res.status}`);
-    const events = await readProviderSseJson(res.body, signal, requestCache);
-    const parsed = responsesResultFromEvents(events, () => {}, Date.now());
-    if (parsed.error) throw new Error(parsed.error);
-    return {
-      text: textFromStreamBlocks(parsed.blocks),
-      usage: parsed.usage,
-      ttftMs: parsed.ttftMs,
-      cache: requestCache,
-    };
   }
-  const requestBody = {
+  return sendSummary({
     model,
     stream: false,
     ...(providerId === "openai" ? { max_completion_tokens: summaryMaxTokens } : { max_tokens: summaryMaxTokens }),
@@ -3486,33 +3467,10 @@ async function completeTextBody(
     ],
     ...(sendCacheKey ? { prompt_cache_key: cacheKey } : {}),
     ...(sendSessionId ? { session_id: sendSessionId } : {}),
-  };
-  const requestCache = cacheDiagnosticsForRequest(
-    requestBody,
-    { provider: providerId, protocol: proto, model },
-    cacheIdentity,
-    null,
-    null,
-  );
-  onCache?.(requestCache);
-  const res = await providerPost(
-    providerId,
-    requestBody,
-    signal,
-    model,
-    false,
-    false,
-    cacheIdentity,
-    onRetry ? async (event) => onRetry(event, requestCache) : undefined,
-  );
-  if (!res.ok) await apiFailure(res);
-  const got = textFromCompletionPayload(await readBoundedJson(res));
-  return {
-    text: got.text,
-    usage: usageFromOpenAI(got.usage),
-    ttftMs: null,
-    cache: requestCache,
-  };
+  }, false, async (res, requestCache) => {
+    const got = textFromCompletionPayload(await readBoundedJson(res));
+    return { text: got.text, usage: usageFromOpenAI(got.usage), ttftMs: null, cache: requestCache };
+  });
 }
 
 async function completeText(
@@ -3568,6 +3526,48 @@ async function completeText(
   }
 }
 
+let cachedAnthropicRequestPrefix: {
+  sys: string;
+  sourceTools: unknown;
+  provider: ProviderId;
+  model: string;
+  cached: boolean;
+  system: Array<Record<string, unknown>>;
+  tools: Array<Record<string, unknown>>;
+  staticMarkerCount: number;
+} | null = null;
+
+function anthropicRequestPrefixFor(sys: string, anthropicCacheSupported: boolean) {
+  if (
+    cachedAnthropicRequestPrefix
+    && cachedAnthropicRequestPrefix.sys === sys
+    && cachedAnthropicRequestPrefix.sourceTools === clientTools
+    && cachedAnthropicRequestPrefix.provider === route.provider
+    && cachedAnthropicRequestPrefix.model === route.model
+    && cachedAnthropicRequestPrefix.cached === anthropicCacheSupported
+  ) {
+    return cachedAnthropicRequestPrefix;
+  }
+  const built = anthropicCacheSupported
+    ? buildCachedPrefix(sys, clientTools)
+    : { system: [{ type: "text", text: sys }], tools: clientTools.map((tool) => ({ ...tool })) };
+  const tools = requestTools(built.tools, route.provider, route.model);
+  const staticMarkerCount = anthropicCacheSupported
+    ? cacheMarkerDetails({ system: built.system, tools: built.tools }).count
+    : 0;
+  cachedAnthropicRequestPrefix = {
+    sys,
+    sourceTools: clientTools,
+    provider: route.provider,
+    model: route.model,
+    cached: anthropicCacheSupported,
+    system: built.system,
+    tools,
+    staticMarkerCount,
+  };
+  return cachedAnthropicRequestPrefix;
+}
+
 async function callModel(
   messages: Message[],
   overlay: RequestOverlay | null = activeRequestOverlay,
@@ -3590,14 +3590,12 @@ async function callModel(
     : null;
   const anthropicCacheSupported = anthropicMarkers !== null && anthropicMarkers.status !== "rejected";
   const anthropicMarkersProbed = anthropicCacheSupported && anthropicMarkers.supported !== true;
-  const prefix = anthropicCacheSupported
-    ? buildCachedPrefix(sys, clientTools)
-    : { system: [{ type: "text", text: sys }], tools: clientTools.map((tool) => ({ ...tool })) };
+  const prefix = proto === "anthropic-messages" ? anthropicRequestPrefixFor(sys, anthropicCacheSupported) : null;
   const imageRoots = [sessionFile ? dirname(sessionFile) : "", eventsDir].filter(Boolean);
   const projection = projectRequest({ messages, imageRoots, overlays: requestOverlays, allowPendingServerTools: proto === "anthropic-messages" });
   if (!projection.ok) throw new Error(`request projection failed: ${projection.error}`);
-  const prefixMarkerCount = proto === "anthropic-messages" && anthropicCacheSupported
-    ? cacheMarkerDetails({ system: prefix.system, tools: prefix.tools, messages: projection.messages }).count
+  const prefixMarkerCount = prefix && anthropicCacheSupported
+    ? (prefix.staticMarkerCount >= 4 ? prefix.staticMarkerCount : prefix.staticMarkerCount + cacheMarkerDetails(projection.messages).count)
     : 0;
   const providerMessages =
     proto === "anthropic-messages" && anthropicCacheSupported && prefixMarkerCount < 4
@@ -3643,8 +3641,8 @@ async function callModel(
           stream: true,
           ...(thinking ? { thinking } : {}),
           ...(adaptiveEffort ? { output_config: { effort: adaptiveEffort } } : {}),
-          system: prefix.system,
-          tools: requestTools(prefix.tools, route.provider, route.model),
+          system: prefix!.system,
+          tools: prefix!.tools,
           messages: anthropicMessages,
         }
       : usesResponsesApi(route.provider, route.model)
@@ -3894,20 +3892,21 @@ async function callModel(
   let stopReason: string | null = null;
   let sawMessageStart = false;
   let sawTerminal = false;
+  const fail: (message: string) => never = (message) => failProviderStream(message, cacheDiagnostics, reader);
   const eventIndex = (raw: unknown): number => {
     if (
       typeof raw !== "number" || !Number.isInteger(raw) ||
       raw < 0 || raw > ANTHROPIC_CONTENT_BLOCK_MAX_INDEX
     ) {
-      failProviderStream("content block event index is invalid", cacheDiagnostics, reader);
+      fail("content block event index is invalid");
     }
     return raw;
   };
   const openLifecycle = (idx: number): ContentBlockLifecycle => {
     const lifecycle = blockLifecycles.get(idx);
-    if (!lifecycle) failProviderStream("content block event has no matching start", cacheDiagnostics, reader);
-    if (lifecycle.state !== "open") failProviderStream("content block event arrived after stop", cacheDiagnostics, reader);
-    if (slots[idx] !== lifecycle.block) failProviderStream("content block slot was overwritten", cacheDiagnostics, reader);
+    if (!lifecycle) fail("content block event has no matching start");
+    if (lifecycle.state !== "open") fail("content block event arrived after stop");
+    if (slots[idx] !== lifecycle.block) fail("content block slot was overwritten");
     return lifecycle;
   };
   const pushAggregate = (map: Map<number, StreamAggregate>, idx: number, value: string, label: string): void => {
@@ -3915,10 +3914,10 @@ async function callModel(
     const bytes = Buffer.byteLength(value, "utf8");
     const current = map.get(idx)?.bytes ?? 0;
     if (current + bytes > ANTHROPIC_AGGREGATE_MAX_BYTES) {
-      failProviderStream(`${label} aggregate exceeded ${ANTHROPIC_AGGREGATE_MAX_BYTES} bytes`, cacheDiagnostics, reader);
+      fail(`${label} aggregate exceeded ${ANTHROPIC_AGGREGATE_MAX_BYTES} bytes`);
     }
     if (aggregateTotalBytes + bytes > ANTHROPIC_AGGREGATE_TOTAL_BYTES) {
-      failProviderStream(`aggregate output exceeded ${ANTHROPIC_AGGREGATE_TOTAL_BYTES} bytes`, cacheDiagnostics, reader);
+      fail(`aggregate output exceeded ${ANTHROPIC_AGGREGATE_TOTAL_BYTES} bytes`);
     }
     const entry = map.get(idx) ?? {
       accumulator: new BoundedTextAccumulator({ maxBytes: ANTHROPIC_AGGREGATE_MAX_BYTES, marker: "" }),
@@ -3934,15 +3933,15 @@ async function callModel(
     try {
       serialized = JSON.stringify(citation);
     } catch {
-      failProviderStream("citation aggregate could not be serialized", cacheDiagnostics, reader);
+      fail("citation aggregate could not be serialized");
     }
     if (serialized === undefined) return;
     const bytes = Buffer.byteLength(serialized, "utf8");
     if (citationCount >= ANTHROPIC_CITATION_MAX_COUNT) {
-      failProviderStream(`citation count exceeded ${ANTHROPIC_CITATION_MAX_COUNT}`, cacheDiagnostics, reader);
+      fail(`citation count exceeded ${ANTHROPIC_CITATION_MAX_COUNT}`);
     }
     if (citationBytes + bytes > ANTHROPIC_CITATION_MAX_BYTES) {
-      failProviderStream(`citation aggregate exceeded ${ANTHROPIC_CITATION_MAX_BYTES} bytes`, cacheDiagnostics, reader);
+      fail(`citation aggregate exceeded ${ANTHROPIC_CITATION_MAX_BYTES} bytes`);
     }
     citationCount += 1;
     citationBytes += bytes;
@@ -3996,7 +3995,7 @@ async function callModel(
     if (done) break;
     const decoded = decoder.decode(value, { stream: true });
     if (Buffer.byteLength(buffer, "utf8") + Buffer.byteLength(decoded, "utf8") > ANTHROPIC_SSE_BUFFER_BYTES) {
-      failProviderStream(`SSE event buffer exceeded ${ANTHROPIC_SSE_BUFFER_BYTES} bytes`, cacheDiagnostics, reader);
+      fail(`SSE event buffer exceeded ${ANTHROPIC_SSE_BUFFER_BYTES} bytes`);
     }
     buffer += decoded;
     let nl: number;
@@ -4009,21 +4008,15 @@ async function callModel(
       const payloadBytes = Buffer.byteLength(payload, "utf8");
       eventCount += 1;
       eventBytes += payloadBytes;
-      if (eventCount > ANTHROPIC_EVENT_MAX_COUNT) {
-        failProviderStream(`event count exceeded ${ANTHROPIC_EVENT_MAX_COUNT}`, cacheDiagnostics, reader);
-      }
-      if (eventBytes > ANTHROPIC_EVENT_MAX_BYTES) {
-        failProviderStream(`event bytes exceeded ${ANTHROPIC_EVENT_MAX_BYTES}`, cacheDiagnostics, reader);
-      }
+      if (eventCount > ANTHROPIC_EVENT_MAX_COUNT) fail(`event count exceeded ${ANTHROPIC_EVENT_MAX_COUNT}`);
+      if (eventBytes > ANTHROPIC_EVENT_MAX_BYTES) fail(`event bytes exceeded ${ANTHROPIC_EVENT_MAX_BYTES}`);
       let ev: Record<string, unknown>;
       try {
         ev = JSON.parse(payload);
       } catch {
-        failProviderStream("malformed SSE JSON", cacheDiagnostics, reader);
+        fail("malformed SSE JSON");
       }
-      if (sawTerminal) {
-        failProviderStream("SSE event arrived after message_stop", cacheDiagnostics, reader);
-      }
+      if (sawTerminal) fail("SSE event arrived after message_stop");
       switch (ev.type) {
         case "message_start": {
           sawMessageStart = true;
@@ -4033,9 +4026,7 @@ async function callModel(
         }
         case "content_block_start": {
           const idx = eventIndex(ev.index);
-          if (blockLifecycles.has(idx) || slots[idx] !== undefined) {
-            failProviderStream("duplicate content block start", cacheDiagnostics, reader);
-          }
+          if (blockLifecycles.has(idx) || slots[idx] !== undefined) fail("duplicate content block start");
           const cb = (ev.content_block ?? {}) as {
             type?: string;
             id?: string;
@@ -4046,17 +4037,11 @@ async function callModel(
           };
           let block: Block;
           let tool = false;
-          if (cb.type === "tool_use") {
+          if (cb.type === "tool_use" || cb.type === "server_tool_use") {
             if (typeof cb.id !== "string" || !cb.id.trim() || typeof cb.name !== "string" || !cb.name.trim()) {
-              failProviderStream("tool call identity is missing", cacheDiagnostics, reader);
+              fail("tool call identity is missing");
             }
-            block = { type: "tool_use", id: cb.id, name: cb.name, input: {} };
-            tool = true;
-          } else if (cb.type === "server_tool_use") {
-            if (typeof cb.id !== "string" || !cb.id.trim() || typeof cb.name !== "string" || !cb.name.trim()) {
-              failProviderStream("tool call identity is missing", cacheDiagnostics, reader);
-            }
-            block = { type: "server_tool_use", id: cb.id, name: cb.name, input: {} };
+            block = { type: cb.type, id: cb.id, name: cb.name, input: {} };
             tool = true;
           } else if (cb.type === "web_search_tool_result") {
             block = { type: "web_search_tool_result", tool_use_id: cb.tool_use_id ?? "", content: cb.content };
@@ -4067,14 +4052,12 @@ async function callModel(
           } else if (cb.type) {
             block = { ...(ev.content_block as Block), type: cb.type } as Block;
           } else {
-            failProviderStream("content block start is malformed", cacheDiagnostics, reader);
+            fail("content block start is malformed");
           }
           slots[idx] = block;
           blockLifecycles.set(idx, { block, state: "open", tool });
           if (tool) {
-            if (jsonParts.size >= ANTHROPIC_JSON_PART_MAX_COUNT) {
-              failProviderStream(`tool JSON part count exceeded ${ANTHROPIC_JSON_PART_MAX_COUNT}`, cacheDiagnostics, reader);
-            }
+            if (jsonParts.size >= ANTHROPIC_JSON_PART_MAX_COUNT) fail(`tool JSON part count exceeded ${ANTHROPIC_JSON_PART_MAX_COUNT}`);
             jsonParts.set(idx, new BoundedTextAccumulator({ maxBytes: ANTHROPIC_JSON_PART_MAX_BYTES, marker: "" }));
             jsonPartBytes.set(idx, 0);
           }
@@ -4088,48 +4071,40 @@ async function callModel(
           const lifecycle = openLifecycle(idx);
           const target = lifecycle.block;
           if (!ev.delta || typeof ev.delta !== "object" || Array.isArray(ev.delta)) {
-            failProviderStream("content block delta is malformed", cacheDiagnostics, reader);
+            fail("content block delta is malformed");
           }
           const d = ev.delta as { type?: unknown; text?: unknown; partial_json?: unknown; citation?: unknown; thinking?: unknown; signature?: unknown };
-          if (typeof d.type !== "string") {
-            failProviderStream("content block delta is malformed", cacheDiagnostics, reader);
-          }
+          if (typeof d.type !== "string") fail("content block delta is malformed");
           if (d.type === "text_delta") {
-            if (target.type !== "text") failProviderStream("content block delta type does not match start", cacheDiagnostics, reader);
+            if (target.type !== "text") fail("content block delta type does not match start");
             if (ttftMs === null) ttftMs = Date.now() - attemptStarted;
             const chunk = typeof d.text === "string" ? d.text : "";
             pushAggregate(textAggregates, idx, chunk, "text");
             streamOut("assistant", chunk);
           } else if (d.type === "thinking_delta") {
-            if (target.type !== "thinking") failProviderStream("content block delta type does not match start", cacheDiagnostics, reader);
+            if (target.type !== "thinking") fail("content block delta type does not match start");
             const chunk = typeof d.thinking === "string" ? d.thinking : "";
             if (chunk && ttftMs === null) ttftMs = Date.now() - attemptStarted;
             pushAggregate(thinkingAggregates, idx, chunk, "thinking");
             streamOut("thinking", chunk);
           } else if (d.type === "signature_delta") {
-            if (target.type !== "thinking") failProviderStream("content block delta type does not match start", cacheDiagnostics, reader);
+            if (target.type !== "thinking") fail("content block delta type does not match start");
             pushAggregate(signatureAggregates, idx, typeof d.signature === "string" ? d.signature : "", "signature");
           } else if (d.type === "citations_delta") {
-            if (target.type !== "text") failProviderStream("content block delta type does not match start", cacheDiagnostics, reader);
+            if (target.type !== "text") fail("content block delta type does not match start");
             if (d.citation !== undefined) pushCitation(target, d.citation);
           } else if (d.type === "input_json_delta") {
             if (!lifecycle.tool || (target.type !== "tool_use" && target.type !== "server_tool_use")) {
-              failProviderStream("content block delta type does not match start", cacheDiagnostics, reader);
+              fail("content block delta type does not match start");
             }
-            if (typeof d.partial_json !== "string") {
-              failProviderStream("tool JSON fragment is malformed", cacheDiagnostics, reader);
-            }
+            if (typeof d.partial_json !== "string") fail("tool JSON fragment is malformed");
             const chunk = d.partial_json;
             const part = jsonParts.get(idx);
-            if (!part) failProviderStream("tool JSON accumulator is not bound to its content block", cacheDiagnostics, reader);
+            if (!part) fail("tool JSON accumulator is not bound to its content block");
             const previousBytes = jsonPartBytes.get(idx) ?? 0;
             const bytes = Buffer.byteLength(chunk, "utf8");
-            if (previousBytes + bytes > ANTHROPIC_JSON_PART_MAX_BYTES) {
-              failProviderStream(`tool JSON part exceeded ${ANTHROPIC_JSON_PART_MAX_BYTES} bytes`, cacheDiagnostics, reader);
-            }
-            if (jsonPartTotalBytes + bytes > ANTHROPIC_EVENT_MAX_BYTES) {
-              failProviderStream(`tool JSON bytes exceeded ${ANTHROPIC_EVENT_MAX_BYTES}`, cacheDiagnostics, reader);
-            }
+            if (previousBytes + bytes > ANTHROPIC_JSON_PART_MAX_BYTES) fail(`tool JSON part exceeded ${ANTHROPIC_JSON_PART_MAX_BYTES} bytes`);
+            if (jsonPartTotalBytes + bytes > ANTHROPIC_EVENT_MAX_BYTES) fail(`tool JSON bytes exceeded ${ANTHROPIC_EVENT_MAX_BYTES}`);
             part.push(chunk);
             jsonPartBytes.set(idx, previousBytes + bytes);
             jsonPartTotalBytes += bytes;
@@ -4164,56 +4139,48 @@ async function callModel(
   }
   const tail = decoder.decode();
   if (Buffer.byteLength(buffer, "utf8") + Buffer.byteLength(tail, "utf8") > ANTHROPIC_SSE_BUFFER_BYTES) {
-    failProviderStream(`SSE event buffer exceeded ${ANTHROPIC_SSE_BUFFER_BYTES} bytes`, cacheDiagnostics, reader);
+    fail(`SSE event buffer exceeded ${ANTHROPIC_SSE_BUFFER_BYTES} bytes`);
   }
   buffer += tail;
   if (buffer.trim()) {
     if (interrupted || currentAbort?.signal.aborted) throw new Error("aborted");
-    failProviderStream("nonempty incomplete SSE EOF", cacheDiagnostics, reader);
+    fail("nonempty incomplete SSE EOF");
   }
-  if (!sawMessageStart) {
-    failProviderStream("SSE stream had no message_start event", cacheDiagnostics, reader);
-  }
+  if (!sawMessageStart) fail("SSE stream had no message_start event");
   if (!sawTerminal) {
     if (interrupted || currentAbort?.signal.aborted) throw new Error("aborted");
-    failProviderStream("SSE stream ended without message_stop", cacheDiagnostics, reader);
+    fail("SSE stream ended without message_stop");
   }
   let toolLifecycleCount = 0;
   for (const [idx, lifecycle] of blockLifecycles) {
-    if (lifecycle.state !== "closed") {
-      failProviderStream("content block ended without a matching stop", cacheDiagnostics, reader);
-    }
-    if (slots[idx] !== lifecycle.block) {
-      failProviderStream("content block slot was overwritten", cacheDiagnostics, reader);
-    }
+    if (lifecycle.state !== "closed") fail("content block ended without a matching stop");
+    if (slots[idx] !== lifecycle.block) fail("content block slot was overwritten");
     if (lifecycle.tool) {
       toolLifecycleCount += 1;
       if (!jsonParts.has(idx) || !jsonPartBytes.has(idx)) {
-        failProviderStream("tool JSON accumulator is not bound to its content block", cacheDiagnostics, reader);
+        fail("tool JSON accumulator is not bound to its content block");
       }
     } else if (jsonParts.has(idx) || jsonPartBytes.has(idx)) {
-      failProviderStream("tool JSON accumulator is not bound to a tool block", cacheDiagnostics, reader);
+      fail("tool JSON accumulator is not bound to a tool block");
     }
   }
   if (jsonParts.size !== toolLifecycleCount || jsonPartBytes.size !== toolLifecycleCount) {
-    failProviderStream("tool JSON accumulator lifecycle mismatch", cacheDiagnostics, reader);
+    fail("tool JSON accumulator lifecycle mismatch");
   }
   finishAggregates();
   for (const [idx, part] of jsonParts) {
     const lifecycle = blockLifecycles.get(idx);
     if (!lifecycle || !lifecycle.tool || lifecycle.state !== "closed") {
-      failProviderStream("tool JSON accumulator is not bound to exactly one final tool block", cacheDiagnostics, reader);
+      fail("tool JSON accumulator is not bound to exactly one final tool block");
     }
     const target = lifecycle.block;
     if (slots[idx] !== target || (target.type !== "tool_use" && target.type !== "server_tool_use")) {
-      failProviderStream("tool JSON accumulator is not bound to exactly one final tool block", cacheDiagnostics, reader);
+      fail("tool JSON accumulator is not bound to exactly one final tool block");
     }
     const parsedPart = part.finish("complete");
-    if (parsedPart.truncated) {
-      failProviderStream("partial tool JSON", cacheDiagnostics, reader);
-    }
+    if (parsedPart.truncated) fail("partial tool JSON");
     const decoded = decodeToolCallArguments(parsedPart.text, true, target.type === "tool_use");
-    if ("error" in decoded) failProviderStream(decoded.error, cacheDiagnostics, reader);
+    if ("error" in decoded) fail(decoded.error);
     target.input = decoded.input;
   }
   if (traceAttempt) traceAttempt.ended = Date.now();
@@ -4810,7 +4777,7 @@ async function runPrompt(
         // Emergency mid-turn revision: the provider
         // rejected the window; reclaim hard and retry exactly once.
         if (!retriedOverflow && isContextOverflowMessage(providerMessage)) {
-          await writeMainTrace({ status: "overflow", seqBefore, toolNames: [], usage: null, waste: null, sysHash: hashSystem(frontMatter.systemPrompt()), cache: streamFailure?.cache ?? null, started: callStarted, attempt: failedAttempt });
+          await writeMainTrace({ status: "overflow", seqBefore, toolNames: [], usage: null, waste: null, cache: streamFailure?.cache ?? null, started: callStarted, attempt: failedAttempt });
           retriedOverflow = true;
           await reclaim(true);
           await summarize(true);
@@ -4824,7 +4791,7 @@ async function runPrompt(
           } catch (retryErr) {
             const retryStreamFailure = retryErr instanceof ProviderStreamLimitError ? retryErr : null;
             const retryMessage = retryErr instanceof Error ? retryErr.message : String(retryErr);
-            await writeMainTrace({ status: retryStreamFailure?.traceStatus ?? "overflow-retry-error", seqBefore, toolNames: [], usage: null, waste: null, sysHash: hashSystem(frontMatter.systemPrompt()), cache: retryStreamFailure?.cache ?? null, started: callStarted, attempt: inFlightTraceAttempt, providerError: retryMessage });
+            await writeMainTrace({ status: retryStreamFailure?.traceStatus ?? "overflow-retry-error", seqBefore, toolNames: [], usage: null, waste: null, cache: retryStreamFailure?.cache ?? null, started: callStarted, attempt: inFlightTraceAttempt, providerError: retryMessage });
             throw retryErr;
           }
         } else if (
@@ -4837,7 +4804,7 @@ async function runPrompt(
           // fetch() throws already retried inside providerPost.
           const networkFailure = isRetryableNetworkError(err);
           retriedProviderTermination = true;
-          await writeMainTrace({ status: "error", seqBefore, toolNames: [], usage: null, waste: null, sysHash: hashSystem(frontMatter.systemPrompt()), cache: streamFailure?.cache ?? null, started: callStarted, attempt: failedAttempt, providerError: providerMessage });
+          await writeMainTrace({ status: "error", seqBefore, toolNames: [], usage: null, waste: null, cache: streamFailure?.cache ?? null, started: callStarted, attempt: failedAttempt, providerError: providerMessage });
           if (interrupted) throw err;
           out(networkFailure
             ? `(provider request failed (${formatNetworkError(err)}); retrying once)\n`
@@ -4859,14 +4826,14 @@ async function runPrompt(
               : isRetriableProviderTermination(retryMessage)
                 ? `stream ended twice before first token (${(retryTurnMs / 1000).toFixed(0)}s observed; see trace providerError)`
                 : `stream ended before first token (${(failedTurnMs / 1000).toFixed(0)}s observed; retry failed: ${sanitizeProviderError(retryMessage)?.slice(0, 200) ?? "(unreadable)"}; see trace providerError)`;
-            await writeMainTrace({ status: retryStreamFailure?.traceStatus ?? "error", seqBefore, toolNames: [], usage: null, waste: null, sysHash: hashSystem(frontMatter.systemPrompt()), cache: retryStreamFailure?.cache ?? null, started: callStarted, attempt: inFlightTraceAttempt, providerError: retryMessage });
+            await writeMainTrace({ status: retryStreamFailure?.traceStatus ?? "error", seqBefore, toolNames: [], usage: null, waste: null, cache: retryStreamFailure?.cache ?? null, started: callStarted, attempt: inFlightTraceAttempt, providerError: retryMessage });
             throw isRetryableNetworkError(retryErr) ? new Error(formatNetworkError(retryErr)) : retryErr;
           }
         } else {
           if (isRetriableProviderTermination(providerMessage)) {
             terminatedDiagnostics = `stream ended before first token (${(failedTurnMs / 1000).toFixed(0)}s observed; see trace providerError)`;
           }
-          await writeMainTrace({ status: streamFailure?.traceStatus ?? "error", seqBefore, toolNames: [], usage: null, waste: null, sysHash: hashSystem(frontMatter.systemPrompt()), cache: streamFailure?.cache ?? null, started: callStarted, attempt: failedAttempt, providerError: providerMessage });
+          await writeMainTrace({ status: streamFailure?.traceStatus ?? "error", seqBefore, toolNames: [], usage: null, waste: null, cache: streamFailure?.cache ?? null, started: callStarted, attempt: failedAttempt, providerError: providerMessage });
           throw isRetryableNetworkError(err) ? new Error(formatNetworkError(err)) : err;
         }
       }
@@ -4874,12 +4841,11 @@ async function runPrompt(
       if (admissionError) {
         await writeMainTrace({
           status: "error", seqBefore, toolNames: [], usage: result.usage, waste: null,
-          sysHash: hashSystem(frontMatter.systemPrompt()), cache: result.cache, started: callStarted,
+          cache: result.cache, started: callStarted,
           attempt: result.traceAttempt, providerError: admissionError,
         });
         throw new Error(admissionError);
       }
-      const sys = frontMatter.systemPrompt();
       if (!result.usage) resetUsageContinuity();
       const waste = result.usage
         ? reportUsage(result.usage, result.ttftMs, callStarted, result.cache)
@@ -4925,7 +4891,6 @@ async function runPrompt(
           toolNames: serverNames,
           usage: result.usage,
           waste,
-          sysHash: hashSystem(sys),
           cache: traceCache,
           started: callStarted,
           attempt: result.traceAttempt,
@@ -5077,7 +5042,6 @@ async function runPrompt(
         toolNames: [...serverNames, ...uses.map((u) => u.name)],
         usage: result.usage,
         waste,
-        sysHash: hashSystem(sys),
         cache: traceCache,
         started: callStarted,
         attempt: result.traceAttempt,

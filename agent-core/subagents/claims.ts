@@ -6,9 +6,10 @@
  * under sandbox-exec with those paths write-denied; anywhere that cannot
  * enforce the deny fails closed instead of pretending the prompt is a lock.
  */
-import { existsSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { readBoundedRegularFile } from "../main/files.ts";
+import { atomicWriteJsonSync } from "./io.ts";
 import { MAX_SUBAGENT_CLAIM_PATHS, MAX_SUBAGENT_FILE_BYTES, subagentPathsOverlap } from "../subagents.ts";
 
 export const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
@@ -21,18 +22,6 @@ export interface SubagentClaimSet {
 export function subagentClaimsFileName(parentTerminalId: string): string | null {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(parentTerminalId)) return null;
   return `subagent-${parentTerminalId}.claims.json`;
-}
-
-function atomicWriteJsonSync(dir: string, name: string, body: string): boolean {
-  try {
-    const target = join(dir, name);
-    const temp = `${target}.${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}.tmp`;
-    writeFileSync(temp, body, { mode: 0o600 });
-    renameSync(temp, target);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export function writeSubagentClaimsFile(

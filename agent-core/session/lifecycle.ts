@@ -13,8 +13,18 @@ import { createCurrentDir, createSessionBundleWithAdmission, createSessionBundle
 import { anchoredChildPath, fsyncDirectory, openDirectoryAnchor, statIdentity, validateDirectoryAnchor, validateSegment } from "./descriptors.ts";
 import type { DirectoryAnchor } from "./descriptors.ts";
 import { ACTIVE_NAME, ARCHIVE_PREFIX, BAD_PREFIX, CURRENT_DIR, MAX_SESSION_BUNDLE_BYTES, MAX_SESSION_RECORD_BYTES, MAX_SESSION_SEGMENT_BYTES, READ_CHUNK, errMsg, inspectEntry, isCoreSessionId, parseSessionBundlePath, partFileName, sessionBudgetExceeded, sessionBundleLimit, yieldToEventLoop } from "./primitives.ts";
-import type { EmptySessionBundleInspection, LogicalSessionEntry, SessionBundlePaths, SessionOperationOptions, SessionResult, SessionTestHooks } from "./primitives.ts";
+import type { EmptySessionBundleInspection, LogicalSessionEntry, SessionBundlePaths, SessionFailure, SessionOperationOptions, SessionResult, SessionTestHooks } from "./primitives.ts";
 
+
+function validateSessionParents(parsed: SessionBundlePaths): SessionFailure | null {
+  const project = inspectEntry(parsed.projectDir);
+  if (project?.kind === "symlink") return { ok: false, error: "session project directory is a symlink" };
+  if (project && project.kind !== "dir") return { ok: false, error: "session project path is not a directory" };
+  const bundle = inspectEntry(parsed.bundleDir);
+  if (bundle?.kind === "symlink") return { ok: false, error: "session bundle is a symlink" };
+  if (bundle && bundle.kind !== "dir") return { ok: false, error: "session bundle is not a directory" };
+  return null;
+}
 
 export function ensureSessionBundle(
   sessionFile: string,
@@ -22,12 +32,8 @@ export function ensureSessionBundle(
 ): SessionResult<SessionBundlePaths> {
   const parsed = parseSessionBundlePath(sessionFile);
   if (!parsed) return { ok: false, error: "session path is not a core session bundle" };
-  const project = inspectEntry(parsed.projectDir);
-  if (project?.kind === "symlink") return { ok: false, error: "session project directory is a symlink" };
-  if (project && project.kind !== "dir") return { ok: false, error: "session project path is not a directory" };
-  const bundle = inspectEntry(parsed.bundleDir);
-  if (bundle?.kind === "symlink") return { ok: false, error: "session bundle is a symlink" };
-  if (bundle && bundle.kind !== "dir") return { ok: false, error: "session bundle is not a directory" };
+  const parentErr = validateSessionParents(parsed);
+  if (parentErr) return parentErr;
   const current = inspectEntry(parsed.currentDir);
   if (!current) {
     const created = createSessionBundleWithAdmission(parsed, options?.testHooks);
@@ -57,12 +63,8 @@ export async function admitSessionBundle(sessionFile: string, signal?: AbortSign
 export function prepareFreshSession(sessionFile: string, now = Date.now()): SessionResult<{ archived: string | null }> {
   const parsed = parseSessionBundlePath(sessionFile);
   if (!parsed) return { ok: false, error: "session path is not a core session bundle" };
-  const project = inspectEntry(parsed.projectDir);
-  if (project?.kind === "symlink") return { ok: false, error: "session project directory is a symlink" };
-  if (project && project.kind !== "dir") return { ok: false, error: "session project path is not a directory" };
-  const bundle = inspectEntry(parsed.bundleDir);
-  if (bundle?.kind === "symlink") return { ok: false, error: "session bundle is a symlink" };
-  if (bundle && bundle.kind !== "dir") return { ok: false, error: "session bundle is not a directory" };
+  const parentErr = validateSessionParents(parsed);
+  if (parentErr) return parentErr;
   const current = inspectEntry(parsed.currentDir);
   if (!current) {
     const created = createSessionBundleWithAdmission(parsed);
@@ -256,16 +258,15 @@ export async function listLogicalSessions(projectDir: string): Promise<LogicalSe
       if (!dirInfo || dirInfo.kind !== "dir") continue;
       const listing = listCurrentSegments(dir);
       if (!listing.ok) continue;
-      const segments: string[] = listing.parts.map((p) => p.path);
-      if (listing.active) segments.push(listing.active.path);
+      const segments: string[] = [];
       let mtimeMs = 0;
-      for (const path of segments) {
-        try {
-          const st = await stat(path);
-          if (st.mtimeMs > mtimeMs) mtimeMs = st.mtimeMs;
-        } catch {
-          /* skip one segment */
-        }
+      for (const part of listing.parts) {
+        segments.push(part.path);
+        if (part.mtimeMs > mtimeMs) mtimeMs = part.mtimeMs;
+      }
+      if (listing.active) {
+        segments.push(listing.active.path);
+        if (listing.active.mtimeMs > mtimeMs) mtimeMs = listing.active.mtimeMs;
       }
       if (mtimeMs === 0) {
         try {
@@ -351,23 +352,26 @@ export class SessionWriter {
   private lastStorageSeq: number;
   private poisoned = false;
   private readonly rollTestHook: SessionTestHooks["beforeSegmentRollRename"];
+  private readonly syncMode: "per-record" | "on-seal";
 
   private constructor(
     sessionFile: string,
     currentDir: string,
     lastStorageSeq: number,
     rollTestHook?: SessionTestHooks["beforeSegmentRollRename"],
+    syncMode: "per-record" | "on-seal" = "per-record",
   ) {
     this.sessionFile = sessionFile;
     this.currentDir = currentDir;
     this.lastStorageSeq = lastStorageSeq;
     this.rollTestHook = rollTestHook;
+    this.syncMode = syncMode;
   }
 
   static open(
     sessionFile: string,
     lastStorageSeq: number,
-    options?: Pick<SessionOperationOptions, "testHooks" | "testOnlyMaxBundleBytes">,
+    options?: Pick<SessionOperationOptions, "testHooks" | "testOnlyMaxBundleBytes"> & { syncMode?: "per-record" | "on-seal" },
   ): SessionResult<{ writer: SessionWriter }> {
     if (!Number.isInteger(lastStorageSeq) || lastStorageSeq < 0) return { ok: false, error: "invalid lastStorageSeq" };
     const controls = sessionBundleLimit(options);
@@ -381,7 +385,13 @@ export class SessionWriter {
     if (!recovered.active) return { ok: false, error: "active segment is missing" };
     const repaired = discardIncompleteActiveTail(ensured.sessionFile);
     if (!repaired.ok) return repaired;
-    const writer = new SessionWriter(ensured.sessionFile, ensured.currentDir, lastStorageSeq, options?.testHooks?.beforeSegmentRollRename);
+    const writer = new SessionWriter(
+      ensured.sessionFile,
+      ensured.currentDir,
+      lastStorageSeq,
+      options?.testHooks?.beforeSegmentRollRename,
+      options?.syncMode ?? "per-record",
+    );
     writer.bundleLimit = controls.limit;
     writer.sealedBytes = recovered.parts.reduce((sum, part) => sum + part.size, 0);
     writer.activeBytes = repaired.size;
@@ -405,6 +415,25 @@ export class SessionWriter {
     return this.sealedBytes + this.activeBytes;
   }
 
+  flush(): SessionResult {
+    if (this.poisoned) return { ok: false, error: "session writer is poisoned after an append failure" };
+    if (this.fd === null) return { ok: true };
+    try {
+      fsyncSync(this.fd);
+      const valid = this.validateActiveSegment();
+      if (!valid.ok) {
+        this.poisoned = true;
+        this.close();
+        return valid;
+      }
+      return { ok: true };
+    } catch (err) {
+      this.poisoned = true;
+      this.close();
+      return { ok: false, error: errMsg(err) };
+    }
+  }
+
   close(): void {
     if (this.fd !== null) {
       try {
@@ -416,15 +445,17 @@ export class SessionWriter {
     }
   }
 
-  private reopenActive(): SessionResult {
+  private reopenActive(skipDirSync = false): SessionResult {
     this.close();
     try {
       this.fd = openSync(this.sessionFile, "a", 0o600);
       this.activeBytes = fstatSync(this.fd).size;
-      const synced = fsyncDirectory(this.currentDir);
-      if (!synced.ok) {
-        this.close();
-        return synced;
+      if (!skipDirSync) {
+        const synced = fsyncDirectory(this.currentDir);
+        if (!synced.ok) {
+          this.close();
+          return synced;
+        }
       }
       return { ok: true };
     } catch (err) {
@@ -432,20 +463,27 @@ export class SessionWriter {
     }
   }
 
-  private validateActiveSegment(): SessionResult {
+  private validateActiveSegment(): SessionResult<{ size: number }> {
     if (this.fd === null) return { ok: false, error: "session writer is not open" };
     try {
       const info = fstatSync(this.fd, { bigint: true });
-      return validateSegment({
+      const size = Number(info.size);
+      const valid = validateSegment({
         path: this.sessionFile, name: ACTIVE_NAME, fd: this.fd,
-        size: Number(info.size), identity: statIdentity(info), allowTruncatedTail: true,
+        size, identity: statIdentity(info), allowTruncatedTail: true,
       });
+      if (!valid.ok) return valid;
+      return { ok: true, size };
     } catch (err) {
       return { ok: false, error: errMsg(err) };
     }
   }
 
   private roll(): SessionResult {
+    if (this.syncMode === "on-seal" && this.fd !== null) {
+      const flushed = this.flush();
+      if (!flushed.ok) return flushed;
+    }
     this.close();
     const partPath = join(this.currentDir, partFileName(this.nextPart));
     try {
@@ -476,7 +514,7 @@ export class SessionWriter {
     this.nextPart += 1;
     this.sealedBytes += this.activeBytes;
     this.activeBytes = 0;
-    return this.reopenActive();
+    return this.reopenActive(true);
   }
 
   appendRecord(record: Record<string, unknown>): SessionResult<{ storageSeq: number }> {
@@ -501,34 +539,38 @@ export class SessionWriter {
     }
     // Durability on an old descriptor is not durability at the session address
     // emitted to the host. Reject a rebound leaf before append or rollover.
-    if (this.fd !== null) {
+    let preWriteOffset = this.activeBytes;
+    if (this.fd !== null && this.syncMode === "per-record") {
       const valid = this.validateActiveSegment();
       if (!valid.ok) {
         this.poisoned = true;
         this.close();
         return valid;
       }
+      preWriteOffset = valid.size;
     }
     if (this.activeBytes + encoded.line.length > MAX_SESSION_SEGMENT_BYTES) {
       const rolled = this.roll();
       if (!rolled.ok) return rolled;
+      preWriteOffset = 0;
     }
     if (this.fd === null) {
       const opened = this.reopenActive();
       if (!opened.ok) return opened;
+      preWriteOffset = this.activeBytes;
     }
-    let preWriteOffset = this.activeBytes;
     try {
-      preWriteOffset = fstatSync(this.fd!).size;
       let offset = 0;
       while (offset < encoded.line.length) {
         const written = writeSync(this.fd!, encoded.line, offset, encoded.line.length - offset);
         if (written === 0) throw new Error("could not write the session record");
         offset += written;
       }
-      fsyncSync(this.fd!);
-      const valid = this.validateActiveSegment();
-      if (!valid.ok) throw new Error(valid.error);
+      if (this.syncMode === "per-record") {
+        fsyncSync(this.fd!);
+        const valid = this.validateActiveSegment();
+        if (!valid.ok) throw new Error(valid.error);
+      }
       this.activeBytes = preWriteOffset + encoded.line.length;
       this.lastStorageSeq = record.storageSeq;
       return { ok: true, storageSeq: record.storageSeq };

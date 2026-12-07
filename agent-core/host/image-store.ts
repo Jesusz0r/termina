@@ -58,6 +58,44 @@ export function loadImageFromRoots(ref: ImageRef, roots: string[]): LoadedImage 
 // A bounded cursor avoids probing every prior observation on every write.
 // Exclusive creation, rather than this hint, arbitrates concurrent writers.
 const nextImageIndexes = new Map<string, number>();
+const base64ImageCache = new Map<string, { mtimeMs: number; size: number; data: string }>();
+
+function loadBase64Image(dir: string, name: string): string | null {
+  if (!isSafeImageName(name) || OPEN_NOFOLLOW_READ === null) return null;
+  try {
+    const realDir = realpathSync(dir);
+    const candidate = join(dir, name);
+    const realFile = realpathSync(candidate);
+    const rel = relative(realDir, realFile);
+    if (!rel || rel.startsWith("..") || isAbsolute(rel)) return null;
+    const fd = openSync(candidate, OPEN_NOFOLLOW_READ);
+    try {
+      const info = fstatSync(fd);
+      if (!info.isFile() || !Number.isSafeInteger(info.size) || info.size === 0 || info.size > MAX_IMAGE_BYTES) return null;
+      const cached = base64ImageCache.get(realFile);
+      if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
+        return cached.data;
+      }
+      const bytes = Buffer.alloc(info.size);
+      let offset = 0;
+      while (offset < info.size) {
+        const read = readSync(fd, bytes, offset, info.size - offset, offset);
+        if (read <= 0) return null;
+        offset += read;
+      }
+      const after = fstatSync(fd);
+      if (after.size !== info.size) return null;
+      const data = bytes.toString("base64");
+      base64ImageCache.set(realFile, { mtimeMs: after.mtimeMs, size: after.size, data });
+      evictOldest(base64ImageCache, 16);
+      return data;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return null;
+  }
+}
 
 function persistSessionImage(
   sessionFile: string | null,
@@ -193,9 +231,9 @@ export function expandFileImageSource(
   const media = typeof source.media_type === "string" ? source.media_type : mediaTypeOfName(source.name);
   for (const root of roots) {
     if (!root) continue;
-    const bytes = loadImageBytes(root, source.name);
-    if (!bytes) continue;
-    return { type: "base64", media_type: media, data: bytes.toString("base64") };
+    const data = loadBase64Image(root, source.name);
+    if (!data) continue;
+    return { type: "base64", media_type: media, data };
   }
   return null;
 }

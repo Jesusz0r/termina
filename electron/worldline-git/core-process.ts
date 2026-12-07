@@ -50,7 +50,8 @@ function resolveCoreBin(): string {
 
 type CoreProcess = {
   child: ReturnType<typeof spawn>;
-  buffer: string;
+  stdoutChunks: Buffer[];
+  stdoutBytes: number;
   stderrTail: Buffer;
 };
 
@@ -113,56 +114,73 @@ export class CoreClient {
   private ensure(): CoreProcess {
     if (this.process) return this.process;
     const child = spawn(resolveCoreBin(), [], { stdio: ["pipe", "pipe", "pipe"] });
-    const process: CoreProcess = { child, buffer: "", stderrTail: Buffer.alloc(0) };
-    this.process = process;
-    child.stdout?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => {
-      if (this.process !== process) return;
-      process.buffer += chunk;
+    const coreProc: CoreProcess = { child, stdoutChunks: [], stdoutBytes: 0, stderrTail: Buffer.alloc(0) };
+    this.process = coreProc;
+    child.stdout?.on("data", (rawChunk: Buffer | string) => {
+      if (this.process !== coreProc) return;
+      const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk, "utf8");
       // A runaway core must not grow the buffer without bound.
-      if (process.buffer.length > 64 * 1024 * 1024) {
+      if (coreProc.stdoutBytes + chunk.byteLength > 64 * 1024 * 1024) {
         child.kill();
         return;
       }
-      let nl = process.buffer.indexOf("\n");
-      while (nl !== -1) {
-        const line = process.buffer.slice(0, nl);
-        process.buffer = process.buffer.slice(nl + 1);
+      let start = 0;
+      while (start < chunk.byteLength) {
+        const nl = chunk.indexOf(0x0a, start);
+        if (nl === -1) {
+          const tail = chunk.subarray(start);
+          if (tail.byteLength > 0) {
+            coreProc.stdoutChunks.push(tail);
+            coreProc.stdoutBytes += tail.byteLength;
+          }
+          break;
+        }
+        const slice = chunk.subarray(start, nl);
+        let line: string;
+        if (coreProc.stdoutChunks.length === 0) {
+          line = slice.toString("utf8");
+        } else {
+          if (slice.byteLength > 0) coreProc.stdoutChunks.push(slice);
+          line = Buffer.concat(coreProc.stdoutChunks, coreProc.stdoutBytes + slice.byteLength).toString("utf8");
+          coreProc.stdoutChunks.length = 0;
+          coreProc.stdoutBytes = 0;
+        }
+        start = nl + 1;
         if (line.trim()) {
           try {
-            this.handleMessage(process, JSON.parse(line));
+            this.handleMessage(coreProc, JSON.parse(line));
           } catch {
             // Same recovery as an id-less `error`: the queue is single-flight,
             // so fail the in-flight request instead of stalling until timeout.
-            this.failOldestPending(process, new Error("snapshot core returned a malformed protocol line"));
+            this.failOldestPending(coreProc, new Error("snapshot core returned a malformed protocol line"));
           }
         }
-        nl = process.buffer.indexOf("\n");
       }
     });
     const failAll = (err: Error) => {
-      if (this.retiring === process) {
+      if (this.retiring === coreProc) {
         // The timed-out child has stopped: unblock the queue. Its pending
         // request was already rejected by the timeout; defensively settle any
         // straggler tied to it so nothing hangs behind the retirement.
         this.retiring = null;
         for (const [requestId, pending] of this.pending) {
-          if (pending.process !== process) continue;
+          if (pending.process !== coreProc) continue;
           this.pending.delete(requestId);
-          pending.reject(this.withProcessStderr(err, process));
+          pending.reject(this.withProcessStderr(err, coreProc));
         }
         this.pump();
         return;
       }
-      if (this.process !== process) return;
-      const diagnostic = this.withProcessStderr(err, process);
+      if (this.process !== coreProc) return;
+      const diagnostic = this.withProcessStderr(err, coreProc);
       for (const [requestId, pending] of this.pending) {
-        if (pending.process !== process) continue;
+        if (pending.process !== coreProc) continue;
         this.pending.delete(requestId);
         pending.reject(diagnostic);
       }
-      process.buffer = "";
-      process.stderrTail = Buffer.alloc(0);
+      coreProc.stdoutChunks.length = 0;
+      coreProc.stdoutBytes = 0;
+      coreProc.stderrTail = Buffer.alloc(0);
       this.process = null;
     };
     child.on("error", failAll);
@@ -171,17 +189,17 @@ export class CoreClient {
     // listeners those become uncaught exceptions; the exit handler above
     // already rejects every pending request.
     const ignoreStreamError = () => {
-      if (this.process !== process) return;
+      if (this.process !== coreProc) return;
     };
     child.stdin?.on("error", ignoreStreamError);
     child.stdout?.on("error", ignoreStreamError);
     child.stderr?.on("error", ignoreStreamError);
     child.stderr?.on("data", (chunk: Buffer | string) => {
-      if (this.process !== process) return;
+      if (this.process !== coreProc) return;
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      process.stderrTail = appendStderrTail(process.stderrTail, bytes);
+      coreProc.stderrTail = appendStderrTail(coreProc.stderrTail, bytes);
     });
-    return process;
+    return coreProc;
   }
 
   /** The core answers every op with <op>-result. */
@@ -271,7 +289,8 @@ export class CoreClient {
       // and the next op respawns on a fresh child.
       const timer = setTimeout(() => {
         if (!this.pending.delete(requestId)) return;
-        process.buffer = "";
+        process.stdoutChunks.length = 0;
+        process.stdoutBytes = 0;
         try {
           process.child.kill();
         } catch {

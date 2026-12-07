@@ -10,7 +10,7 @@ import { readSync } from "node:fs";
 import { combinedSegmentFingerprint, enforceSessionBundleLimit, fingerprintOpenSessionBundle, listCurrentSegments, openStableSessionBundle, recoverActiveSegment, validateOpenSegmentAccess } from "./bundles.ts";
 import { closeOpenSessionBundle } from "./descriptors.ts";
 import type { OpenSessionBundle, OpenSessionSegment } from "./descriptors.ts";
-import { MAX_SESSION_RECORD_BYTES, READ_CHUNK, RECEIPT_ID, UTF8_DECODER, YIELD_EVERY_BYTES, YIELD_EVERY_RECORDS, cancellation, cloneJson, formatStub, inspectEntry, integerAtLeast, isSessionBudgetExceeded, parseSessionBundlePath, recoveryKey, sessionBlockBytes, sessionBlockChars, sessionBlockHash, sessionBudgetExceeded, sessionBundleLimit, yieldToEventLoop } from "./primitives.ts";
+import { MAX_SESSION_RECORD_BYTES, READ_CHUNK, RECEIPT_ID, UTF8_DECODER, YIELD_EVERY_BYTES, YIELD_EVERY_RECORDS, cancellation, formatStub, inspectEntry, integerAtLeast, isSessionBudgetExceeded, parseSessionBundlePath, recoveryKey, sessionBlockBytesAndHash, sessionBlockChars, sessionBudgetExceeded, sessionBundleLimit, yieldToEventLoop } from "./primitives.ts";
 import type { ReplayRecovery, ReplaySessionBundleOptions, ReplayState, SessionOperationOptions, SessionReclaimReceipt, SessionReclaimReceiptTarget, SessionResult } from "./primitives.ts";
 import { parseStoredSessionRecord, type ReplayMessage, type SessionBlock, type StoredSessionRecord } from "./messages.ts";
 
@@ -67,16 +67,16 @@ function applyReceiptPrune(
     if (!message || typeof message.content === "string") return { ok: false, error: "missing recovery source" };
     let blocks = working.get(target.sseq);
     if (!blocks) {
-      blocks = message.content.map((block) => cloneJson(block));
+      blocks = message.content.slice();
       working.set(target.sseq, blocks);
     }
     const block = blocks[target.blockIndex];
     if (!block) return { ok: false, error: "stale recovery target" };
-    const originalBytes = sessionBlockBytes(block);
-    const originalHash = sessionBlockHash(block);
+    const measured = sessionBlockBytesAndHash(block);
     if (
-      originalBytes !== receiptTarget.original.bytes ||
-      originalHash !== receiptTarget.original.sha256 ||
+      !measured ||
+      measured.bytes !== receiptTarget.original.bytes ||
+      measured.sha256 !== receiptTarget.original.sha256 ||
       sessionBlockChars(block) !== receiptTarget.original.chars
     ) {
       return { ok: false, error: "recovery hash mismatch" };
@@ -224,14 +224,46 @@ async function readSegmentIntoState(
   if (cancelledBeforeRead) return cancelledBeforeRead;
   const stableBeforeRead = validateOpenSegmentAccess(bundle, segment);
   if (!stableBeforeRead.ok) return stableBeforeRead;
-  let pending: Buffer = Buffer.alloc(0);
-  const chunk = Buffer.alloc(READ_CHUNK);
+  let pendingParts: Buffer[] = [];
+  let pendingBytes = 0;
+  const chunk = Buffer.allocUnsafe(READ_CHUNK);
   let position = 0;
   let bytes = 0;
   let records = 0;
   let sinceYieldBytes = 0;
   let sinceYieldRecords = 0;
   let stop = skipRecords;
+  const processFramed = async (parsed: FramedRecord): Promise<Extract<SessionResult, { ok: false }> | "ok"> => {
+    if (!parsed.ok) return parsed;
+    bytes += parsed.bytes;
+    sinceYieldBytes += parsed.bytes;
+    if ("skip" in parsed && parsed.skip) return "ok";
+    if (!("rec" in parsed)) return "ok";
+    const decoded = parseStoredSessionRecord(parsed.rec, throughSeq);
+    if (!decoded.ok) return decoded;
+    const rec = decoded.record;
+    if (rec === null) {
+      stop = true;
+      return "ok";
+    }
+    onRecord?.(rec);
+    if (state) {
+      const applied = applyParsedSessionRecord(state, rec);
+      if (!applied.ok) return applied;
+    }
+    records += 1;
+    sinceYieldRecords += 1;
+    if (sinceYieldBytes >= YIELD_EVERY_BYTES || sinceYieldRecords >= YIELD_EVERY_RECORDS) {
+      sinceYieldBytes = 0;
+      sinceYieldRecords = 0;
+      await yieldToEventLoop();
+      const cancelledAfterYield = cancellation(signal);
+      if (cancelledAfterYield) return cancelledAfterYield;
+      const stableAfterYield = validateOpenSegmentAccess(bundle, segment);
+      if (!stableAfterYield.ok) return stableAfterYield;
+    }
+    return "ok";
+  };
   for (;;) {
     const cancelledBeforeChunk = cancellation(signal);
     if (cancelledBeforeChunk) return cancelledBeforeChunk;
@@ -250,17 +282,48 @@ async function readSegmentIntoState(
       hash?.update(chunk.subarray(0, n));
     }
     const atEnd = position === segment.size;
-    if (!stop && n > 0) pending = Buffer.concat([pending, chunk.subarray(0, n)]);
-    for (; !stop;) {
-      const nl = pending.indexOf(0x0a);
-      if (atEnd && nl < 0 && pending.length > 0) {
+    if (!stop && n > 0) {
+      const data = chunk.subarray(0, n);
+      let cursor = 0;
+      while (!stop && cursor < data.length) {
+        const nl = data.indexOf(0x0a, cursor);
+        if (nl < 0) {
+          const piece = data.subarray(cursor);
+          pendingParts.push(Buffer.from(piece));
+          pendingBytes += piece.length;
+          if (pendingBytes > MAX_SESSION_RECORD_BYTES) {
+            return { ok: false, error: "oversized session record" };
+          }
+          break;
+        }
+        const slice = data.subarray(cursor, nl + 1);
+        const lineLen = pendingBytes + slice.length;
+        if (lineLen > MAX_SESSION_RECORD_BYTES) {
+          return { ok: false, error: "oversized session record" };
+        }
+        let line: Buffer;
+        if (pendingParts.length > 0) {
+          pendingParts.push(slice);
+          line = Buffer.concat(pendingParts, lineLen);
+          pendingParts = [];
+          pendingBytes = 0;
+        } else {
+          line = slice;
+        }
+        cursor = nl + 1;
+        const step = await processFramed(parseFramedLine(line));
+        if (step !== "ok") return step;
+      }
+    }
+    if (atEnd) {
+      if (!stop && pendingBytes > 0) {
+        const pending = pendingParts.length === 1 ? pendingParts[0]! : Buffer.concat(pendingParts, pendingBytes);
+        pendingParts = [];
+        pendingBytes = 0;
         if (pending.length > MAX_SESSION_RECORD_BYTES) {
           return { ok: false, error: "oversized session record" };
         }
         if (!segment.allowTruncatedTail) {
-          // Immutable parts must be newline-terminated. Decode strictly so
-          // malformed bytes still report as invalid UTF-8, then reject the
-          // unterminated part as truncated.
           try {
             UTF8_DECODER.decode(pending);
           } catch {
@@ -273,48 +336,9 @@ async function readSegmentIntoState(
         // a crash between bytes of a multibyte character must not reject the
         // valid acknowledged prefix (#163).
         bytes += pending.length;
-        pending = Buffer.alloc(0);
-        break;
       }
-      const taken = takeFramedLine(pending, atEnd && nl < 0, segment.allowTruncatedTail);
-      pending = taken.rest;
-      const parsed = taken.done ?? (taken.line ? parseFramedLine(taken.line) : null);
-      if (taken.done && !taken.done.ok) return taken.done;
-      if (!parsed) break;
-      if (!parsed.ok) return parsed;
-      bytes += parsed.bytes;
-      sinceYieldBytes += parsed.bytes;
-      if ("skip" in parsed && parsed.skip) {
-        if (taken.done) break;
-        continue;
-      }
-      if (!("rec" in parsed)) continue;
-      const decoded = parseStoredSessionRecord(parsed.rec, throughSeq);
-      if (!decoded.ok) return decoded;
-      const rec = decoded.record;
-      if (rec === null) {
-        stop = true;
-        break;
-      }
-      onRecord?.(rec);
-      if (state) {
-        const applied = applyParsedSessionRecord(state, rec);
-        if (!applied.ok) return applied;
-      }
-      records += 1;
-      sinceYieldRecords += 1;
-      if (sinceYieldBytes >= YIELD_EVERY_BYTES || sinceYieldRecords >= YIELD_EVERY_RECORDS) {
-        sinceYieldBytes = 0;
-        sinceYieldRecords = 0;
-        await yieldToEventLoop();
-        const cancelledAfterYield = cancellation(signal);
-        if (cancelledAfterYield) return cancelledAfterYield;
-        const stableAfterYield = validateOpenSegmentAccess(bundle, segment);
-        if (!stableAfterYield.ok) return stableAfterYield;
-      }
-      if (taken.done) break;
+      break;
     }
-    if (atEnd) break;
   }
   const stableAfterRead = validateOpenSegmentAccess(bundle, segment);
   if (!stableAfterRead.ok) return stableAfterRead;
@@ -435,7 +459,7 @@ export async function replaySessionBundle(
       // Keep this independent post-read pass.  Parsing and hashing the same
       // bytes does not prove that no same-size rewrite happened after the
       // parser consumed them; the final pass closes that TOCTOU window.
-      const afterIdentity = fingerprintOpenSessionBundle(opened.bundle, limit.limit);
+      const afterIdentity = await fingerprintOpenSessionBundle(opened.bundle, limit.limit);
       if (!afterIdentity.ok) {
         if (isSessionBudgetExceeded(afterIdentity)) return afterIdentity;
         lastRaceError = afterIdentity.error;
@@ -515,15 +539,14 @@ export async function recoverSessionBlocks(
   if (!withinLimit.ok) return withinLimit;
   const opened = openStableSessionBundle(parsed, listing, limit.limit, options);
   if (!opened.ok) return opened;
-  const beforeFingerprint = fingerprintOpenSessionBundle(opened.bundle, limit.limit);
-  if (!beforeFingerprint.ok) {
+  const beforeFingerprint = expectedFingerprint === undefined
+    ? await fingerprintOpenSessionBundle(opened.bundle, limit.limit)
+    : null;
+  if (beforeFingerprint && !beforeFingerprint.ok) {
     closeOpenSessionBundle(opened.bundle);
     return beforeFingerprint;
   }
-  if (expectedFingerprint !== undefined && beforeFingerprint.fingerprint !== expectedFingerprint) {
-    closeOpenSessionBundle(opened.bundle);
-    return { ok: false, error: "session segments changed before recovery" };
-  }
+  const baselineFingerprint = expectedFingerprint ?? (beforeFingerprint as { ok: true; fingerprint: string }).fingerprint;
   const wantedSseqs = new Set<number>();
   const pendingByRevision = new Map<number, Array<{ key: string; target: ReplayRecovery }>>();
   const remainingBySseq = new Map<number, number>();
@@ -558,7 +581,7 @@ export async function recoverSessionBlocks(
               for (const entry of pending) {
                 const view = working.get(entry.target.sseq);
                 const block = view?.[entry.target.blockIndex];
-                if (block) blocks.set(entry.key, cloneJson(block));
+                if (block) blocks.set(entry.key, block);
                 const remaining = (remainingBySseq.get(entry.target.sseq) ?? 1) - 1;
                 if (remaining <= 0) {
                   remainingBySseq.delete(entry.target.sseq);
@@ -584,19 +607,16 @@ export async function recoverSessionBlocks(
           if (!wantedSseqs.has(record.storageSeq) || working.has(record.storageSeq)) return;
           const message = record.message;
           if (typeof message.content === "string") return;
-          working.set(record.storageSeq, message.content.map((block) => cloneJson(block)));
+          working.set(record.storageSeq, message.content.slice());
         },
         options?.signal,
       );
       if (!scanned.ok) return scanned;
       if (scanned.stop) break;
     }
-    const afterFingerprint = fingerprintOpenSessionBundle(opened.bundle, limit.limit);
+    const afterFingerprint = await fingerprintOpenSessionBundle(opened.bundle, limit.limit);
     if (!afterFingerprint.ok) return afterFingerprint;
-    if (
-      afterFingerprint.fingerprint !== beforeFingerprint.fingerprint ||
-      (expectedFingerprint !== undefined && afterFingerprint.fingerprint !== expectedFingerprint)
-    ) {
+    if (afterFingerprint.fingerprint !== baselineFingerprint) {
       return { ok: false, error: "session segments changed during recovery" };
     }
   } finally {
@@ -606,9 +626,8 @@ export async function recoverSessionBlocks(
     const key = recoveryKey(target);
     const block = blocks.get(key);
     if (!block) return { ok: false, error: "missing source record" };
-    const bytes = sessionBlockBytes(block);
-    const hash = sessionBlockHash(block);
-    if (bytes !== target.original.bytes || hash !== target.original.sha256 || sessionBlockChars(block) !== target.original.chars) {
+    const measured = sessionBlockBytesAndHash(block);
+    if (!measured || measured.bytes !== target.original.bytes || measured.sha256 !== target.original.sha256 || sessionBlockChars(block) !== target.original.chars) {
       return { ok: false, error: "recovery hash mismatch" };
     }
   }

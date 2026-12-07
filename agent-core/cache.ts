@@ -123,12 +123,6 @@ function nullableText(value: unknown): string | null {
   return text || null;
 }
 
-function finiteTime(value: unknown): number | null {
-  if (typeof value !== "number" && typeof value !== "string") return null;
-  const n = Number(value);
-  return Number.isFinite(n) && n >= 0 ? n : null;
-}
-
 function normalizedCapabilityPart(value: unknown): string | null {
   const text = nullableText(value);
   if (!text || /\p{Cc}/u.test(text) || text.length > CAPABILITY_SCOPE_PART_CHARS) return null;
@@ -232,7 +226,7 @@ function unknownCapabilityRecord(scope: CacheCapabilityScope, reason: string, ke
 
 /** Create a bounded, deterministic capability observation cache. */
 export function createCapabilityCache(maxEntries = CAPABILITY_CACHE_MAX_ENTRIES): CapabilityCache {
-  const requested = finiteTime(maxEntries);
+  const requested = finiteNonnegative(maxEntries);
   const bounded = requested === null ? CAPABILITY_CACHE_MAX_ENTRIES : Math.max(1, Math.min(1024, Math.floor(requested)));
   return { maxEntries: bounded, entries: new Map() };
 }
@@ -246,8 +240,8 @@ export function recordCapability(cache: CapabilityCache, input: RecordCapability
     key,
     ...scope,
     ...observationFor(input.supported, input.status, input.source, input.reason, input.provenance),
-    observedAtMs: finiteTime(input.observedAtMs),
-    expiresAtMs: finiteTime(input.expiresAtMs),
+    observedAtMs: finiteNonnegative(input.observedAtMs),
+    expiresAtMs: finiteNonnegative(input.expiresAtMs),
   };
   cache.entries.delete(key);
   cache.entries.set(key, record);
@@ -266,7 +260,7 @@ export function queryCapability(cache: CapabilityCache, input: CacheCapabilitySc
   if (!scope || !key) return unknownCapabilityRecord(input, "invalid-scope");
   const found = cache.entries.get(key);
   if (!found) return unknownCapabilityRecord(scope, "not-observed", key);
-  const now = finiteTime(nowMs);
+  const now = finiteNonnegative(nowMs);
   if (now === null) return unknownCapabilityRecord(scope, "invalid-clock", key);
   if (found.expiresAtMs !== null && now >= found.expiresAtMs) {
     const expired = unknownCapabilityRecord(scope, "expired", key);
@@ -373,17 +367,44 @@ type PrefixEvidence = Pick<CacheRequestDiagnostics,
  * block metadata, never nested tool arguments or user-supplied text. */
 function withoutBlockMarkers(item: unknown): unknown {
   if (!item || typeof item !== "object" || Array.isArray(item)) return item;
-  const next = { ...item } as Record<string, unknown>;
+  const record = item as Record<string, unknown>;
+  let next: Record<string, unknown> | null = null;
   for (const field of ["content", "output"] as const) {
-    const blocks = next[field];
+    const blocks = record[field];
     if (!Array.isArray(blocks)) continue;
-    next[field] = blocks.map((block: unknown) => {
-      if (!block || typeof block !== "object" || Array.isArray(block)) return block;
+    let copiedBlocks: unknown[] | null = null;
+    for (let i = 0; i < blocks.length; i++) {
+      const block = blocks[i];
+      if (!block || typeof block !== "object" || Array.isArray(block)) continue;
+      if (
+        !Object.prototype.hasOwnProperty.call(block, "cache_control")
+        && !Object.prototype.hasOwnProperty.call(block, "prompt_cache_breakpoint")
+      ) {
+        continue;
+      }
+      if (!copiedBlocks) copiedBlocks = blocks.slice();
       const { cache_control: _, prompt_cache_breakpoint: __, ...content } = block as Record<string, unknown>;
-      return content;
-    });
+      copiedBlocks[i] = content;
+    }
+    if (copiedBlocks) {
+      next ??= { ...record };
+      next[field] = copiedBlocks;
+    }
   }
-  return next;
+  return next ?? item;
+}
+
+const serializedItemWithoutMarkers = new WeakMap<object, string>();
+
+function serializedWithoutMarkers(item: unknown): string | undefined {
+  if (item !== null && typeof item === "object") {
+    const cached = serializedItemWithoutMarkers.get(item);
+    if (cached !== undefined) return cached;
+    const text = JSON.stringify(withoutBlockMarkers(item));
+    if (typeof text === "string" && text.length <= 512 * 1024) serializedItemWithoutMarkers.set(item, text);
+    return text;
+  }
+  return JSON.stringify(item);
 }
 
 /** One bounded pass; copy the running hash at the OLD boundary, not at the
@@ -402,7 +423,7 @@ function prefixEvidence(items: unknown, previous: CacheRequestDiagnostics | null
   let bytes = 0;
   try {
     for (let i = 0; i < items.length; i++) {
-      const text = JSON.stringify(withoutBlockMarkers(items[i]));
+      const text = serializedWithoutMarkers(items[i]);
       if (text === undefined) return unknown;
       bytes += Buffer.byteLength(text, "utf8");
       if (bytes > 8 * 1024 * 1024) return unknown;

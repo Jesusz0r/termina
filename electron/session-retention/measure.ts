@@ -185,40 +185,65 @@ async function parseRetainedJsonlAsync(path: string, size: number): Promise<Reta
 }
 
 
-async function measureRetainedSegment(path: string, entryBudget: { value: number }, allowEmpty = false): Promise<RetainedMeasurement> {
+async function openBoundedRetainedDir(
+  path: string,
+  unreadableError: string,
+  unexpectedError: string,
+): Promise<{ ok: true; info: BigIntStats; names: string[] } | { ok: false; error: string }> {
   let info: BigIntStats;
   try {
     info = await lstat(path, { bigint: true });
   } catch {
-    return { ok: false, error: "retained session evidence contains an unreadable or partial bundle; resolve or export it before retrying" };
+    return { ok: false, error: unreadableError };
   }
   if (!info.isDirectory() || info.isSymbolicLink()) {
-    return { ok: false, error: "retained session evidence contains an unexpected entry; resolve or export it before retrying" };
+    return { ok: false, error: unexpectedError };
   }
-  let names: string[];
   try {
-    names = await boundedDirectoryEntries(path, MAX_RETAINED_BUNDLE_ENTRIES, "retained session evidence contains an unreadable or partial bundle; resolve or export it before retrying");
+    const names = await boundedDirectoryEntries(path, MAX_RETAINED_BUNDLE_ENTRIES, unreadableError);
+    return { ok: true, info, names };
+  } catch {
+    return { ok: false, error: unreadableError };
+  }
+}
+
+async function lstatBundleChild(
+  parentPath: string,
+  name: string,
+  entryBudget: { value: number },
+): Promise<{ ok: true; child: string; info: BigIntStats } | { ok: false; error: string }> {
+  entryBudget.value++;
+  if (entryBudget.value > MAX_RETAINED_BUNDLE_ENTRIES) {
+    return { ok: false, error: "retained session evidence contains too many entries; resolve or export it before retrying" };
+  }
+  const child = join(parentPath, name);
+  let childInfo: BigIntStats;
+  try {
+    childInfo = await lstat(child, { bigint: true });
   } catch {
     return { ok: false, error: "retained session evidence contains an unreadable or partial bundle; resolve or export it before retrying" };
   }
+  if (childInfo.isSymbolicLink()) {
+    return { ok: false, error: "retained session evidence contains a symbolic link; resolve or export it before retrying" };
+  }
+  return { ok: true, child, info: childInfo };
+}
+
+async function measureRetainedSegment(path: string, entryBudget: { value: number }, allowEmpty = false): Promise<RetainedMeasurement> {
+  const opened = await openBoundedRetainedDir(
+    path,
+    "retained session evidence contains an unreadable or partial bundle; resolve or export it before retrying",
+    "retained session evidence contains an unexpected entry; resolve or export it before retrying",
+  );
+  if (!opened.ok) return opened;
+  const { names } = opened;
   let total = usageZero();
   let active = false;
   const partNumbers = new Set<number>();
   for (const name of names) {
-    entryBudget.value++;
-    if (entryBudget.value > MAX_RETAINED_BUNDLE_ENTRIES) {
-      return { ok: false, error: "retained session evidence contains too many entries; resolve or export it before retrying" };
-    }
-    const child = join(path, name);
-    let childInfo: BigIntStats;
-    try {
-      childInfo = await lstat(child, { bigint: true });
-    } catch {
-      return { ok: false, error: "retained session evidence contains an unreadable or partial bundle; resolve or export it before retrying" };
-    }
-    if (childInfo.isSymbolicLink()) {
-      return { ok: false, error: "retained session evidence contains a symbolic link; resolve or export it before retrying" };
-    }
+    const childEntry = await lstatBundleChild(path, name, entryBudget);
+    if (!childEntry.ok) return childEntry;
+    const { child, info: childInfo } = childEntry;
     const part = SESSION_PART.exec(name);
     const isJsonl = name === SESSION_ACTIVE_NAME || part !== null;
     if (isJsonl) {
@@ -275,21 +300,13 @@ async function measureRetainedSegment(path: string, entryBudget: { value: number
  * exact current-only shape and account every child under the same byte bound.
  */
 export async function measureRetainedStaging(path: string): Promise<RetainedMeasurement> {
-  let info: BigIntStats;
-  try {
-    info = await lstat(path, { bigint: true });
-  } catch {
-    return { ok: false, error: "retained session evidence contains an unreadable or partial staging bundle; resolve or export it before retrying" };
-  }
-  if (!info.isDirectory() || info.isSymbolicLink()) {
-    return { ok: false, error: "retained session evidence contains an unexpected staging entry; resolve or export it before retrying" };
-  }
-  let names: string[];
-  try {
-    names = await boundedDirectoryEntries(path, MAX_RETAINED_BUNDLE_ENTRIES, "retained session evidence contains an unreadable or partial staging bundle; resolve or export it before retrying");
-  } catch {
-    return { ok: false, error: "retained session evidence contains an unreadable or partial staging bundle; resolve or export it before retrying" };
-  }
+  const opened = await openBoundedRetainedDir(
+    path,
+    "retained session evidence contains an unreadable or partial staging bundle; resolve or export it before retrying",
+    "retained session evidence contains an unexpected staging entry; resolve or export it before retrying",
+  );
+  if (!opened.ok) return opened;
+  const { info, names } = opened;
   if (names.length === 0) return { ok: true, ...usageZero() };
   const hasOwner = names.includes(RETAINED_STAGING_OWNER_NAME);
   if (names.some((name) => name !== SESSION_CURRENT_DIR && name !== RETAINED_STAGING_OWNER_NAME)) {
@@ -333,39 +350,20 @@ export async function measureRetainedStaging(path: string): Promise<RetainedMeas
 
 
 export async function measureRetainedBundle(path: string): Promise<RetainedMeasurement> {
-  let info: BigIntStats;
-  try {
-    info = await lstat(path, { bigint: true });
-  } catch {
-    return { ok: false, error: "retained session evidence contains an unreadable or partial bundle; resolve or export it before retrying" };
-  }
-  if (!info.isDirectory() || info.isSymbolicLink()) {
-    return { ok: false, error: "retained session evidence contains an unexpected entry; resolve or export it before retrying" };
-  }
-  let names: string[];
-  try {
-    names = await boundedDirectoryEntries(path, MAX_RETAINED_BUNDLE_ENTRIES, "retained session evidence contains an unreadable or partial bundle; resolve or export it before retrying");
-  } catch {
-    return { ok: false, error: "retained session evidence contains an unreadable or partial bundle; resolve or export it before retrying" };
-  }
+  const opened = await openBoundedRetainedDir(
+    path,
+    "retained session evidence contains an unreadable or partial bundle; resolve or export it before retrying",
+    "retained session evidence contains an unexpected entry; resolve or export it before retrying",
+  );
+  if (!opened.ok) return opened;
+  const { names } = opened;
   let currentCount = 0;
   let total = usageZero();
   const entryBudget = { value: 0 };
   for (const name of names) {
-    entryBudget.value++;
-    if (entryBudget.value > MAX_RETAINED_BUNDLE_ENTRIES) {
-      return { ok: false, error: "retained session evidence contains too many entries; resolve or export it before retrying" };
-    }
-    const child = join(path, name);
-    let childInfo: BigIntStats;
-    try {
-      childInfo = await lstat(child, { bigint: true });
-    } catch {
-      return { ok: false, error: "retained session evidence contains an unreadable or partial bundle; resolve or export it before retrying" };
-    }
-    if (childInfo.isSymbolicLink()) {
-      return { ok: false, error: "retained session evidence contains a symbolic link; resolve or export it before retrying" };
-    }
+    const childEntry = await lstatBundleChild(path, name, entryBudget);
+    if (!childEntry.ok) return childEntry;
+    const { child, info: childInfo } = childEntry;
     if (name === SESSION_CURRENT_DIR || SESSION_ARCHIVE.test(name)) {
       if (!childInfo.isDirectory()) {
         return { ok: false, error: "retained session evidence contains an unexpected bundle directory; resolve or export it before retrying" };

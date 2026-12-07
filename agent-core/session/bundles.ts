@@ -12,7 +12,7 @@ import { closeSync, constants as fsConstants, existsSync, fstatSync, fsyncSync, 
 import { basename, dirname, join, resolve } from "node:path";
 import { anchoredChildPath, closeOpenSessionBundle, fsyncDirectory, fsyncDirectoryAndParent, fsyncDirectoryDescriptor, noFollowFlags, openDirectoryAnchor, sameVersion, statIdentity, validateDirectoryAnchor, validateSegment } from "./descriptors.ts";
 import type { DirectoryAnchor, OpenSessionBundle, OpenSessionSegment, StableIdentity } from "./descriptors.ts";
-import { ACTIVE_NAME, CORE_SESSION_ID, CURRENT_DIR, MAX_EMPTY_SESSION_ADMISSION_BYTES, MAX_EMPTY_SESSION_ADMISSION_ENTRIES, MAX_EMPTY_SESSION_ADMISSION_WORK_BYTES, MAX_RETAINED_EMPTY_SESSION_BUNDLES, READ_CHUNK, RETAINED_STAGING_OWNER_BYTES, RETAINED_STAGING_OWNER_NAME, TEMP_BUNDLE_NAME, UNBOUND_CLEANUP_ERROR, errMsg, inspectEntry, isCoreSessionId, isSafeImageName, parseSessionBundlePath, partFileName, partNumber, sessionBudgetExceeded, sessionRotateStamp } from "./primitives.ts";
+import { ACTIVE_NAME, CORE_SESSION_ID, CURRENT_DIR, MAX_EMPTY_SESSION_ADMISSION_BYTES, MAX_EMPTY_SESSION_ADMISSION_ENTRIES, MAX_EMPTY_SESSION_ADMISSION_WORK_BYTES, MAX_RETAINED_EMPTY_SESSION_BUNDLES, READ_CHUNK, RETAINED_STAGING_OWNER_BYTES, RETAINED_STAGING_OWNER_NAME, TEMP_BUNDLE_NAME, UNBOUND_CLEANUP_ERROR, YIELD_EVERY_BYTES, errMsg, inspectEntry, isCoreSessionId, isSafeImageName, parseSessionBundlePath, partFileName, partNumber, sessionBudgetExceeded, sessionRotateStamp, yieldToEventLoop } from "./primitives.ts";
 import type { SessionBundlePaths, SessionFailure, SessionOperationOptions, SessionResult, SessionTestHooks } from "./primitives.ts";
 
 
@@ -78,8 +78,8 @@ export function retainUnboundCleanup(path: string, hook?: (path: string) => void
 
 
 type CurrentListing = {
-  parts: Array<{ n: number; path: string; size: number }>;
-  active: { path: string; size: number } | null;
+  parts: Array<{ n: number; path: string; size: number; mtimeMs: number }>;
+  active: { path: string; size: number; mtimeMs: number } | null;
   images: string[];
 };
 
@@ -130,14 +130,14 @@ export function listCurrentSegments(currentDir: string): SessionResult<CurrentLi
       if (info.kind === "symlink") return { ok: false, error: `jsonl is a symlink: ${name}` };
       if (info.kind !== "file") return { ok: false, error: `jsonl is not a file: ${name}` };
       if (name === ACTIVE_NAME) {
-        active = { path, size: info.size };
+        active = { path, size: info.size, mtimeMs: info.mtimeMs };
         continue;
       }
       const n = partNumber(name);
       if (n === null) return { ok: false, error: `unexpected jsonl name: ${name}` };
       if (seen.has(n)) return { ok: false, error: `duplicate part number: ${name}` };
       seen.add(n);
-      parts.push({ n, path, size: info.size });
+      parts.push({ n, path, size: info.size, mtimeMs: info.mtimeMs });
       continue;
     }
     if (info.kind === "file" && isSafeImageName(name)) images.push(name);
@@ -259,12 +259,13 @@ export function openStableSessionBundle(
 }
 
 
-export function fingerprintOpenSessionBundle(bundle: OpenSessionBundle, limit: number): SessionResult<{ fingerprint: string }> {
+export async function fingerprintOpenSessionBundle(bundle: OpenSessionBundle, limit: number): Promise<SessionResult<{ fingerprint: string }>> {
   const stableBeforeBundle = validateOpenSessionBundle(bundle);
   if (!stableBeforeBundle.ok) return stableBeforeBundle;
   let remaining = limit;
   const fingerprints: string[] = [];
   const chunk = Buffer.allocUnsafe(READ_CHUNK);
+  let sinceYieldBytes = 0;
   for (const segment of bundle.segments) {
     const stableBefore = validateOpenSegmentAccess(bundle, segment);
     if (!stableBefore.ok) return stableBefore;
@@ -279,6 +280,13 @@ export function fingerprintOpenSessionBundle(bundle: OpenSessionBundle, limit: n
       hash.update(chunk.subarray(0, n));
       position += n;
       remaining -= n;
+      sinceYieldBytes += n;
+      if (sinceYieldBytes >= YIELD_EVERY_BYTES) {
+        sinceYieldBytes = 0;
+        await yieldToEventLoop();
+        const stillValid = validateOpenSegmentAccess(bundle, segment);
+        if (!stillValid.ok) return stillValid;
+      }
     }
     const stableAfter = validateOpenSegmentAccess(bundle, segment);
     if (!stableAfter.ok) return stableAfter;

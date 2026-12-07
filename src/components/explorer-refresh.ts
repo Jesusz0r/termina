@@ -16,6 +16,7 @@ import type { DirState, DirView } from "./explorer-rows";
 /** Narrow Explorer surface the refresh collaborator drives. */
 interface ExplorerRefreshHost {
   treeEl: HTMLElement;
+  rowsByRel: Map<string, HTMLElement>;
   projectCwd(): string | null;
   dirs: Map<string, DirState>;
   dirViews: Map<string, DirView>;
@@ -123,6 +124,7 @@ export class ExplorerRefresh {
     const cwd = this.projectRoot();
     if (!cwd) {
       this.host.dirViews.clear();
+      this.host.rowsByRel.clear();
       this.host.treeEl.replaceChildren();
       // No tree to describe while there is no project; the action stands alone.
       this.host.treeEl.removeAttribute("role");

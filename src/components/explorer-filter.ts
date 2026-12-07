@@ -14,6 +14,7 @@ const FILTER_DEBOUNCE_MS = 150;
 /** Narrow Explorer surface the filter collaborator drives. */
 interface ExplorerFilterHost {
   treeEl: HTMLElement;
+  rowsByRel: Map<string, HTMLElement>;
   filterInput: HTMLInputElement | null;
   projectCwd(): string | null;
   expandToMatches(matches: readonly string[]): Promise<void>;
@@ -117,10 +118,7 @@ export class ExplorerFilter {
    */
   applyFilter(): void {
     const visible = this.filterVisible;
-    for (const row of this.host.treeEl.querySelectorAll<HTMLElement>(".explorer-row")) {
-      const rel = row.dataset.relPath;
-      // Rows without a relPath (the empty/loading placeholder) are left alone.
-      if (rel === undefined) continue;
+    for (const [rel, row] of this.host.rowsByRel) {
       row.hidden = visible !== null && !filterKeeps(visible, rel);
     }
     this.host.treeEl.classList.toggle("filtered", visible !== null);

@@ -1,4 +1,4 @@
-import * as monaco from "monaco-editor";
+import * as monaco from "./monaco";
 import { cssFontFamily } from "../shared/types";
 import { languageForPath } from "./editor-language";
 

@@ -8,8 +8,9 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isRecord } from "../../shared/guards.ts";
 import { parseTraceRecord } from "./normalize.ts";
-import { NO_QUIET_WINS_CLASS, TRACE_FILE_PATTERN, type TraceToolOutcome } from "./schema.ts";
+import { NO_QUIET_WINS_CLASS, TRACE_FILE_PATTERN, TRACE_SCHEMA_VERSION, type TraceToolOutcome } from "./schema.ts";
 
 const EDIT_TOOLS = new Set(["edit", "write_file"]);
 const CHECK_TOOL = "bash";
@@ -74,16 +75,31 @@ export function collectTaskToolOutcomes(directory: string, runId: string, taskId
   const outcomes: TraceToolOutcome[] = [];
   for (const name of names) {
     if (!TRACE_FILE_PATTERN.test(name)) continue;
-    let parsed;
+    let raw: unknown;
     try {
-      parsed = parseTraceRecord(JSON.parse(readFileSync(join(directory, name), "utf8")));
+      raw = JSON.parse(readFileSync(join(directory, name), "utf8"));
     } catch {
       // A turn file we cannot read is an unobserved check fact, not an empty run.
       return { readable: false, outcomes: [] };
     }
-    if (!parsed) return { readable: false, outcomes: [] };
-    if (parsed.recordType !== "attempt") continue;
-    if (parsed.runId !== runId || parsed.taskId !== taskId) continue;
+    if (!isRecord(raw) || raw.schemaVersion !== TRACE_SCHEMA_VERSION) {
+      return { readable: false, outcomes: [] };
+    }
+    // Validate and extract toolOutcomes completely for the matching task's
+    // attempts, and skip full deep-freeze schema normalization on unrelated turns.
+    if (raw.recordType !== "attempt" || raw.runId !== runId || raw.taskId !== taskId) {
+      if (raw.recordType !== "attempt" && raw.recordType !== "task-settled") {
+        return { readable: false, outcomes: [] };
+      }
+      continue;
+    }
+    let parsed;
+    try {
+      parsed = parseTraceRecord(raw);
+    } catch {
+      return { readable: false, outcomes: [] };
+    }
+    if (!parsed || parsed.recordType !== "attempt") return { readable: false, outcomes: [] };
     outcomes.push(...parsed.toolOutcomes);
   }
   return { readable: true, outcomes };

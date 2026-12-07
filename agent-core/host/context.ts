@@ -69,6 +69,7 @@ export async function waitForAck(
   const target = ackPath(eventsDir, terminalId, requestId);
   const claimed = `${target}.claimed-${bridgeId}`;
   const deadline = Date.now() + Math.max(0, timeoutMs);
+  let delayMs = 5;
   while (Date.now() < deadline) {
     if (opts?.shouldStop?.()) return null;
     let claimedAck = false;
@@ -96,7 +97,8 @@ export async function waitForAck(
       }
       /* not written yet */
     }
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    if (delayMs < 50) delayMs = Math.min(50, delayMs * 2);
   }
   return null;
 }
@@ -272,6 +274,7 @@ export function readContextFilesResult(
   let streamedBytes = 0;
   let hasContent = false;
 
+  const chunkBuf = Buffer.allocUnsafe(HOST_CONTEXT_READ_CHUNK_BYTES);
   try {
     outer: for (const file of files) {
       let fileHadBytes = false;
@@ -291,17 +294,17 @@ export function readContextFilesResult(
         const remainingPrefix = needsBoundedRead ? Math.max(0, prefixReadLimit - streamedBytes) : file.size - readOffset;
         if (remainingPrefix <= 0) break outer;
         const want = Math.min(HOST_CONTEXT_READ_CHUNK_BYTES, file.size - readOffset, remainingPrefix);
-        const buf = Buffer.allocUnsafe(want);
-        const read = readSync(file.fd, buf, 0, want, readOffset);
+        const read = readSync(file.fd, chunkBuf, 0, want, readOffset);
         if (read <= 0) {
           state = mergeContextState(state, "failed");
           break outer;
         }
-        accumulator.push(buf.subarray(0, read));
+        const slice = chunkBuf.subarray(0, read);
+        accumulator.push(slice);
         fileHadBytes = true;
         hasContent = true;
         file.note.consumedBytes += read;
-        file.note.hash.update(buf.subarray(0, read));
+        file.note.hash.update(slice);
         readOffset += read;
         streamedBytes += read;
       }

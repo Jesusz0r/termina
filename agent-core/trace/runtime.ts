@@ -75,6 +75,12 @@ export class TraceRuntime {
     unknown: boolean;
   }>();
   private readonly recordsByTurn = new Map<number, { attemptKey?: string; settlementKey?: string }>();
+  private readonly attemptEntryBytes = new Map<string, number>();
+  private readonly settlementEntryBytes = new Map<string, number>();
+  private totalAttemptBytes = 0;
+  private totalSettlementBytes = 0;
+  private unknownLinkCount = 0;
+  private retainedTurnCount = 0;
   private linkIndexComplete = false;
   private linkIndexError: string | null = null;
   private linkIndexWriteFailures = 0;
@@ -122,44 +128,31 @@ export class TraceRuntime {
     return freezeManifest(this.manifestValue);
   }
 
-  /** Flush the current accounting manifest and return the storage outcome. */
-  flushManifest(): Promise<TraceManifestOutcome> {
-    if (this.closed) return Promise.resolve(this.manifestFailure("trace runtime is closed", "closed"));
+  private enqueueWrite<T>(create: () => T, run: (record: T) => Promise<TraceWriteOutcome>): Promise<TraceWriteOutcome> {
+    let record: T;
+    try {
+      record = create();
+    } catch (error) {
+      return Promise.resolve(this.invalidOutcome(stableError(error)));
+    }
+    if (this.closed) return Promise.resolve(this.closedOutcome(record as FrozenTraceAttempt | FrozenTraceTaskSettled));
     return this.enqueue(
-      () => this.ready.then(async () => {
-        const index = await this.persistLinkIndex();
-        if (!index.ok) return this.manifestFailure(index.error, index.kind);
-        return this.persistManifest();
-      }),
-      () => this.manifestFailure("trace write queue is full", "queue-full"),
+      () => this.ready.then(() => run(record)),
+      () => this.queueFailure(record as FrozenTraceAttempt | FrozenTraceTaskSettled),
     );
   }
 
   writeAttempt(input: TraceAttemptInput | TraceAttempt): Promise<TraceWriteOutcome> {
-    let record: FrozenTraceAttempt;
-    try {
-      record = createAttemptRecord(input as TraceAttemptInput);
-    } catch (error) {
-      return Promise.resolve(this.invalidOutcome(stableError(error)));
-    }
-    if (this.closed) return Promise.resolve(this.closedOutcome(record));
-    return this.enqueue(
-      () => this.ready.then(() => this.writeRecord(record)),
-      () => this.queueFailure(record),
+    return this.enqueueWrite(
+      () => createAttemptRecord(input as TraceAttemptInput),
+      (record) => this.writeRecord(record),
     );
   }
 
   writeTaskSettled(input: TraceTaskSettledInput | TraceTaskSettled): Promise<TraceWriteOutcome> {
-    let record: FrozenTraceTaskSettled;
-    try {
-      record = createTaskSettledRecord(input as TraceTaskSettledInput);
-    } catch (error) {
-      return Promise.resolve(this.invalidOutcome(stableError(error)));
-    }
-    if (this.closed) return Promise.resolve(this.closedOutcome(record));
-    return this.enqueue(
-      () => this.ready.then(() => this.writeRecord(record)),
-      () => this.queueFailure(record),
+    return this.enqueueWrite(
+      () => createTaskSettledRecord(input as TraceTaskSettledInput),
+      (record) => this.writeRecord(record),
     );
   }
 
@@ -257,6 +250,7 @@ export class TraceRuntime {
       this.nextTraceTurn = maxTurn + 1;
       existingLinkErrors = this.loadExistingLinks(existing, reset);
       const retainedBeforeRetention = await countTurnFiles(this.directory);
+      this.retainedTurnCount = retainedBeforeRetention;
       const priorGap = priorManifest === null
         ? 0
         : Math.max(0, priorManifest.lastTraceTurn - priorManifest.retainedRecords);
@@ -290,10 +284,12 @@ export class TraceRuntime {
       if (indexResult.ok) {
         const retention = await this.applyRetention();
         if (!retention.ok) startupError ??= retention.error;
-        const retainedIndex = await this.persistLinkIndex();
-        if (!retainedIndex.ok) startupError ??= retainedIndex.error;
+        if (retention.removed) {
+          const retainedIndex = await this.persistLinkIndex();
+          if (!retainedIndex.ok) startupError ??= retainedIndex.error;
+        }
       }
-      const manifestResult = await this.persistManifest();
+      const manifestResult = await this.persistManifest(true);
       if (!manifestResult.ok) startupError ??= manifestResult.error;
     } catch (error) {
       // Directory creation and lock acquisition are fatal: without them no
@@ -333,7 +329,7 @@ export class TraceRuntime {
       partialRecords: existing.partialRecords,
       scanOmittedRecords: existing.scanOmittedRecords,
       manifestErrors: (priorManifest?.manifestErrors ?? 0) + (priorManifestError === null ? 0 : 1),
-      retainedRecords: await countTurnFiles(this.directory),
+      retainedRecords: this.retainedTurnCount,
       error: startupError,
     };
     this.startupResult = freezeDeep(startup);
@@ -488,21 +484,88 @@ export class TraceRuntime {
     await syncDirectoryAsync(this.directory).catch(() => undefined);
   }
 
-  private countUnknownLinks(): number {
-    let count = 0;
-    for (const attempt of this.attempts.values()) if (attempt.unknown) count++;
-    for (const settlement of this.settlements.values()) if (settlement.unknown) count++;
-    return count;
+  private clearLinkMaps(): void {
+    this.attempts.clear();
+    this.settlements.clear();
+    this.attemptEntryBytes.clear();
+    this.settlementEntryBytes.clear();
+    this.totalAttemptBytes = 0;
+    this.totalSettlementBytes = 0;
+    this.unknownLinkCount = 0;
   }
 
-  private buildLinkIndex(updatedAt = timestamp(this.now)): TraceLinkIndex {
-    return this.buildLinkIndexFrom(this.attempts.values(), this.settlements.values(), updatedAt);
+  private setAttempt(key: string, entry: {
+    runId: string;
+    taskId: string;
+    attemptId: string;
+    role: ExistingTraceRole;
+    retained: boolean;
+    traceTurn: number | null;
+    unknown: boolean;
+  }): void {
+    const prev = this.attempts.get(key);
+    const prevBytes = this.attemptEntryBytes.get(key) ?? 0;
+    if (prev?.unknown) this.unknownLinkCount--;
+    const nextBytes = Buffer.byteLength(JSON.stringify(this.attemptIndexEntry(entry)), "utf8");
+    this.attempts.set(key, entry);
+    this.attemptEntryBytes.set(key, nextBytes);
+    this.totalAttemptBytes += nextBytes - prevBytes;
+    if (entry.unknown) this.unknownLinkCount++;
+  }
+
+  private deleteAttempt(key: string): void {
+    const prev = this.attempts.get(key);
+    if (prev === undefined) return;
+    if (prev.unknown) this.unknownLinkCount--;
+    const prevBytes = this.attemptEntryBytes.get(key) ?? 0;
+    this.attempts.delete(key);
+    this.attemptEntryBytes.delete(key);
+    this.totalAttemptBytes -= prevBytes;
+  }
+
+  private setSettlement(key: string, entry: {
+    runId: string;
+    taskId: string;
+    attemptIds: string[];
+    summaryAttemptIds: string[];
+    finalAttemptId: string | null;
+    retained: boolean;
+    traceTurn: number | null;
+    unknown: boolean;
+  }): void {
+    const prev = this.settlements.get(key);
+    const prevBytes = this.settlementEntryBytes.get(key) ?? 0;
+    if (prev?.unknown) this.unknownLinkCount--;
+    const nextBytes = Buffer.byteLength(JSON.stringify(this.settlementIndexEntry(entry)), "utf8");
+    this.settlements.set(key, entry);
+    this.settlementEntryBytes.set(key, nextBytes);
+    this.totalSettlementBytes += nextBytes - prevBytes;
+    if (entry.unknown) this.unknownLinkCount++;
+  }
+
+  private deleteSettlement(key: string): void {
+    const prev = this.settlements.get(key);
+    if (prev === undefined) return;
+    if (prev.unknown) this.unknownLinkCount--;
+    const prevBytes = this.settlementEntryBytes.get(key) ?? 0;
+    this.settlements.delete(key);
+    this.settlementEntryBytes.delete(key);
+    this.totalSettlementBytes -= prevBytes;
+  }
+
+  private countUnknownLinks(): number {
+    return this.unknownLinkCount;
+  }
+
+  private buildLinkIndex(updatedAt = timestamp(this.now), freeze = true): TraceLinkIndex {
+    return this.buildLinkIndexFrom(this.attempts.values(), this.settlements.values(), updatedAt, freeze);
   }
 
   private buildLinkIndexFrom(
     attemptEntries: Iterable<TraceAttemptIndexEntry>,
     settlementEntries: Iterable<TraceSettlementIndexEntry>,
     updatedAt = timestamp(this.now),
+    freeze = true,
   ): TraceLinkIndex {
     const attempts = [...attemptEntries]
       .sort((left, right) => compositeKey(left.runId, left.attemptId).localeCompare(compositeKey(right.runId, right.attemptId)))
@@ -517,24 +580,16 @@ export class TraceRuntime {
       }));
     const settlements = [...settlementEntries]
       .sort((left, right) => taskKey(left.runId, left.taskId).localeCompare(taskKey(right.runId, right.taskId)))
-      .map((settlement) => ({
-        runId: settlement.runId,
-        taskId: settlement.taskId,
-        attemptIds: settlement.attemptIds.slice(),
-        summaryAttemptIds: settlement.summaryAttemptIds.slice(),
-        finalAttemptId: settlement.finalAttemptId,
-        retained: settlement.retained,
-        traceTurn: settlement.traceTurn,
-        unknown: settlement.unknown,
-      }));
-    return freezeDeep({
+      .map((settlement) => this.settlementIndexEntry(settlement));
+    const index: TraceLinkIndex = {
       schemaVersion: TRACE_SCHEMA_VERSION,
       kind: "trace-link-index",
       complete: this.linkIndexComplete,
       updatedAt,
       attempts,
       settlements,
-    });
+    };
+    return freeze ? freezeDeep(index) : index;
   }
 
   private plannedLinkUpdates(record: FrozenTraceAttempt | FrozenTraceTaskSettled): {
@@ -632,15 +687,14 @@ export class TraceRuntime {
   }
 
   private loadLinkIndex(index: TraceLinkIndex | null, reset: boolean): void {
-    this.attempts.clear();
-    this.settlements.clear();
+    this.clearLinkMaps();
     this.recordsByTurn.clear();
     this.linkIndexComplete = reset || index?.complete === true;
     this.linkIndexError = null;
     if (reset || index === null) return;
     for (const item of index.attempts) {
       const key = compositeKey(item.runId, item.attemptId);
-      this.attempts.set(key, {
+      this.setAttempt(key, {
         runId: item.runId,
         taskId: item.taskId,
         attemptId: item.attemptId,
@@ -653,7 +707,7 @@ export class TraceRuntime {
     }
     for (const item of index.settlements) {
       const key = taskKey(item.runId, item.taskId);
-      this.settlements.set(key, {
+      this.setSettlement(key, {
         runId: item.runId,
         taskId: item.taskId,
         attemptIds: item.attemptIds.slice(),
@@ -669,15 +723,15 @@ export class TraceRuntime {
 
   private reconcileIndexWithFiles(existing: ExistingScan): void {
     const retainedTurns = new Set(existing.names.map((name) => traceTurnFromName(name)).filter((turn): turn is number => turn !== null));
-    for (const attempt of this.attempts.values()) {
+    for (const [key, attempt] of this.attempts) {
       if (attempt.retained && attempt.traceTurn !== null && !retainedTurns.has(attempt.traceTurn)) {
-        attempt.retained = false;
+        this.setAttempt(key, { ...attempt, retained: false });
         this.recordsByTurn.delete(attempt.traceTurn);
       }
     }
-    for (const settlement of this.settlements.values()) {
+    for (const [key, settlement] of this.settlements) {
       if (settlement.retained && settlement.traceTurn !== null && !retainedTurns.has(settlement.traceTurn)) {
-        settlement.retained = false;
+        this.setSettlement(key, { ...settlement, retained: false });
         this.recordsByTurn.delete(settlement.traceTurn);
       }
     }
@@ -689,10 +743,10 @@ export class TraceRuntime {
     if (current !== undefined) {
       // All callers guard on absence and check task identity themselves, so a
       // cross-task id collision can never reach a mismatch return here.
-      if (current.unknown) current.role = role;
+      if (current.unknown && current.role !== role) this.setAttempt(key, { ...current, role });
       return current.role === role || current.unknown;
     }
-    this.attempts.set(key, {
+    this.setAttempt(key, {
       runId,
       taskId,
       attemptId,
@@ -706,8 +760,7 @@ export class TraceRuntime {
 
   private loadExistingLinks(existing: ExistingScan, reset: boolean): number {
     if (reset) {
-      this.attempts.clear();
-      this.settlements.clear();
+      this.clearLinkMaps();
       this.recordsByTurn.clear();
       this.linkIndexComplete = true;
       this.linkIndexError = null;
@@ -725,11 +778,9 @@ export class TraceRuntime {
           continue;
         }
         if (current.traceTurn !== null && current.traceTurn !== attempt.turn) this.recordsByTurn.delete(current.traceTurn);
-        current.retained = true;
-        current.traceTurn = attempt.turn;
-        current.unknown = false;
+        this.setAttempt(key, { ...current, retained: true, traceTurn: attempt.turn, unknown: false });
       } else {
-        this.attempts.set(key, {
+        this.setAttempt(key, {
           runId: attempt.runId,
           taskId: attempt.taskId,
           attemptId: attempt.attemptId,
@@ -799,7 +850,7 @@ export class TraceRuntime {
         if (finalAttempt?.unknown) unknown = true;
       }
       if (!valid) errors++;
-      this.settlements.set(key, {
+      this.setSettlement(key, {
         runId: settlement.runId,
         taskId: settlement.taskId,
         attemptIds: settlement.attemptIds.slice(),
@@ -886,27 +937,27 @@ export class TraceRuntime {
     settlementBytes: number;
     bytes: number;
   } {
-    let attempts = 0;
-    let settlements = 0;
-    let attemptBytes = 0;
-    let settlementBytes = 0;
-    for (const [key, attempt] of this.attempts) {
-      attempts++;
-      attemptBytes += Buffer.byteLength(JSON.stringify(plan.attemptUpdates.get(key) ?? this.attemptIndexEntry(attempt)), "utf8");
-    }
+    let attempts = this.attempts.size;
+    let settlements = this.settlements.size;
+    let attemptBytes = this.totalAttemptBytes;
+    let settlementBytes = this.totalSettlementBytes;
     for (const [key, attempt] of plan.attemptUpdates) {
-      if (this.attempts.has(key)) continue;
-      attempts++;
-      attemptBytes += Buffer.byteLength(JSON.stringify(attempt), "utf8");
-    }
-    for (const [key, settlement] of this.settlements) {
-      settlements++;
-      settlementBytes += Buffer.byteLength(JSON.stringify(plan.settlementUpdates.get(key) ?? this.settlementIndexEntry(settlement)), "utf8");
+      const nextBytes = Buffer.byteLength(JSON.stringify(attempt), "utf8");
+      if (this.attempts.has(key)) {
+        attemptBytes += nextBytes - (this.attemptEntryBytes.get(key) ?? 0);
+      } else {
+        attempts++;
+        attemptBytes += nextBytes;
+      }
     }
     for (const [key, settlement] of plan.settlementUpdates) {
-      if (this.settlements.has(key)) continue;
-      settlements++;
-      settlementBytes += Buffer.byteLength(JSON.stringify(settlement), "utf8");
+      const nextBytes = Buffer.byteLength(JSON.stringify(settlement), "utf8");
+      if (this.settlements.has(key)) {
+        settlementBytes += nextBytes - (this.settlementEntryBytes.get(key) ?? 0);
+      } else {
+        settlements++;
+        settlementBytes += nextBytes;
+      }
     }
     const emptyIndexBytes = Buffer.byteLength(JSON.stringify({
       schemaVersion: TRACE_SCHEMA_VERSION,
@@ -950,19 +1001,19 @@ export class TraceRuntime {
       }
       return { key, group };
     };
-    for (const attempt of this.attempts.values()) {
+    for (const [key, attempt] of this.attempts) {
       const { group } = groupFor(attempt.runId, attempt.taskId);
       const entry = this.attemptIndexEntry(attempt);
       group.attempts.push(entry);
       group.attemptIds.add(entry.attemptId);
-      group.attemptBytes += Buffer.byteLength(JSON.stringify(entry), "utf8");
+      group.attemptBytes += this.attemptEntryBytes.get(key) ?? Buffer.byteLength(JSON.stringify(entry), "utf8");
       group.oldestTurn = Math.min(group.oldestTurn, entry.traceTurn ?? Number.MAX_SAFE_INTEGER);
     }
-    for (const settlement of this.settlements.values()) {
+    for (const [key, settlement] of this.settlements) {
       const { group } = groupFor(settlement.runId, settlement.taskId);
       const entry = this.settlementIndexEntry(settlement);
       group.settlement = entry;
-      group.settlementBytes = Buffer.byteLength(JSON.stringify(entry), "utf8");
+      group.settlementBytes = this.settlementEntryBytes.get(key) ?? Buffer.byteLength(JSON.stringify(entry), "utf8");
       group.oldestTurn = Math.min(group.oldestTurn, entry.traceTurn ?? Number.MAX_SAFE_INTEGER);
     }
     return [...groups].flatMap(([key, group]) => {
@@ -1026,28 +1077,30 @@ export class TraceRuntime {
     }
     if (this.summaryExceedsCapacity(summary)) return { ok: false, error: initialError };
     for (const candidate of selected) {
-      for (const attempt of candidate.attempts) this.attempts.delete(compositeKey(attempt.runId, attempt.attemptId));
-      this.settlements.delete(candidate.key);
+      for (const attempt of candidate.attempts) this.deleteAttempt(compositeKey(attempt.runId, attempt.attemptId));
+      this.deleteSettlement(candidate.key);
     }
     this.linkIndexComplete = false;
     this.linkIndexError = null;
-    const final = record === null ? this.buildLinkIndex(updatedAt) : this.prospectiveLinkIndex(record, updatedAt);
+    const final = record === null ? this.buildLinkIndex(updatedAt, false) : this.prospectiveLinkIndex(record, updatedAt);
     const error = this.indexCapacityError(final);
     return error === null ? { ok: true } : { ok: false, error };
   }
 
-  private async persistLinkIndex(updatedAt = timestamp(this.now)): Promise<{ ok: true } | { ok: false; kind: "index-write-failure" | "index-full"; error: string }> {
-    const capacity = this.reserveLinkIndexCapacity(null, updatedAt);
-    if (!capacity.ok) {
-      this.recordIndexFailure(capacity.error);
-      return { ...capacity, kind: "index-full" };
+  private async persistLinkIndex(updatedAt = timestamp(this.now), skipReserve = false): Promise<{ ok: true } | { ok: false; kind: "index-write-failure" | "index-full"; error: string }> {
+    if (!skipReserve) {
+      const capacity = this.reserveLinkIndexCapacity(null, updatedAt);
+      if (!capacity.ok) {
+        this.recordIndexFailure(capacity.error);
+        return { ...capacity, kind: "index-full" };
+      }
     }
     if (!this.initialized && this.lockHandle === null) {
       return { ok: false, kind: "index-write-failure", error: "trace runtime is not initialized" };
     }
     let json: string;
     try {
-      json = JSON.stringify(this.buildLinkIndex(updatedAt));
+      json = JSON.stringify(this.buildLinkIndex(updatedAt, false));
     } catch (error) {
       this.recordIndexFailure(stableError(error));
       return { ok: false, kind: "index-write-failure", error: stableError(error) };
@@ -1205,7 +1258,7 @@ export class TraceRuntime {
           }
         }
       }
-      this.attempts.set(key, {
+      this.setAttempt(key, {
         runId: record.runId,
         taskId: record.taskId,
         attemptId: record.attemptId,
@@ -1227,18 +1280,20 @@ export class TraceRuntime {
         if (attempt?.unknown) unknownAttemptIds.push(attemptId);
       }
       for (const attemptId of record.summaryAttemptIds) {
-        let attempt = this.attempts.get(compositeKey(record.runId, attemptId));
+        const attemptKey = compositeKey(record.runId, attemptId);
+        let attempt = this.attempts.get(attemptKey);
         if (!attempt && this.linkIndexComplete === false) {
           this.ensureUnknownAttempt(record.runId, record.taskId, attemptId, "summary");
-          attempt = this.attempts.get(compositeKey(record.runId, attemptId));
-        } else if (attempt?.unknown) {
-          attempt.role = "summary";
+          attempt = this.attempts.get(attemptKey);
+        } else if (attempt?.unknown && attempt.role !== "summary") {
+          this.setAttempt(attemptKey, { ...attempt, role: "summary" });
+          attempt = this.attempts.get(attemptKey);
         }
         if (attempt?.unknown) unknownAttemptIds.push(attemptId);
       }
       const current = this.settlements.get(key);
       if (current?.traceTurn !== null && current?.traceTurn !== undefined) this.recordsByTurn.delete(current.traceTurn);
-      this.settlements.set(key, {
+      this.setSettlement(key, {
         runId: record.runId,
         taskId: record.taskId,
         attemptIds: record.attemptIds.slice(),
@@ -1261,11 +1316,11 @@ export class TraceRuntime {
     const metadata = this.recordsByTurn.get(traceTurn);
     if (metadata?.attemptKey) {
       const attempt = this.attempts.get(metadata.attemptKey);
-      if (attempt) attempt.retained = false;
+      if (attempt && attempt.retained) this.setAttempt(metadata.attemptKey, { ...attempt, retained: false });
     }
     if (metadata?.settlementKey) {
       const settlement = this.settlements.get(metadata.settlementKey);
-      if (settlement) settlement.retained = false;
+      if (settlement && settlement.retained) this.setSettlement(metadata.settlementKey, { ...settlement, retained: false });
     }
     this.recordsByTurn.delete(traceTurn);
   }
@@ -1328,8 +1383,8 @@ export class TraceRuntime {
     // twice per write for a snapshot that crash recovery rebuilds anyway
     // (startup reconciles retained turns against the turn files present).
     const retention = await this.applyRetention();
-    const retainedIndex = await this.persistLinkIndex(indexUpdatedAt);
-    const manifestResult = await this.persistManifest();
+    const retainedIndex = await this.persistLinkIndex(indexUpdatedAt, !retention.removed);
+    const manifestResult = await this.persistManifest(true);
     if (initialKind !== null || !retention.ok || !retainedIndex.ok || !manifestResult.ok) {
       const failureKind: TraceWriteFailureKind = initialKind !== null
         ? initialKind
@@ -1352,14 +1407,13 @@ export class TraceRuntime {
     };
   }
 
-  private async applyRetention(): Promise<{ ok: true } | { ok: false; error: string }> {
+  private async applyRetention(): Promise<{ ok: true; removed: boolean } | { ok: false; error: string; removed: boolean }> {
     const files = await newestTurnFiles(this.directory);
     let error: string | null = null;
     let removed = false;
     while (files.length > this.retentionCap) {
       const oldest = files.shift()!;
-      try {
-        await unlink(join(this.directory, oldest.name));
+      const noteOmitted = (): void => {
         removed = true;
         this.markOmitted(oldest.turn);
         this.manifestValue = freezeDeep({
@@ -1367,15 +1421,13 @@ export class TraceRuntime {
           omittedRecords: this.manifestValue.omittedRecords + 1,
           updatedAt: timestamp(this.now),
         });
+      };
+      try {
+        await unlink(join(this.directory, oldest.name));
+        noteOmitted();
       } catch (caught) {
         if (errorCode(caught) === "ENOENT") {
-          removed = true;
-          this.markOmitted(oldest.turn);
-          this.manifestValue = freezeDeep({
-            ...this.manifestValue,
-            omittedRecords: this.manifestValue.omittedRecords + 1,
-            updatedAt: timestamp(this.now),
-          });
+          noteOmitted();
           continue;
         }
         this.manifestValue = freezeDeep({
@@ -1399,12 +1451,13 @@ export class TraceRuntime {
         error ??= stableError(caught);
       }
     }
+    this.retainedTurnCount = files.length;
     this.manifestValue = freezeDeep({
       ...this.manifestValue,
-      retainedRecords: await countTurnFiles(this.directory),
+      retainedRecords: files.length,
       updatedAt: timestamp(this.now),
     });
-    return error === null ? { ok: true } : { ok: false, error };
+    return error === null ? { ok: true, removed } : { ok: false, error, removed };
   }
 
   private async accountWriteFailure(): Promise<void> {
@@ -1416,13 +1469,15 @@ export class TraceRuntime {
     await this.persistManifest();
   }
 
-  private async persistManifest(): Promise<TraceManifestOutcome> {
+  private async persistManifest(reuseRetainedCount = false): Promise<TraceManifestOutcome> {
     if (!this.initialized && this.lockHandle === null) {
       return this.manifestFailure(this.startupResult?.error ?? "trace runtime is not initialized", "closed");
     }
+    const retainedRecords = reuseRetainedCount ? this.retainedTurnCount : await countTurnFiles(this.directory);
+    this.retainedTurnCount = retainedRecords;
     this.manifestValue = freezeDeep({
       ...this.manifestValue,
-      retainedRecords: await countTurnFiles(this.directory),
+      retainedRecords,
       updatedAt: timestamp(this.now),
     });
     this.refreshManifestLinkIndex(this.linkIndexError);

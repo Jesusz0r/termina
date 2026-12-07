@@ -4,7 +4,6 @@
  * holder; lifecycle stays in `electron/terminal-runtime.ts` and IPC stays in main.
  */
 import { PtyTerminal } from "./pty-terminal.js";
-import { BracketedPasteModeTracker } from "./pty-bracketed-paste.js";
 import { PtyKeyboardModeTracker } from "./pty-keyboard-mode.js";
 import type { RunRecord } from "./worldlines/index.js";
 import type { PromotionEntryState } from "./worldlines/types.js";
@@ -114,13 +113,11 @@ export class AgentTerminalInstance {
   pendingPrompt: { file: string; text: string; images: number } | null = null;
   /** The open run record of this terminal, or null. */
   currentRun: RunRecord | null = null;
-  /** DECSET 2004 as last seen on this PTY's output. Restored on renderer attach. */
-  private readonly bracketedPaste = new BracketedPasteModeTracker();
-  /** modifyOtherKeys / kitty keyboard protocol / DECSET 1 from this PTY's output. */
+  /** DECSET 2004 / modifyOtherKeys / kitty keyboard protocol / DECSET 1 from this PTY's output. */
   private readonly keyboardMode = new PtyKeyboardModeTracker();
 
   get bracketedPasteMode(): boolean {
-    return this.bracketedPaste.enabled;
+    return this.keyboardMode.bracketedPaste;
   }
 
   /** Child has enabled modifyOtherKeys or the kitty keyboard protocol. */
@@ -140,7 +137,6 @@ export class AgentTerminalInstance {
   notePtyOutput(data: string): boolean {
     const beforeReporting = this.keyboardMode.modifierReporting;
     const beforeCursor = this.keyboardMode.applicationCursor;
-    this.bracketedPaste.feed(data);
     this.keyboardMode.feed(data);
     return this.keyboardMode.modifierReporting !== beforeReporting
       || this.keyboardMode.applicationCursor !== beforeCursor;

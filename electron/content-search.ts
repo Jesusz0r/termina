@@ -32,6 +32,7 @@ interface ContentSearchResult {
 
 interface ContentSearchOptions {
   shouldStop?: () => boolean;
+  signal?: AbortSignal;
   candidates?: { paths: readonly string[]; truncated: boolean };
   /** Resolved ripgrep path; null forces the JS scan; omitted resolves from PATH. */
   rg?: string | null;
@@ -247,15 +248,20 @@ export function parseRipgrepJsonLine(line: string, root: string): ContentHit | n
  * main executes. Both the PATH directory and the final executable target
  * (after leaf symlinks) are validated against the canonical root.
  */
+const cachedRipgrepByRoot = new Map<string, string | null>();
+
 export function findRipgrep(root: string): string | null {
-  const bin = process.platform === "win32" ? "rg.exe" : "rg";
+  const pathEnv = process.env.PATH ?? "";
   let canonRoot = root;
   try {
     canonRoot = realpathSync(root);
   } catch {
     /* compare against the root as given */
   }
-  const pathEnv = process.env.PATH ?? "";
+  const cacheKey = `${canonRoot}\0${pathEnv}`;
+  if (cachedRipgrepByRoot.has(cacheKey)) return cachedRipgrepByRoot.get(cacheKey)!;
+  const bin = process.platform === "win32" ? "rg.exe" : "rg";
+  let found: string | null = null;
   for (const dir of pathEnv.split(delimiter)) {
     if (!dir || !isAbsolute(dir)) continue;
     let realDir: string;
@@ -283,9 +289,15 @@ export function findRipgrep(root: string): string | null {
     }
     const targetUnder = relative(canonRoot, realBin);
     if (targetUnder === "" || (!targetUnder.startsWith("..") && !isAbsolute(targetUnder))) continue;
-    return realBin;
+    found = realBin;
+    break;
   }
-  return null;
+  if (cachedRipgrepByRoot.size >= 16) {
+    const oldest = cachedRipgrepByRoot.keys().next().value;
+    if (oldest !== undefined) cachedRipgrepByRoot.delete(oldest);
+  }
+  cachedRipgrepByRoot.set(cacheKey, found);
+  return found;
 }
 
 interface RipgrepOutcome {
@@ -316,8 +328,14 @@ function ripgrepContentSearch(
   root: string,
   pattern: string,
   stop: () => boolean,
+  signal?: AbortSignal,
+  pollStop = true,
 ): Promise<RipgrepOutcome> {
   return new Promise((resolve) => {
+    if (stop() || signal?.aborted) {
+      resolve({ ok: true, hits: [], truncated: false });
+      return;
+    }
     const hits: ContentHit[] = [];
     let truncated = false;
     let settled = false;
@@ -334,13 +352,6 @@ function ripgrepContentSearch(
       resolve({ ok: false, hits: [], truncated: false });
       return;
     }
-    const done = (outcome: RipgrepOutcome): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      clearInterval(poll);
-      resolve(outcome);
-    };
     const kill = (): void => {
       try {
         child.kill("SIGKILL");
@@ -348,16 +359,38 @@ function ripgrepContentSearch(
         /* already gone */
       }
     };
+    const onAbort = (): void => {
+      stopFired = true;
+      kill();
+    };
     const timer = setTimeout(() => {
       truncated = true;
       kill();
     }, CONTENT_SEARCH_BUDGET_MS);
-    const poll = setInterval(() => {
-      if (stop()) {
+    const poll = !signal && pollStop
+      ? setInterval(() => {
+          if (stop()) {
+            stopFired = true;
+            kill();
+          }
+        }, 20)
+      : null;
+    if (signal) {
+      if (signal.aborted) {
         stopFired = true;
         kill();
+      } else {
+        signal.addEventListener("abort", onAbort, { once: true });
       }
-    }, 20);
+    }
+    const done = (outcome: RipgrepOutcome): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (poll) clearInterval(poll);
+      signal?.removeEventListener("abort", onAbort);
+      resolve(outcome);
+    };
     const ingest = (lines: string): void => {
       for (const line of lines.split("\n")) {
         if (!line) continue;
@@ -513,12 +546,20 @@ export async function searchProjectContent(
   pattern: string,
   opts?: ContentSearchOptions,
 ): Promise<ContentSearchResult> {
-  const stop = opts?.shouldStop ?? (() => false);
-  const listed = opts?.candidates ?? await listProjectPaths(root, opts);
+  const signal = opts?.signal;
+  const shouldStop = opts?.shouldStop;
+  const stop = (): boolean => Boolean(signal?.aborted || shouldStop?.());
   if (stop()) return { hits: [], truncated: false };
   const rg = opts?.rg !== undefined ? opts.rg : findRipgrep(root);
+  if (rg && !opts?.candidates) {
+    const via = await ripgrepContentSearch(rg, root, pattern, stop, signal, Boolean(shouldStop));
+    if (via.ok) return { hits: via.hits, truncated: via.truncated };
+    if (stop()) return { hits: [], truncated: false };
+  }
+  const listed = opts?.candidates ?? await listProjectPaths(root, { shouldStop: stop });
+  if (stop()) return { hits: [], truncated: false };
   if (rg) {
-    const via = await ripgrepContentSearch(rg, root, pattern, stop);
+    const via = await ripgrepContentSearch(rg, root, pattern, stop, signal, Boolean(shouldStop));
     if (via.ok) return { hits: via.hits, truncated: via.truncated || listed.truncated };
   }
   const scanned = await scanContentSearch(root, pattern, listed.paths, stop);

@@ -351,9 +351,10 @@ fn sort_git_entries(entries: &mut [TreeEntry]) {
 
 /// The canonical Git tree object bytes for sorted entries.
 fn tree_object_content(entries: &[TreeEntry]) -> Vec<u8> {
-    let mut content = Vec::new();
+    use std::io::Write;
+    let mut content = Vec::with_capacity(entries.len().saturating_mul(48));
     for entry in entries {
-        content.extend_from_slice(format!("{:o} {}\0", entry.mode, entry.name).as_bytes());
+        let _ = write!(&mut content, "{:o} {}\0", entry.mode, entry.name);
         content.extend_from_slice(entry.oid.as_bytes());
     }
     content

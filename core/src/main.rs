@@ -233,6 +233,7 @@ fn main() {
     stop_when_orphaned();
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
+    let mut out = io::BufWriter::with_capacity(64 * 1024, stdout.lock());
     for line in stdin.lock().lines() {
         let line = match line {
             Ok(line) => line,
@@ -251,8 +252,10 @@ fn main() {
                     "ok": false,
                     "error": "invalid request json"
                 });
-                let mut stdout = stdout.lock();
-                if writeln!(stdout, "{response}").is_err() || stdout.flush().is_err() {
+                if serde_json::to_writer(&mut out, &response).is_err()
+                    || out.write_all(b"\n").is_err()
+                    || out.flush().is_err()
+                {
                     break;
                 }
                 continue;
@@ -261,14 +264,12 @@ fn main() {
         let op = request
             .get("op")
             .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
+            .unwrap_or("");
         let request_id = request
             .get("requestId")
             .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let response = match dispatch(&op, &request) {
+            .unwrap_or("");
+        let response = match dispatch(op, &request) {
             Ok(payload) => {
                 let mut response =
                     json!({ "op": format!("{op}-result"), "requestId": request_id, "ok": true });
@@ -290,11 +291,10 @@ fn main() {
                 json!({ "op": format!("{op}-result"), "requestId": request_id, "ok": false, "error": error })
             }
         };
-        let mut stdout = stdout.lock();
-        if writeln!(stdout, "{response}").is_err() {
-            break;
-        }
-        if stdout.flush().is_err() {
+        if serde_json::to_writer(&mut out, &response).is_err()
+            || out.write_all(b"\n").is_err()
+            || out.flush().is_err()
+        {
             break;
         }
     }

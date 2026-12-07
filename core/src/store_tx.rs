@@ -417,6 +417,7 @@ pub(crate) struct StoreObjectTransaction {
     pub(crate) staged_oids: HashSet<Oid>,
     pub(crate) metrics: StoreTransactionMetrics,
     pub(crate) metrics_path: Option<PathBuf>,
+    pub(crate) compress_buf: Vec<u8>,
     pub(crate) committed: bool,
 }
 
@@ -433,6 +434,7 @@ impl StoreObjectTransaction {
                 .pointer("/hooks/transactionMetricsPath")
                 .and_then(Value::as_str)
                 .map(PathBuf::from),
+            compress_buf: Vec::new(),
             committed: false,
         }
     }
@@ -655,11 +657,19 @@ pub(crate) fn write_transaction_object_with_oid(
     if transaction.pending.len() >= STORE_OBJECT_BATCH_SIZE {
         transaction.flush(repo)?;
     }
-    let header = format!("{} {}\0", kind, content.len()).into_bytes();
-    use std::io::Write as _;
-    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), BLOB_COMPRESSION);
-    let compressed = encoder
-        .write_all(&header)
+    let mut header_buf = [0u8; 64];
+    let header_len = {
+        let mut cursor = std::io::Cursor::new(&mut header_buf[..]);
+        let _ = write!(&mut cursor, "{} {}\0", kind, content.len());
+        cursor.position() as usize
+    };
+    transaction.compress_buf.clear();
+    let mut encoder = flate2::write::ZlibEncoder::new(
+        std::mem::take(&mut transaction.compress_buf),
+        BLOB_COMPRESSION,
+    );
+    transaction.compress_buf = encoder
+        .write_all(&header_buf[..header_len])
         .and_then(|_| encoder.write_all(content))
         .and_then(|_| encoder.finish())
         .map_err(|e| format!("deflate failed: {e}"))?;
@@ -675,8 +685,12 @@ pub(crate) fn write_transaction_object_with_oid(
         .open(&stage)
         .map_err(|e| format!("create staged object failed: {e}"))?;
     stage_file
-        .write_all(&compressed)
+        .write_all(&transaction.compress_buf)
         .map_err(|e| format!("write staged object failed: {e}"))?;
+    if transaction.compress_buf.capacity() > 1024 * 1024 {
+        transaction.compress_buf.clear();
+        transaction.compress_buf.shrink_to(1024 * 1024);
+    }
     stage_file
         .sync_all()
         .map_err(|e| format!("sync staged object failed: {e}"))?;

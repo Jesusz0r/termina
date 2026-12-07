@@ -9,9 +9,8 @@ import {
   MAX_SESSION_RECORD_BYTES,
   parseSessionBlock,
   parseSessionMessage,
-  sessionBlockBytes,
+  sessionBlockBytesAndHash,
   sessionBlockChars,
-  sessionBlockHash,
   validateSessionReclaimReceipt,
 } from "./session.ts";
 import type {
@@ -80,38 +79,45 @@ function isFiniteNonNegative(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-function stableJson(value: unknown): string {
+function stableJson(value: unknown, cache?: Map<object, string>): string {
   if (value === null) return "null";
   if (typeof value === "string") return JSON.stringify(value);
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "null";
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "bigint") return JSON.stringify(String(value));
-  if (Array.isArray(value)) return `[${value.map((item) => stableJson(item)).join(",")}]`;
-  if (isRecord(value)) {
-    return `{${Object.entries(value)
-      .filter(([, item]) => item !== undefined)
-      .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
-      .map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`)
-      .join(",")}}`;
+  if (typeof value === "object") {
+    const cached = cache?.get(value);
+    if (cached !== undefined) return cached;
+    const out = Array.isArray(value)
+      ? `[${value.map((item) => stableJson(item, cache)).join(",")}]`
+      : isRecord(value)
+        ? `{${Object.entries(value)
+            .filter(([, item]) => item !== undefined)
+            .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+            .map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item, cache)}`)
+            .join(",")}}`
+        : JSON.stringify(String(value));
+    cache?.set(value, out);
+    return out;
   }
   return JSON.stringify(String(value));
 }
 
-function payloadText(block: Block): string | null {
+function payloadText(block: Block, cache?: Map<object, string>): string | null {
   try {
     if (block.type === "tool_result") {
       if (typeof block.content === "string") return block.content;
-      return block.content === undefined ? null : stableJson(block.content);
+      return block.content === undefined ? null : stableJson(block.content, cache);
     }
     if (block.type === "thinking") {
       if (typeof block.thinking === "string") return block.thinking;
-      return block.thinking === undefined ? null : stableJson(block.thinking);
+      return block.thinking === undefined ? null : stableJson(block.thinking, cache);
     }
     if (block.type === "redacted_thinking") {
       if (typeof block.thinking === "string") return block.thinking;
-      if (block.thinking !== undefined) return stableJson(block.thinking);
-      if (block.data !== undefined) return stableJson(block.data);
-      return stableJson(block);
+      if (block.thinking !== undefined) return stableJson(block.thinking, cache);
+      if (block.data !== undefined) return stableJson(block.data, cache);
+      return stableJson(block, cache);
     }
   } catch {
     return null;
@@ -127,22 +133,26 @@ function visualTokens(value: unknown): number {
   return block.type === "tool_result" ? visualTokens(block.content) : 0;
 }
 
-/** Conservative local estimate; provider usage remains authoritative.
- * Visual cost is never used for durable receipt chars, bytes, or hashes. */
-export function estimateReclaimTokens(value: unknown): number {
+function estimateReclaimTokensWithCache(value: unknown, cache?: Map<object, string>): number {
   try {
-    const text = typeof value === "string" ? value : stableJson(value);
+    const text = typeof value === "string" ? value : stableJson(value, cache);
     return (text ? Math.ceil(Buffer.byteLength(text, "utf8") / 4) : 0) + visualTokens(value);
   } catch {
     return 0;
   }
 }
 
+/** Conservative local estimate; provider usage remains authoritative.
+ * Visual cost is never used for durable receipt chars, bytes, or hashes. */
+export function estimateReclaimTokens(value: unknown): number {
+  return estimateReclaimTokensWithCache(value);
+}
+
 function isThinkingBlock(block: Block): boolean {
   return block.type === "thinking" || block.type === "redacted_thinking";
 }
 
-function normalizeMessages(messages: unknown): IndexedMessage[] | null {
+function normalizeMessages(messages: unknown, cache: Map<object, string>): IndexedMessage[] | null {
   if (!Array.isArray(messages)) return null;
   const seen = new Set<number>();
   const normalized: IndexedMessage[] = [];
@@ -153,7 +163,7 @@ function normalizeMessages(messages: unknown): IndexedMessage[] | null {
     if (seen.has(message.sseq)) return null;
     seen.add(message.sseq);
     const messageTokens = message.tokens === undefined
-      ? estimateReclaimTokens(message.content)
+      ? estimateReclaimTokensWithCache(message.content, cache)
       : Math.ceil(message.tokens);
     normalized.push({
       role: message.role,
@@ -183,7 +193,8 @@ function validPlanOptions(opts: unknown): opts is ReclaimPlanOptions {
  */
 export function planPruneStubs(messages: ReclaimMessage[], opts: ReclaimPlanOptions | null | undefined): PrunePick[] {
   if (!validPlanOptions(opts)) return [];
-  const normalized = normalizeMessages(messages);
+  const jsonCache = new Map<object, string>();
+  const normalized = normalizeMessages(messages, jsonCache);
   if (!normalized) return [];
 
   const historyTotal = opts.systemTokens + (opts.toolSchemaTokens ?? 0) +
@@ -233,22 +244,24 @@ export function planPruneStubs(messages: ReclaimMessage[], opts: ReclaimPlanOpti
       if (type !== "tool_result" && !isThinkingBlock(block)) continue;
       if (type === "tool_result" && block.stubbed) continue;
       if (isThinkingBlock(block) && !blocks.some((candidate) => !isThinkingBlock(candidate))) continue;
-      const payload = payloadText(block);
-      if (payload === null || (sessionBlockChars(block) < PRUNE_MIN_CHARS && visualTokens(block) === 0)) continue;
-      const originalBytes = sessionBlockBytes(block);
-      const originalHash = sessionBlockHash(block);
-      if (originalBytes === null || originalHash === null || originalBytes < 1 || originalBytes > MAX_SESSION_RECORD_BYTES) continue;
+      const chars = sessionBlockChars(block);
+      const visual = visualTokens(block);
+      if (chars < PRUNE_MIN_CHARS && visual === 0) continue;
+      const payload = payloadText(block, jsonCache);
+      if (payload === null) continue;
+      const metrics = sessionBlockBytesAndHash(block);
+      if (!metrics || metrics.bytes < 1 || metrics.bytes > MAX_SESSION_RECORD_BYTES) continue;
       const original: SessionReclaimOriginal = {
         type: type as string,
-        chars: sessionBlockChars(block),
-        bytes: originalBytes,
-        sha256: originalHash,
+        chars,
+        bytes: metrics.bytes,
+        sha256: metrics.sha256,
       };
       if (original.bytes < original.chars) continue;
       const tool = typeof block.tool === "string" ? block.tool : undefined;
       const repro = typeof block.repro === "string" ? block.repro : undefined;
       const action: PruneAction = isThinkingBlock(block) ? "drop" : "stub";
-      const reclaimedTokens = estimateReclaimTokens(payload) + visualTokens(block);
+      const reclaimedTokens = estimateReclaimTokensWithCache(payload, jsonCache) + visual;
       if (reclaimedTokens <= 0) continue;
       const fallback: SessionReclaimRecovery = {
         source: "session-record",

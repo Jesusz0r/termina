@@ -10,18 +10,17 @@ import { TERMINA_BUNDLES, terminaBuildOptions } from "./bundle-defs.ts";
 // Monaco palettes import them from the generated module (fresh every build).
 generateThemeTokens();
 
-await build(terminaBuildOptions(TERMINA_BUNDLES.main));
-
 // The Rust snapshot core replaces the old snapshot worker thread.
 buildCore();
 
-// The session worker runs core session-bundle work off the main thread.
-await build(terminaBuildOptions(TERMINA_BUNDLES.sessionWorker));
-await build(terminaBuildOptions(TERMINA_BUNDLES.contentSearchWorker));
-
-await build(terminaBuildOptions(TERMINA_BUNDLES.agentCore));
-
-// Preload must be CommonJS: sandboxed preloads cannot load ESM.
-await build(terminaBuildOptions(TERMINA_BUNDLES.preload));
+await Promise.all([
+  build(terminaBuildOptions(TERMINA_BUNDLES.main)),
+  // The session worker runs core session-bundle work off the main thread.
+  build(terminaBuildOptions(TERMINA_BUNDLES.sessionWorker)),
+  build(terminaBuildOptions(TERMINA_BUNDLES.contentSearchWorker)),
+  build(terminaBuildOptions(TERMINA_BUNDLES.agentCore)),
+  // Preload must be CommonJS: sandboxed preloads cannot load ESM.
+  build(terminaBuildOptions(TERMINA_BUNDLES.preload)),
+]);
 
 console.log("✓ main + preload built");

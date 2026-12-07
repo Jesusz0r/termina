@@ -277,10 +277,12 @@ export function projectPersistedMessages(
  * History revisions evict them; model changes and settlement do not. */
 export class RequestOverlays {
   private readonly snapshots = new Map<number, RequestOverlay>();
+  private readonly capturedSseqs = new Set<number>();
+  private lastOverlay: RequestOverlay | null = null;
 
   capture(sseq: number, overlay: RequestOverlay | null): RequestOverlay | null {
     if (!Number.isSafeInteger(sseq) || sseq <= 0) throw new Error("invalid overlay storage sequence");
-    if (this.snapshots.has(sseq)) throw new Error(`overlay already captured at storage sequence ${sseq}`);
+    if (this.capturedSseqs.has(sseq)) throw new Error(`overlay already captured at storage sequence ${sseq}`);
     // A confirmed empty host read supersedes historical snapshots. Missing
     // host integration does not call capture and makes no such claim.
     const candidate = overlay ?? (this.snapshots.size > 0
@@ -289,8 +291,18 @@ export class RequestOverlays {
     if (!candidate) return null;
     const normalized = normalizeOverlay(candidate, DEFAULT_OVERLAY_BYTES);
     if (!normalized.ok) throw new Error(normalized.error);
+    this.capturedSseqs.add(sseq);
+    if (
+      this.lastOverlay !== null
+      && normalized.overlay.bytes === this.lastOverlay.bytes
+      && normalized.overlay.hash === this.lastOverlay.hash
+      && normalized.overlay.text === this.lastOverlay.text
+    ) {
+      return this.lastOverlay;
+    }
     const snapshot = Object.freeze(normalized.overlay);
     this.snapshots.set(sseq, snapshot);
+    this.lastOverlay = snapshot;
     return snapshot;
   }
 
@@ -300,9 +312,15 @@ export class RequestOverlays {
 
   retain(messages: readonly Pick<ProjectionMessage, "sseq">[]): void {
     const retained = new Set(messages.map(message => message.sseq));
-    for (const sseq of this.snapshots.keys()) {
-      if (!retained.has(sseq)) this.snapshots.delete(sseq);
+    for (const sseq of this.capturedSseqs) {
+      if (!retained.has(sseq)) {
+        this.capturedSseqs.delete(sseq);
+        this.snapshots.delete(sseq);
+      }
     }
+    let last: RequestOverlay | null = null;
+    for (const snapshot of this.snapshots.values()) last = snapshot;
+    this.lastOverlay = last;
   }
 
   tokens(messages: readonly Pick<ProjectionMessage, "sseq">[], estimate: (text: string) => number): number {
@@ -316,6 +334,8 @@ export class RequestOverlays {
 
   clear(): void {
     this.snapshots.clear();
+    this.capturedSseqs.clear();
+    this.lastOverlay = null;
   }
 }
 

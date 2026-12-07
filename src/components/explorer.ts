@@ -76,6 +76,10 @@ export class Explorer {
   /** The entry behind each row, so keyboard actions act on the same object the
    *  mouse does. Keyed by element so a rebuilt row never inherits a stale one. */
   private readonly rowEntry = new WeakMap<HTMLElement, ExplorerEntry>();
+  /** Mounted rows keyed by normalized relative path for O(1) lookup and filter/mark passes. */
+  private readonly rowsByRel = new Map<string, HTMLElement>();
+  /** Rows currently highlighted as drag-drop targets so clearing stays O(1). */
+  private readonly dropTargetRows = new Set<HTMLElement>();
   /** The row currently painted as selected, so `select` clears exactly one. */
   private selectedRow: HTMLElement | null = null;
   private keyboard!: ExplorerKeyboard;
@@ -124,6 +128,7 @@ export class Explorer {
     this.keyboard = new ExplorerKeyboard({
       treeEl: this.treeEl,
       rowEntry: this.rowEntry,
+      rowsByRel: this.rowsByRel,
       dirViews: this.dirViews,
       select: (entry, row) => this.select(entry, row),
       invalidateDisconnectedSelection: () => {
@@ -139,6 +144,7 @@ export class Explorer {
     });
     this.filter = new ExplorerFilter({
       treeEl: this.treeEl,
+      rowsByRel: this.rowsByRel,
       filterInput: this.filterInput,
       projectCwd: () => this.projectCwd,
       expandToMatches: (matches) => this.expandToMatches(matches),
@@ -146,6 +152,7 @@ export class Explorer {
     });
     this.tree = new ExplorerRefresh({
       treeEl: this.treeEl,
+      rowsByRel: this.rowsByRel,
       projectCwd: () => this.projectCwd,
       dirs: this.dirs,
       dirViews: this.dirViews,
@@ -260,6 +267,8 @@ export class Explorer {
     this.projectCwd = cwd;
     this.dirs.clear();
     this.dirViews.clear();
+    this.rowsByRel?.clear();
+    this.dropTargetRows?.clear();
     this.selected = null;
     this.selectedRow = null;
     // Clipboard entries are project-relative: they never survive a switch.
@@ -294,6 +303,13 @@ export class Explorer {
 
   /** The mounted view for a project-relative directory, if it has one. */
   private mountedDirView(dirRel: string): { absPath: string; view: DirView } | null {
+    const row = this.rowsByRel.get(dirRel);
+    const rowPath = row?.dataset.path;
+    if (rowPath) {
+      const absPath = canonicalizePath(rowPath);
+      const view = this.dirViews.get(absPath);
+      if (view) return { absPath, view };
+    }
     for (const [absPath, view] of this.dirViews) {
       if (normalizeRelPath(view.entry.relPath) === dirRel) return { absPath, view };
     }
@@ -319,10 +335,34 @@ export class Explorer {
 
   /** Re-mark every mounted row; toggles a class so the dot's width is fixed. */
   private applyChangeMarks(): void {
-    for (const el of this.treeEl.querySelectorAll<HTMLElement>(".explorer-row")) {
-      const rel = el.dataset.relPath;
-      if (rel === undefined) continue;
+    for (const [rel, el] of this.rowsByRel) {
       el.classList.toggle("changed", isMarkedChanged(el.dataset.type, rel, this.changedRel, this.changedDirRel));
+    }
+  }
+
+  private registerRow(row: HTMLElement): void {
+    const rel = row.dataset.relPath;
+    if (rel !== undefined) this.rowsByRel.set(rel, row);
+  }
+
+  private unregisterNode(node: HTMLElement): void {
+    if (node.classList?.contains("explorer-node")) {
+      const row = node.firstElementChild as HTMLElement | null;
+      const rel = row?.dataset.relPath;
+      if (rel !== undefined && this.rowsByRel.get(rel) === row) this.rowsByRel.delete(rel);
+      if (row) this.dropTargetRows.delete(row);
+      const nested = row?.nextElementSibling as HTMLElement | null;
+      if (nested) this.unregisterSubtree(nested);
+      return;
+    }
+    const rel = node.dataset?.relPath;
+    if (rel !== undefined && this.rowsByRel.get(rel) === node) this.rowsByRel.delete(rel);
+    this.dropTargetRows.delete(node);
+  }
+
+  private unregisterSubtree(container: HTMLElement): void {
+    for (const child of container.children) {
+      this.unregisterNode(child as HTMLElement);
     }
   }
 
@@ -374,6 +414,7 @@ export class Explorer {
     node.dataset.path = entry.path;
     node.dataset.type = entry.type;
     this.rowEntry.set(row, entry);
+    this.registerRow(row);
     this.dirViews.set(canonicalizePath(entry.path), { entry, state, node, children, row, arrow });
     // A refresh can rebuild this row; selection is owned here, not by the DOM.
     if (this.selected && canonicalizePath(this.selected.path) === canonicalizePath(entry.path)) this.select(entry, row);
@@ -407,6 +448,7 @@ export class Explorer {
 
   private async renderChildren(children: HTMLElement, entry: ExplorerEntry, state: DirState, force = false): Promise<void> {
     if (!state.expanded) {
+      this.unregisterSubtree(children);
       children.replaceChildren();
       return;
     }
@@ -414,6 +456,7 @@ export class Explorer {
     const seq = ++state.loadSeq;
     const hadContent = state.loaded;
     if (!hadContent) {
+      this.unregisterSubtree(children);
       children.replaceChildren();
       children.appendChild(makeNote("loading…"));
     }
@@ -426,7 +469,10 @@ export class Explorer {
     } catch (err) {
       if (!state.expanded || seq !== state.loadSeq || this.owner !== owner || this.projectCwd !== cwd) return;
       state.loaded = false;
-      if (!hadContent) children.replaceChildren();
+      if (!hadContent) {
+        this.unregisterSubtree(children);
+        children.replaceChildren();
+      }
       toast(`could not list ${entry.name}: ${(err as Error).message}`, "error");
       return;
     }
@@ -434,19 +480,26 @@ export class Explorer {
     state.loaded = true;
     if (res.error) {
       state.loaded = false;
-      if (!hadContent) children.replaceChildren();
+      if (!hadContent) {
+        this.unregisterSubtree(children);
+        children.replaceChildren();
+      }
       toast(res.error, "error");
       return;
     }
     const entries = Array.isArray(res.entries) ? res.entries.filter(isExplorerEntry) : null;
     if (!entries) {
       state.loaded = false;
-      if (!hadContent) children.replaceChildren();
+      if (!hadContent) {
+        this.unregisterSubtree(children);
+        children.replaceChildren();
+      }
       toast(`could not list ${entry.name}: unexpected response`, "error");
       return;
     }
     const current = new Map<string, HTMLElement>();
-    for (const node of children.querySelectorAll<HTMLElement>(":scope > [data-path]")) {
+    for (const child of children.children) {
+      const node = child as HTMLElement;
       const path = node.dataset.path;
       if (path) current.set(canonicalizePath(path), node);
     }
@@ -455,12 +508,15 @@ export class Explorer {
       if (node.dataset.type === "dir" && !nextDirPaths.has(path)) this.tree.forgetDirectory(path);
     }
     const next: HTMLElement[] = [];
+    const reused = new Set<HTMLElement>();
     if (res.truncated) {
       next.push(makeNote("folder truncated (too many entries)"));
     }
     for (const child of entries) {
       const existing = current.get(canonicalizePath(child.path));
-      const node = existing && existing.dataset.type === child.type
+      const canReuse = existing && existing.dataset.type === child.type;
+      if (canReuse) reused.add(existing);
+      const node = canReuse
         ? existing
         : child.type === "dir" ? this.makeDirRow(child) : this.makeFileRow(child);
       if (child.type === "dir") {
@@ -470,6 +526,9 @@ export class Explorer {
       node.dataset.path = child.path;
       node.dataset.type = child.type;
       next.push(node);
+    }
+    for (const node of current.values()) {
+      if (!reused.has(node)) this.unregisterNode(node);
     }
     children.replaceChildren(...next);
     // Rows were rebuilt: apply the filter first so focus lands on a row that
@@ -492,6 +551,7 @@ export class Explorer {
     const name = makeNameEl(entry.name);
     row.append(icon, name, makeChangeMark());
     this.rowEntry.set(row, entry);
+    this.registerRow(row);
     if (this.selected && canonicalizePath(this.selected.path) === canonicalizePath(entry.path)) this.select(entry, row);
     const owner = this.owner;
     row.addEventListener("click", () => {
@@ -567,7 +627,7 @@ export class Explorer {
       e.preventDefault();
       e.stopPropagation();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-      row.classList.add("drop-target");
+      this.setDropTarget(row, true);
       // Hovering a collapsed folder mid-drag expands it, like VS Code.
       if (!state.expanded && !this.expandTimer) {
         this.expandTimer = setTimeout(() => {
@@ -584,7 +644,7 @@ export class Explorer {
       // while the pointer is still inside either one.
       const to = e.relatedTarget as Node | null;
       if (to && (row.contains(to) || children.contains(to))) return;
-      row.classList.remove("drop-target");
+      this.setDropTarget(row, false);
       this.clearExpandTimer();
     };
     const drop = (e: DragEvent) => {
@@ -593,7 +653,7 @@ export class Explorer {
       e.stopPropagation();
       const src = this.dragSrc;
       this.dragSrc = null;
-      row.classList.remove("drop-target");
+      this.setDropTarget(row, false);
       this.clearExpandTimer();
       // Pre-expand a collapsed target: the post-move refresh rebuilds the
       // tree (detaching these nodes), so expansion must live in dir state,
@@ -621,18 +681,18 @@ export class Explorer {
       e.preventDefault();
       e.stopPropagation();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-      row.classList.add("drop-target");
+      this.setDropTarget(row, true);
     });
     row.addEventListener("dragenter", (e) => {
       if (this.owner !== owner || !this.canDrop(target)) return;
       e.preventDefault();
       e.stopPropagation();
-      row.classList.add("drop-target");
+      this.setDropTarget(row, true);
     });
     row.addEventListener("dragleave", (e) => {
       const to = e.relatedTarget as Node | null;
       if (to && row.contains(to)) return;
-      row.classList.remove("drop-target");
+      this.setDropTarget(row, false);
     });
     row.addEventListener("drop", (e) => {
       if (this.owner !== owner || !this.canDrop(target)) return;
@@ -640,7 +700,7 @@ export class Explorer {
       e.stopPropagation();
       const src = this.dragSrc;
       this.dragSrc = null;
-      row.classList.remove("drop-target");
+      this.setDropTarget(row, false);
       if (src) void this.moveDragged(src, target);
     });
   }
@@ -657,11 +717,18 @@ export class Explorer {
     }
   }
 
+  private setDropTarget(row: HTMLElement, active: boolean): void {
+    row.classList.toggle("drop-target", active);
+    if (active) this.dropTargetRows.add(row);
+    else this.dropTargetRows.delete(row);
+  }
+
   private clearDropHighlight(): void {
     this.clearExpandTimer();
-    for (const r of this.treeEl.querySelectorAll(".explorer-row.drop-target")) {
+    for (const r of this.dropTargetRows) {
       r.classList.remove("drop-target");
     }
+    this.dropTargetRows.clear();
   }
 
   /** Drag-drop is a cut + paste move; collisions keep the backend suffix. */

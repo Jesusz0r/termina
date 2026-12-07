@@ -152,6 +152,7 @@ export function parseTerminalRoster(raw: unknown): TerminalRosterEntry[] {
  */
 export function fitTerminalRoster(entries: TerminalRosterEntry[]): TerminalRosterEntry[] {
   const size = (list: TerminalRosterEntry[]): number => Buffer.byteLength(JSON.stringify({ terminals: list }), "utf8") + 1;
+  if (size(entries) <= MAX_ROSTER_HANDOFF_BYTES) return entries;
   const bare = entries.map(({ plan: _plan, verify: _verify, verifyOutput: _output, ...rest }) => rest);
   const identityBytes = size(bare);
   if (identityBytes > MAX_ROSTER_FILE_BYTES) {

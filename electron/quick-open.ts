@@ -332,18 +332,28 @@ export function rankProjectPaths(
  */
 export class SearchGenerations<Lane extends string> {
   private seq = new Map<Lane, number>();
+  private controllers = new Map<Lane, AbortController>();
 
   constructor(
     private readonly lanes: readonly Lane[],
     private readonly defaultLane: Lane,
   ) {}
 
-  /** Allocate the next generation for the caller's lane. */
-  next(source: unknown): { source: Lane; seq: number } {
+  /** Allocate the next generation for the caller's lane and abort any prior one. */
+  next(source: unknown): { source: Lane; seq: number; signal: AbortSignal } {
     const lane = (this.lanes as readonly unknown[]).includes(source) ? (source as Lane) : this.defaultLane;
+    this.controllers.get(lane)?.abort();
+    const controller = new AbortController();
+    this.controllers.set(lane, controller);
     const seq = (this.seq.get(lane) ?? 0) + 1;
     this.seq.set(lane, seq);
-    return { source: lane, seq };
+    return { source: lane, seq, signal: controller.signal };
+  }
+
+  /** Abort all in-flight searches across every lane. */
+  abortAll(): void {
+    for (const controller of this.controllers.values()) controller.abort();
+    this.controllers.clear();
   }
 
   /** True while no newer same-lane search has started. */

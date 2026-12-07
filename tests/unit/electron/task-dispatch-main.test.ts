@@ -199,7 +199,7 @@ describe("createTerminal strict internal spawn fence", () => {
 
 describe("candidate final PTY admission fence", () => {
   it("forwards the guard through asynchronous terminal preparation to the final spawn", async () => {
-    const main = loadMethods(["createCandidate"], { awaitCandidateAbortable: (value: Promise<unknown>) => value });
+    const main = loadMethods(["createCandidate"], { awaitAbortable: (value: Promise<unknown>) => value });
     let stale = false;
     const ptySpawn = vi.fn(); const routing = vi.fn(); const guard = vi.fn(() => { if (stale) throw new Error("stale inspector"); });
     const tailer = {};

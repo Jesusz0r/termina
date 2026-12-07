@@ -1741,7 +1741,8 @@ body.tab-reordering * {
 /* -------------------------------------------------------- modified panel */
 
 #modified-panel,
-#plan-panel {
+#plan-panel,
+#worldline-panel {
   flex: 0 0 auto;
   min-height: 0;
   border-top: 1px solid var(--border);
@@ -1958,15 +1959,6 @@ body.tab-reordering * {
 }
 
 /* ------------------------------------------------------- worldline panel */
-
-#worldline-panel {
-  flex: 0 0 auto;
-  min-height: 0;
-  border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-panel);
-}
 
 #worldline-panel.collapsed #worldline-list {
   display: none;
@@ -3710,7 +3702,8 @@ html[data-theme="light"] #statusbar .muted {
   background: var(--bg-hover);
 }
 
-.modal-btn.primary {
+.modal-btn.primary,
+.review-btn.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
@@ -3779,13 +3772,6 @@ html[data-theme="light"] #statusbar .muted {
 .review-btn:disabled {
   opacity: 0.4;
   cursor: default;
-}
-
-.review-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
 }
 
 .review-btn.danger {

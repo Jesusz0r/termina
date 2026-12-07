@@ -24,11 +24,12 @@ export class PtyView {
   private term: Terminal;
   private fitAddon: FitAddon;
   private webglAddon: WebglAddon | null = null;
+  private webglAttempted = false;
   private searchAddon: SearchAddon | null = null;
   private linkProviderDisposable: { dispose(): void } | null = null;
   private readonly sendInput: (data: string) => void;
   private disposed = false;
-  private watchdog: ReturnType<typeof setInterval> | null = null;
+  private watchdog: ReturnType<typeof setTimeout> | null = null;
   private visible = false;
   private lastRender = 0;
   private resizeObserver: ResizeObserver | null = null;
@@ -82,23 +83,6 @@ export class PtyView {
     });
     this.fitAddon = new FitAddon();
     this.term.loadAddon(this.fitAddon);
-    // WebGL is the only renderer: xterm 6 removed canvas. When WebGL2 is
-    // absent (headless CI, no GPU) the addon throws inside term.open(),
-    // xterm swallows it and installs its built-in DOM renderer, and the
-    // pane works fully — minus GPU acceleration. Deliberately no fallback
-    // branch here: probing for WebGL2 ourselves would just reimplement
-    // xterm's own fallback with a second configuration to support.
-    this.webglAddon = new WebglAddon();
-    this.webglAddon.onContextLoss(() => {
-      if (this.disposed) return;
-      try {
-        this.term.refresh(0, this.term.rows - 1);
-        this.lastRender = Date.now();
-      } catch {
-        /* ignore */
-      }
-    });
-    this.term.loadAddon(this.webglAddon);
     this.searchAddon = new SearchAddon();
     this.term.loadAddon(this.searchAddon);
     this.linkProviderDisposable = this.term.registerLinkProvider(
@@ -131,9 +115,13 @@ export class PtyView {
     this.term.onData((data) => this.sendInput(data));
     this.term.onResize(({ cols, rows }) => onResize(cols, rows));
 
-    // Watchdog: force a repaint when the renderer stalls (canvas renderer failure).
+    // Watchdog: force a repaint only while output is pending render.
     this.term.onRender(() => {
       this.lastRender = Date.now();
+      if (this.watchdog) {
+        clearTimeout(this.watchdog);
+        this.watchdog = null;
+      }
     });
     requestAnimationFrame(() => this.scheduleFit());
     // The first fit can run before the terminal font is ready; the cell
@@ -221,9 +209,7 @@ export class PtyView {
       this.wheelDelta -= steps * lineHeight;
       const count = Math.min(Math.abs(steps), 8);
       const btn = steps > 0 ? 65 : 64;
-      for (let i = 0; i < count; i++) {
-        this.sendInput(`\x1b[<${btn};1;1M`);
-      }
+      this.sendInput(`\x1b[<${btn};1;1M`.repeat(count));
     }
     return false;
   }
@@ -417,6 +403,21 @@ export class PtyView {
 
   write(data: string, onConsumed?: () => void): void {
     if (this.disposed) return;
+    if (this.visible && this.watchdog === null) {
+      this.watchdog = setTimeout(() => {
+        this.watchdog = null;
+        if (this.disposed || !this.visible) return;
+        if (this.container.clientWidth === 0 || this.container.clientHeight === 0) return;
+        if (Date.now() - this.lastRender > 1500 && this.term.buffer.active.length > 0) {
+          try {
+            this.term.refresh(0, this.term.rows - 1);
+            this.lastRender = Date.now();
+          } catch {
+            /* ignore */
+          }
+        }
+      }, 1500);
+    }
     this.term.write(data, () => {
       if (!this.disposed) onConsumed?.();
     });
@@ -570,6 +571,29 @@ export class PtyView {
     return this.term;
   }
 
+  private ensureWebglLoaded(): void {
+    if (this.webglAttempted || this.disposed) return;
+    this.webglAttempted = true;
+    try {
+      // WebGL is the only renderer: xterm 6 removed canvas. Defer installing
+      // until the pane becomes visible so hidden panes never allocate GPUs.
+      const addon = new WebglAddon();
+      addon.onContextLoss(() => {
+        if (this.disposed) return;
+        try {
+          this.term.refresh(0, this.term.rows - 1);
+          this.lastRender = Date.now();
+        } catch {
+          /* ignore */
+        }
+      });
+      this.term.loadAddon(addon);
+      this.webglAddon = addon;
+    } catch {
+      /* xterm retains its built-in DOM renderer */
+    }
+  }
+
   /** Arm repaint recovery only while this pane is the visible terminal. */
   setVisible(visible: boolean): void {
     if (this.disposed || this.visible === visible) return;
@@ -577,23 +601,12 @@ export class PtyView {
     if (!visible) {
       const textarea = this.term.textarea;
       if (textarea && document.activeElement === textarea) textarea.blur();
-      if (this.watchdog) clearInterval(this.watchdog);
+      if (this.watchdog) clearTimeout(this.watchdog);
       this.watchdog = null;
       return;
     }
+    this.ensureWebglLoaded();
     this.lastRender = Date.now();
-    this.watchdog = setInterval(() => {
-      if (this.disposed || !this.visible) return;
-      if (this.container.clientWidth === 0 || this.container.clientHeight === 0) return;
-      if (Date.now() - this.lastRender > 1500 && this.term.buffer.active.length > 0) {
-        try {
-          this.term.refresh(0, this.term.rows - 1);
-          this.lastRender = Date.now();
-        } catch {
-          /* ignore */
-        }
-      }
-    }, 1500);
   }
 
   focus(): void {
@@ -610,7 +623,7 @@ export class PtyView {
     this.clipboardTarget = null;
     this.container.removeEventListener("mousedown", this.onMouseDown);
     this.visible = false;
-    if (this.watchdog) clearInterval(this.watchdog);
+    if (this.watchdog) clearTimeout(this.watchdog);
     this.watchdog = null;
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
     this.resizeTimer = null;

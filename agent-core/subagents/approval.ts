@@ -16,9 +16,10 @@
  * from `agent-core/subagents.ts`.
  */
 
-import { readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readBoundedRegularFile } from "../main/files.ts";
+import { atomicWriteJsonSync } from "./io.ts";
 import {
   MAX_SUBAGENT_INBOX_MSGS,
   MAX_SUBAGENT_MESSAGE_CHARS,
@@ -43,19 +44,6 @@ export function subagentApprovalTimeoutMs(env: NodeJS.ProcessEnv = process.env):
 const TERMINAL_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const RUN_RE = /^bg-\d{1,10}$/;
 const REQ_RE = /^[A-Za-z0-9_-]{1,64}$/;
-
-/** Atomic JSON write (tmp + rename) so waiters see complete files or none. */
-function atomicWriteJsonSync(dir: string, name: string, body: string): boolean {
-  try {
-    const target = join(dir, name);
-    const temp = `${target}.${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}.tmp`;
-    writeFileSync(temp, body, { mode: 0o600 });
-    renameSync(temp, target);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export type SubagentApprovalKind = "bash" | "protected" | "action";
 

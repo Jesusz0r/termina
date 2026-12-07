@@ -4,7 +4,6 @@
  * process; all writer state lives in the factory closure.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import {
   closeSync,
   existsSync,
@@ -13,7 +12,6 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
-  readFileSync,
   readSync,
   renameSync,
   rmSync,
@@ -23,42 +21,11 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import { syncParentDir } from "../../shared/fsync.ts";
+import { currentBootId } from "../../shared/process-identity.ts";
 import { utf8TextPrefix } from "../tool-output.ts";
 
 export function isValidTerminalId(id: string): boolean {
   return /^[A-Za-z0-9_-]{1,128}$/.test(id);
-}
-
-
-let cachedBootId: string | null | undefined;
-/** Best-effort stable boot identity for launch-scoping quarantine markers.
- * Mirrors the tailer's helper (which owns validation): Linux reads the
- * kernel boot id file, macOS reads kern.boottime, anything else yields null
- * and markers fall back to pid-only binding. Cached per process. */
-function currentBootId(): string | null {
-  if (cachedBootId !== undefined) return cachedBootId;
-  cachedBootId = null;
-  try {
-    if (process.platform === "linux") {
-      const raw = readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim().toLowerCase();
-      if (/^[0-9a-f-]{8,128}$/.test(raw)) cachedBootId = raw;
-    } else if (process.platform === "darwin") {
-      for (const sysctl of ["/usr/sbin/sysctl", "sysctl"]) {
-        try {
-          const raw = execFileSync(sysctl, ["-n", "kern.boottime"], { encoding: "utf8", timeout: 5000 }).trim();
-          if (raw.length > 0 && raw.length <= 256) {
-            cachedBootId = raw;
-            break;
-          }
-        } catch {
-          /* Try the next sysctl candidate. */
-        }
-      }
-    }
-  } catch {
-    cachedBootId = null;
-  }
-  return cachedBootId;
 }
 
 /** Keep producer edit previews below the tailer's durable record limit. The
@@ -197,6 +164,7 @@ export function createSidecarWriter(opts: { eventsDir: string; terminalId: strin
   let writerGeneration = randomUUID();
   const sidecarBackpressureCell = new Int32Array(new SharedArrayBuffer(4));
   const activeSidecarPath = eventsDir && terminalId ? join(eventsDir, terminalId + ".jsonl") : "";
+  let dirEnsured = false;
   let sidecarWriteStopped = false;
   const pendingSidecarWrites: PendingSidecarWrite[] = [];
   let sidecarRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -280,6 +248,21 @@ export function createSidecarWriter(opts: { eventsDir: string; terminalId: strin
    * lines, surfacing the damage as sequence gaps (bounded, then quarantine),
    * but the interleaved records are lost. One createSidecarWriter owner per
    * (eventsDir, terminalId); never share a terminal id across processes. */
+  function appendFresh(path: string, line: string): void {
+    const payload = Buffer.from(line, "utf8");
+    const fd = openSync(path, "a", 0o600);
+    try {
+      let written = 0;
+      while (written < payload.length) {
+        const count = writeSync(fd, payload, written, payload.length - written, undefined);
+        if (!Number.isInteger(count) || count <= 0) throw new Error("sidecar append made no progress");
+        written += count;
+      }
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  }
   function appendDurable(path: string, line: string): void {
     const payload = Buffer.from(line, "utf8");
     const fd = openSync(path, "a+", 0o600);
@@ -445,22 +428,30 @@ export function createSidecarWriter(opts: { eventsDir: string; terminalId: strin
     while (pendingSidecarWrites.length > 0) {
       const pending = pendingSidecarWrites[0]!;
       try {
-        mkdirSync(eventsDir, { recursive: true });
+        if (!dirEnsured) {
+          mkdirSync(eventsDir, { recursive: true });
+          dirEnsured = true;
+        }
         if (!waitForSidecarBackpressure()) throw new Error("sidecar admission is paused");
         if (pending.line === null) {
-          const draft = JSON.stringify({ ...pending.body, bridgeId, producerPid: process.pid, seq: pending.seq, generation: writerGeneration }) + "\n";
+          const genBefore = writerGeneration;
+          const draft = JSON.stringify({ ...pending.body, bridgeId, producerPid: process.pid, seq: pending.seq, generation: genBefore }) + "\n";
           if (!sealBeforeAppend(Buffer.byteLength(draft, "utf8"), seq)) throw new Error("sidecar generation is not publishable");
           // Rotation changes the active inode generation. Freeze the post-rotation
           // line so every retry addresses this exact event identity.
           pending.generation = writerGeneration;
-          pending.line = JSON.stringify({ ...pending.body, bridgeId, producerPid: process.pid, seq: pending.seq, generation: pending.generation }) + "\n";
+          pending.line = writerGeneration === genBefore
+            ? draft
+            : JSON.stringify({ ...pending.body, bridgeId, producerPid: process.pid, seq: pending.seq, generation: pending.generation }) + "\n";
         }
-        appendDurable(activeSidecarPath, pending.line);
+        if (pending.attempts > 0) appendDurable(activeSidecarPath, pending.line);
+        else appendFresh(activeSidecarPath, pending.line);
         // The sequence is committed only after append + fsync succeed.
         seq = pending.seq;
         pendingSidecarWrites.shift();
         pending.attempts = 0;
       } catch (error) {
+        dirEnsured = false;
         failPendingSidecar(pending, error);
         return false;
       }

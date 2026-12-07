@@ -6,7 +6,7 @@
  * real time. Candidate files and snapshots stay read-only. Source files are
  * locked while the agent is streaming; when idle you can edit and save with Cmd+S.
  */
-import * as monaco from "monaco-editor";
+import * as monaco from "./monaco";
 import { canonicalizePath } from "../shared/canonical-path";
 import { previewMediaUrl, type PreviewKind } from "../shared/preview-media";
 import { ImagePreview, type ImagePreviewState } from "./image-preview";
@@ -250,7 +250,7 @@ export class EditorManager {
       fontFamily: cssFontFamily(""),
       minimap: { enabled: true },
       scrollBeyondLastLine: false,
-      automaticLayout: true,
+      automaticLayout: false,
       readOnly: false,
       tabSize: 2,
       wordWrap: "off",
@@ -258,6 +258,18 @@ export class EditorManager {
       glyphMargin: false,
       stickyScroll: { enabled: false },
     });
+    try {
+      this.layoutObserver = new ResizeObserver(() => {
+        if (this.layoutRaf) return;
+        this.layoutRaf = requestAnimationFrame(() => {
+          this.layoutRaf = 0;
+          if (!this.disposed) this.editor.layout();
+        });
+      });
+      this.layoutObserver.observe(container);
+    } catch {
+      /* ResizeObserver unavailable in minimal test DOM */
+    }
 
     this.editor.onDidChangeModel(() => {
       this.syncEmptyState();
@@ -266,6 +278,9 @@ export class EditorManager {
     });
     this.syncEmptyState();
   }
+
+  private layoutObserver: ResizeObserver | null = null;
+  private layoutRaf = 0;
 
   /** Lock or unlock the editor while a workspace agent writes. */
   setLocked(locked: boolean): void {
@@ -445,7 +460,7 @@ export class EditorManager {
           toast(`could not protect unsaved edits in ${pathBasename(tab.key)}: ${error}`, "error");
         } else if (state === "saved") recoveryWarned = false;
       },
-    });
+    }, 300);
     if (preview) {
       this.previewKey = key;
       tab.dom.classList.add("preview");
@@ -646,7 +661,7 @@ export class EditorManager {
     tab.dirtyDot.style.display = dirty ? "inline-block" : "none";
     if (dirty) this.userDirty.add(tab.key);
     else this.userDirty.delete(tab.key);
-    tab.draftRecovery?.update(dirty ? tab.model.getValue() : null);
+    tab.draftRecovery?.update(dirty ? () => tab.model.getValue() : null);
   }
 
   /** Paths marked as the user's own (agent off-limits). */
@@ -897,7 +912,7 @@ export class EditorManager {
     return this.requestCloseKeys([key]);
   }
 
-  closeTab(key: string): void {
+  private detachTab(key: string): void {
     const tab = this.tabs.get(key);
     if (!tab) return;
     if (isTextTab(tab)) {
@@ -915,8 +930,11 @@ export class EditorManager {
     this.userDirty.delete(key);
     this.deletedOnDisk.delete(key);
     if (this.previewKey === key) this.previewKey = null;
+  }
+
+  private finishTabRemoval(removedActive: boolean): void {
     this.renderTabs();
-    if (this.activeKey === key) {
+    if (removedActive) {
       this.activeKey = this.order.length ? this.order[this.order.length - 1] : null;
       if (this.activeKey) this.activate(this.activeKey);
       else {
@@ -928,6 +946,14 @@ export class EditorManager {
       }
     }
     if (this.order.length === 0) this.onBecameEmpty();
+  }
+
+  closeTab(key: string): void {
+    if (!this.tabs.has(key)) return;
+    const removedActive = this.activeKey === key;
+    this.detachTab(key);
+    this.deletedOnDisk.delete(key);
+    this.finishTabRemoval(removedActive);
   }
 
   private async confirmRecoveredSave(tab: TextTab, writerId?: string): Promise<boolean> {
@@ -1178,7 +1204,17 @@ export class EditorManager {
   }
 
   private closeKeys(keys: string[]): void {
-    for (const k of keys) this.closeTab(k);
+    if (keys.length <= 1) {
+      for (const k of keys) this.closeTab(k);
+      return;
+    }
+    let removedActive = false;
+    for (const k of keys) {
+      if (!this.tabs.has(k)) continue;
+      if (this.activeKey === k) removedActive = true;
+      this.detachTab(k);
+    }
+    this.finishTabRemoval(removedActive);
   }
 
   private setDropTarget(key: string, after: boolean): void {
@@ -1314,11 +1350,6 @@ export class EditorManager {
     return this.editor.hasTextFocus();
   }
 
-  /** True when the workspace lock is engaged (test hook). */
-  isLocked(): boolean {
-    return this.locked;
-  }
-
   /**
    * True when Edit/clipboard commands should hit this editor. Text focus is
    * the usual case. The EditContext IME textarea can hold DOM focus without
@@ -1403,6 +1434,10 @@ export class EditorManager {
 
   dispose(): void {
     this.disposed = true;
+    if (this.layoutRaf) cancelAnimationFrame(this.layoutRaf);
+    this.layoutRaf = 0;
+    this.layoutObserver?.disconnect();
+    this.layoutObserver = null;
     closeContextMenu();
     this.clearMedia();
     this.previewEl.remove();

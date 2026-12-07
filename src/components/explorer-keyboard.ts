@@ -18,6 +18,7 @@ const TYPE_AHEAD_RESET_MS = 700;
 interface ExplorerKeyboardHost {
   treeEl: HTMLElement;
   rowEntry: WeakMap<HTMLElement, ExplorerEntry>;
+  rowsByRel: Map<string, HTMLElement>;
   dirViews: Map<string, DirView>;
   select(entry: ExplorerEntry, row: HTMLElement): void;
   invalidateDisconnectedSelection(): void;
@@ -63,15 +64,13 @@ export class ExplorerKeyboard {
   }
 
   rowByRel(rel: string): HTMLElement | null {
-    for (const row of this.visibleRows()) {
-      if (row.dataset.relPath === rel) return row;
-    }
-    return null;
+    const row = this.host.rowsByRel.get(rel);
+    return row && !row.hidden ? row : null;
   }
 
   currentRow(rows: HTMLElement[]): HTMLElement | null {
     if (rows.length === 0) return null;
-    const byPath = this.focusedPath ? rows.find((r) => r.dataset.relPath === this.focusedPath) : undefined;
+    const byPath = this.focusedPath ? this.rowByRel(this.focusedPath) : null;
     return byPath ?? rows[0]!;
   }
 
@@ -127,8 +126,8 @@ export class ExplorerKeyboard {
     if (rows.length === 0) return;
     const hadFocus = this.host.treeEl.contains(document.activeElement);
     const target =
-      (this.focusedPath ? rows.find((r) => r.dataset.relPath === this.focusedPath) : undefined)
-      ?? (fallbackRel !== null ? rows.find((r) => r.dataset.relPath === fallbackRel) : undefined)
+      (this.focusedPath ? this.rowByRel(this.focusedPath) : null)
+      ?? (fallbackRel !== null ? this.rowByRel(fallbackRel) : null)
       ?? rows[0]!;
     this.markFocus(target);
     if (hadFocus) target.focus();

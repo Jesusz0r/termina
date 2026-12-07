@@ -9,7 +9,7 @@ import { basename, join } from "node:path";
 import { retainUnboundCleanup } from "./bundles.ts";
 import { anchoredChildPath, fsyncDirectoryDescriptor, openDirectoryAnchor } from "./descriptors.ts";
 import { SessionWriter } from "./lifecycle.ts";
-import { CURRENT_DIR, MAX_RETAINED_TEMP_BYTES, YIELD_EVERY_RECORDS, cancellation, cloneJson, errMsg, inspectEntry, parseSessionBundlePath, recoveryKey, sessionBundleLimit, yieldToEventLoop } from "./primitives.ts";
+import { CURRENT_DIR, MAX_RETAINED_TEMP_BYTES, YIELD_EVERY_RECORDS, cancellation, errMsg, inspectEntry, parseSessionBundlePath, recoveryKey, sessionBundleLimit, yieldToEventLoop } from "./primitives.ts";
 import type { ForkSessionResult, ReplayRecovery, ReplayState, SessionBundlePaths, SessionOperationOptions, SessionReclaimReceiptTarget, SessionResult } from "./primitives.ts";
 import type { ReplayContent, ReplayMessage } from "./messages.ts";
 import { recoverSessionBlocks, replaySessionBundle } from "./replay.ts";
@@ -133,7 +133,7 @@ async function materializeVisibleFork(
       recoveriesBySseq.set(recovery.sseq, entries);
     }
     const childReceipts = new Map<string, { revisionSeq: number; targets: SessionReclaimReceiptTarget[] }>();
-    const opened = SessionWriter.open(temp.sessionFile, 0, { testHooks: options?.testHooks });
+    const opened = SessionWriter.open(temp.sessionFile, 0, { testHooks: options?.testHooks, syncMode: "on-seal" });
     if (!opened.ok) {
       return opened;
     }
@@ -146,7 +146,7 @@ async function materializeVisibleFork(
         }
         const m = messages[i]!;
         const childSseq = i + 1;
-        let content: ReplayContent = typeof m.content === "string" ? m.content : m.content.map((block) => cloneJson(block));
+        let content: ReplayContent = typeof m.content === "string" ? m.content : m.content.slice();
         if (typeof content !== "string") {
           const messageRecoveries = recoveriesBySseq.get(m.sseq) ?? [];
           const byRevision = new Map<number, ReplayRecovery[]>();
@@ -167,19 +167,18 @@ async function materializeVisibleFork(
                 opened.writer?.close();
                 return { ok: false, error: "missing source record" };
               }
-              const restored = cloneJson(original);
               if (recovery.action === "drop") {
                 if (recovery.blockIndex > content.length) {
                   opened.writer?.close();
                   return { ok: false, error: "stale recovery target" };
                 }
-                content.splice(recovery.blockIndex, 0, restored);
+                content.splice(recovery.blockIndex, 0, original);
               } else {
                 if (recovery.blockIndex >= content.length) {
                   opened.writer?.close();
                   return { ok: false, error: "stale recovery target" };
                 }
-                content[recovery.blockIndex] = restored;
+                content[recovery.blockIndex] = original;
               }
             }
           }
@@ -246,6 +245,11 @@ async function materializeVisibleFork(
           opened.writer.close();
           return written;
         }
+      }
+      const flushed = opened.writer.flush();
+      if (!flushed.ok) {
+        opened.writer.close();
+        return flushed;
       }
     } finally {
       opened.writer.close();
