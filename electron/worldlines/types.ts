@@ -92,6 +92,10 @@ export interface ComparisonState {
   /** Teardown has closed admission and is draining worker-backed forks. */
   teardownPromise: Promise<void> | null;
   removeUncertainRequested: boolean;
+  /** Runtime dependency paths cloned into template/candidates (never promoted). */
+  clonedRuntimePaths: string[];
+  /** Subset of `clonedRuntimePaths` cloned via zero-block APFS CoW. */
+  clonedRuntimeCowPaths: string[];
   /** When the pair started (ms epoch). */
   createdAt: number;
   candidates: Map<"A" | "B", CandidateState>;
@@ -111,6 +115,7 @@ export type ComparisonManifest = {
   expectedCandidates: 1 | 2;
   candidates: Record<string, ComparisonManifestCandidate>;
   uncertainSessionArtifacts: Array<{ path: string; error: string }>;
+  clonedRuntimePaths?: string[];
 };
 
 export type UncertainComparisonMeasurement =

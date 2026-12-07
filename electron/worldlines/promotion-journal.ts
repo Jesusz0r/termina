@@ -44,16 +44,21 @@ const { lstat: lstatPath, opendir } = diskFs;
  * In-process tree size (`lstat`, no symlink follow). Saturates at `limit`.
  * Async fs I/O only — safe for the main-process event loop (issue #380).
  */
-export async function measurePromotionTreeBytes(path: string, limit: bigint): Promise<bigint> {
+export async function measurePromotionTreeBytes(
+  path: string,
+  limit: bigint,
+  skipRelPaths?: ReadonlySet<string>,
+): Promise<bigint> {
   let bytes = 0n;
   let visited = 0;
   const initialWorkBytes = Buffer.byteLength(path, "utf8");
   if (initialWorkBytes > MAX_PROMOTION_SCAN_WORK_BYTES) throw new Error("promotion journal retention scan path exceeds its bounded work budget");
-  const pending: Array<{ path: string; depth: number; workBytes: number }> = [{ path, depth: 0, workBytes: initialWorkBytes }];
+  const pending: Array<{ path: string; relPath: string; depth: number; workBytes: number }> = [{ path, relPath: "", depth: 0, workBytes: initialWorkBytes }];
   let pendingWorkBytes = initialWorkBytes;
   while (pending.length > 0 && bytes < limit) {
     const current = pending.pop()!;
     pendingWorkBytes -= current.workBytes;
+    if (current.relPath && skipRelPaths?.has(current.relPath)) continue;
     if (current.depth > MAX_PROMOTION_SCAN_DEPTH) throw new Error(`promotion journal retention scan exceeded its ${MAX_PROMOTION_SCAN_DEPTH}-level depth bound`);
     visited++;
     if (visited > MAX_PROMOTION_SCAN_ENTRIES) throw new Error(`promotion journal retention scan exceeded its ${MAX_PROMOTION_SCAN_ENTRIES}-entry bound`);
@@ -68,6 +73,8 @@ export async function measurePromotionTreeBytes(path: string, limit: bigint): Pr
     }
     try {
       for await (const entry of directory) {
+        const childRel = current.relPath ? `${current.relPath}/${entry.name}` : entry.name;
+        if (skipRelPaths?.has(childRel)) continue;
         const childPath = join(current.path, entry.name);
         const workBytes = Buffer.byteLength(childPath, "utf8");
         if (workBytes > MAX_PROMOTION_SCAN_WORK_BYTES || pendingWorkBytes > MAX_PROMOTION_SCAN_WORK_BYTES - workBytes) {
@@ -76,7 +83,7 @@ export async function measurePromotionTreeBytes(path: string, limit: bigint): Pr
         if (pending.length >= MAX_PROMOTION_SCAN_PENDING) {
           throw new Error(`promotion journal retention scan exceeded its ${MAX_PROMOTION_SCAN_PENDING}-entry pending bound`);
         }
-        pending.push({ path: childPath, depth: current.depth + 1, workBytes });
+        pending.push({ path: childPath, relPath: childRel, depth: current.depth + 1, workBytes });
         pendingWorkBytes += workBytes;
       }
     } finally {

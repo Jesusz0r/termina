@@ -22,6 +22,22 @@ pub(crate) fn promotion_remove_tree_contents(
     req: &Value,
     relative: &str,
 ) -> Result<(), String> {
+    promotion_remove_tree_contents_bounded(
+        directory,
+        req,
+        relative,
+        PROMOTION_QUARANTINE_MAX_ENTRIES,
+        PROMOTION_QUARANTINE_MAX_BYTES,
+    )
+}
+
+pub(crate) fn promotion_remove_tree_contents_bounded(
+    directory: &fs::File,
+    req: &Value,
+    relative: &str,
+    max_entries: usize,
+    max_bytes: u64,
+) -> Result<(), String> {
     struct RemoveFrame {
         directory: fs::File,
         stream: PromotionDirectoryStream,
@@ -89,7 +105,7 @@ pub(crate) fn promotion_remove_tree_contents(
         entries = entries
             .checked_add(1)
             .ok_or("stale promotion entry count overflow")?;
-        if entries > PROMOTION_QUARANTINE_MAX_ENTRIES {
+        if entries > max_entries {
             return Err(
                 "stale promotion tree exceeds its entry bound; evidence retained".to_string(),
             );
@@ -140,7 +156,7 @@ pub(crate) fn promotion_remove_tree_contents(
         bytes = bytes
             .checked_add(logical_bytes)
             .ok_or("stale promotion byte accounting overflow")?;
-        if bytes > PROMOTION_QUARANTINE_MAX_BYTES {
+        if bytes > max_bytes {
             return Err(
                 "stale promotion tree exceeds its byte bound; evidence retained".to_string(),
             );

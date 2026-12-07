@@ -69,6 +69,22 @@ describe("forkRun tree budget (issue #380)", () => {
       const measuredLink = await measurePromotionTreeBytes(linked, 1_000_000n);
       expect(measuredLink).toBe(linkedDir.size + linkInfo.size);
       expect(measuredLink).toBeLessThan(50_000n);
+
+      // CoW-cloned runtime dependency trees supplied in skipRelPaths are excluded from logical admission bytes.
+      const workspace = join(root, "cow-workspace");
+      await mkdir(join(workspace, "target/debug"), { recursive: true });
+      await mkdir(join(workspace, "packages/app/node_modules/pkg"), { recursive: true });
+      await mkdir(join(workspace, "src"), { recursive: true });
+      await writeFile(join(workspace, "target/debug/app.bin"), Buffer.alloc(40_000, 1));
+      await writeFile(join(workspace, "packages/app/node_modules/pkg/index.js"), Buffer.alloc(30_000, 2));
+      await writeFile(join(workspace, "src/index.ts"), Buffer.alloc(1_000, 3));
+      const measuredWithSkip = await measurePromotionTreeBytes(
+        workspace,
+        20_000n,
+        new Set(["target", "packages/app/node_modules"]),
+      );
+      expect(measuredWithSkip).toBeLessThan(20_000n);
+      expect(measuredWithSkip).toBeGreaterThanOrEqual(1_000n);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

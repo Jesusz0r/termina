@@ -35,7 +35,7 @@ use crate::promote_fs::{
     promotion_directory_is_empty, promotion_rename_noreplace, promotion_unlink_at_field,
 };
 use promotion_files::{
-    op_promotion_bound_copy_file, op_promotion_bound_copy_tree,
+    op_promotion_bound_clone_tree, op_promotion_bound_copy_file, op_promotion_bound_copy_tree,
     op_promotion_bound_create_directory, op_promotion_bound_create_symlink,
     op_promotion_bound_ensure_directory, op_promotion_bound_inspect_private_file,
     op_promotion_bound_install_directory, op_promotion_bound_list_directories,
@@ -46,6 +46,7 @@ use promotion_files::{
 mod promotion_remove;
 use promotion_remove::{
     op_promotion_bound_remove_tree, op_promotion_bound_rename, op_promotion_bound_transition,
+    op_promotion_bound_unlink_runtime,
 };
 mod retained;
 mod store_ops;
@@ -75,8 +76,9 @@ mod repo;
 #[cfg(test)]
 mod test_fixture;
 use repo::{
-    op_git_common_dir, op_git_head, op_git_object_format, op_git_top_level, op_ls_ignored,
-    op_ls_tracked, op_repo_diff, op_repo_file, op_repo_status, op_repo_tree,
+    op_git_check_ignored, op_git_common_dir, op_git_head, op_git_object_format,
+    op_git_top_level, op_ls_ignored, op_ls_tracked, op_repo_diff, op_repo_file, op_repo_status,
+    op_repo_tree,
 };
 
 /// The default capture budgets (WORLDLINES section 9).
@@ -99,7 +101,7 @@ pub(crate) const PROMOTION_COMPONENT_ARRAY_MAX_NAME_BYTES: usize = 128 * 1024;
 /// candidates.  Keep the native copy envelope finite even when a caller
 /// supplies a runtime directory rather than a captured state.
 pub(crate) const PROMOTION_COPY_TREE_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
-const PROMOTION_COPY_TREE_MAX_ENTRIES: usize = 1_000_000;
+pub(crate) const PROMOTION_COPY_TREE_MAX_ENTRIES: usize = 1_000_000;
 const PROMOTION_COPY_TREE_MAX_WORK_BYTES: u64 = 128 * 1024 * 1024;
 /// Every native promotion directory collector has an explicit envelope. The
 /// collector checks both limits before pushing another name, so a hostile
@@ -191,9 +193,11 @@ fn dispatch(op: &str, req: &Value) -> Result<Value, String> {
         "promotion-bound-write-file" => op_promotion_bound_write_file(req),
         "promotion-bound-copy-file" => op_promotion_bound_copy_file(req),
         "promotion-bound-copy-tree" => op_promotion_bound_copy_tree(req),
+        "promotion-bound-clone-tree" => op_promotion_bound_clone_tree(req),
         "promotion-bound-create-symlink" => op_promotion_bound_create_symlink(req),
         "promotion-bound-install-directory" => op_promotion_bound_install_directory(req),
         "promotion-bound-remove-tree" => op_promotion_bound_remove_tree(req),
+        "promotion-bound-unlink-runtime" => op_promotion_bound_unlink_runtime(req),
         "promotion-bound-rename" => op_promotion_bound_rename(req),
         "unref" => op_unref(req),
         "git-head" => op_git_head(req),
@@ -206,6 +210,7 @@ fn dispatch(op: &str, req: &Value) -> Result<Value, String> {
         "repo-tree" => op_repo_tree(req),
         "repo-file" => op_repo_file(req),
         "ls-ignored" => op_ls_ignored(req),
+        "git-check-ignored" => op_git_check_ignored(req),
         other => Err(format!("unknown op: {other}")),
     }?;
     if store_lifecycle_operation(op) {

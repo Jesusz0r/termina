@@ -454,6 +454,7 @@ export async function boundPromotionCopyTree(options: {
   destinationRootIdentity: PromotionFsIdentity;
   maxBytes?: number;
   maxWorkBytes?: number;
+  durability?: "strict" | "ephemeral";
   testHook?: { stage: string; readyPath: string; releasePath: string };
 }): Promise<{ bytes: number; entries: number; workBytes: number }> {
   const result = decodePromotionResponse(await coreClient.request({
@@ -466,6 +467,7 @@ export async function boundPromotionCopyTree(options: {
     ...(options.destinationRootIdentity.capability ? { destinationRootCapability: options.destinationRootIdentity.capability } : {}),
     ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }),
     ...(options.maxWorkBytes === undefined ? {} : { maxWorkBytes: options.maxWorkBytes }),
+    ...(options.durability === undefined ? {} : { durability: options.durability }),
     ...(options.testHook ? { testHook: options.testHook } : {}),
   }));
   if (
@@ -476,6 +478,59 @@ export async function boundPromotionCopyTree(options: {
     throw new Error("invalid bound promotion tree copy result");
   }
   return { bytes: Number(result.bytes), entries: Number(result.entries), workBytes: Number(result.workBytes) };
+}
+
+
+/** Clone (APFS CoW when available) or copy a directory into a missing bound leaf. */
+export async function boundPromotionCloneTree(options: {
+  sourceRoot: string;
+  sourceRootIdentity: PromotionFsIdentity;
+  sourceComponents: string[];
+  destinationRoot: string;
+  destinationRootIdentity: PromotionFsIdentity;
+  destinationComponents: string[];
+  maxBytes?: number;
+  maxWorkBytes?: number;
+  durability?: "strict" | "ephemeral";
+  allowFallbackCopy?: boolean;
+  forceFallback?: boolean;
+  testHook?: { stage: string; readyPath: string; releasePath: string };
+}): Promise<{ mode: "clonefile" | "copy"; identity: PromotionFsIdentity; bytes: number; entries: number; workBytes: number }> {
+  const result = decodePromotionResponse(await coreClient.request({
+    op: "promotion-bound-clone-tree",
+    sourceRoot: options.sourceRoot,
+    sourceRootIdentity: promotionIdentityPayload(options.sourceRootIdentity),
+    ...(options.sourceRootIdentity.capability ? { sourceRootCapability: options.sourceRootIdentity.capability } : {}),
+    sourceComponents: options.sourceComponents,
+    destinationRoot: options.destinationRoot,
+    destinationRootIdentity: promotionIdentityPayload(options.destinationRootIdentity),
+    ...(options.destinationRootIdentity.capability ? { destinationRootCapability: options.destinationRootIdentity.capability } : {}),
+    destinationComponents: options.destinationComponents,
+    ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }),
+    ...(options.maxWorkBytes === undefined ? {} : { maxWorkBytes: options.maxWorkBytes }),
+    ...(options.durability === undefined ? {} : { durability: options.durability }),
+    ...(options.allowFallbackCopy === undefined ? {} : { allowFallbackCopy: options.allowFallbackCopy }),
+    ...(options.forceFallback === undefined ? {} : { forceFallback: options.forceFallback }),
+    ...(options.testHook ? { testHook: options.testHook } : {}),
+  }));
+  if (
+    (result.mode !== "clonefile" && result.mode !== "copy")
+    || !Number.isSafeInteger(result.bytes) || Number(result.bytes) < 0
+    || !Number.isSafeInteger(result.entries) || Number(result.entries) < 0
+    || !Number.isSafeInteger(result.workBytes) || Number(result.workBytes) < 0
+  ) {
+    throw new Error("invalid bound promotion tree clone result");
+  }
+  const identity = decodePromotionIdentity(result.identity, "bound promotion clone directory identity");
+  const capability = (result.identity as Record<string, unknown>)?.capability;
+  if (typeof capability === "string" && capability.length > 0) identity.capability = capability;
+  return {
+    mode: result.mode,
+    identity,
+    bytes: Number(result.bytes),
+    entries: Number(result.entries),
+    workBytes: Number(result.workBytes),
+  };
 }
 
 
@@ -598,4 +653,22 @@ export async function boundPromotionRemoveTree(options: {
     ...(options.rootIdentity.capability ? { rootCapability: options.rootIdentity.capability } : {}),
   }));
   if (result.removed !== true) throw new Error("bound promotion cleanup did not remove its operation");
+}
+
+
+/** Unlink a cloned runtime dependency directory directly via bound root before quarantine. */
+export async function boundPromotionUnlinkRuntime(options: {
+  root: string;
+  rootIdentity: PromotionFsIdentity;
+  components: string[];
+}): Promise<{ removed: boolean }> {
+  const result = decodePromotionResponse(await coreClient.request({
+    op: "promotion-bound-unlink-runtime",
+    root: options.root,
+    rootIdentity: { dev: options.rootIdentity.dev, ino: options.rootIdentity.ino },
+    ...(options.rootIdentity.capability ? { rootCapability: options.rootIdentity.capability } : {}),
+    components: options.components,
+  }));
+  if (typeof result.removed !== "boolean") throw new Error("invalid bound runtime unlink result");
+  return { removed: result.removed };
 }

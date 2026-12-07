@@ -31,6 +31,17 @@ export function gitIgnoredFiles(root: string): Promise<string[]> {
 }
 
 
+/** Return the subset of safe relative paths that Git ignores for this repository. */
+export async function gitCheckIgnored(root: string, paths: string[]): Promise<string[]> {
+  if (paths.length === 0) return [];
+  const res = (await coreClient.request({ op: "git-check-ignored", root, paths })) as { ignored?: unknown };
+  if (!Array.isArray(res?.ignored) || res.ignored.some((p) => typeof p !== "string")) {
+    throw new Error("git-check-ignored returned an invalid payload");
+  }
+  return res.ignored as string[];
+}
+
+
 /** Read working-tree changes, including staged and untracked paths. */
 export function gitWorkingChanges(root: string): Promise<GitFileChange[]> {
   return coreClient.repoStatus(root);

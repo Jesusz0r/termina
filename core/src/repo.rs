@@ -8,8 +8,8 @@ use git2::{ErrorCode, ObjectFormat, Oid, Repository, RepositoryOpenFlags, Status
 use serde_json::{Value, json};
 
 use crate::util::{
-    missing_path, normalize_system_alias_path, open_repo, require_utf8_git_path,
-    require_utf8_path_bytes, require_utf8_rel_path, s,
+    has_git_segment, is_safe_relative, missing_path, normalize_system_alias_path, open_repo,
+    require_utf8_git_path, require_utf8_path_bytes, require_utf8_rel_path, s,
 };
 use crate::{
     GitTreeBudget, PROMOTION_DIRECTORY_MAX_DEPTH, PROMOTION_PATH_MAX_BYTES, READ_BLOB_MAX_BYTES,
@@ -316,10 +316,42 @@ pub(crate) fn op_ls_ignored(req: &Value) -> Result<Value, String> {
     Ok(json!({ "paths": paths }))
 }
 
+pub(crate) fn op_git_check_ignored(req: &Value) -> Result<Value, String> {
+    let root = PathBuf::from(s(req, "root")?);
+    let raw_paths = req
+        .get("paths")
+        .and_then(Value::as_array)
+        .ok_or("missing paths array")?;
+    if raw_paths.len() > crate::PROMOTION_COMPONENT_ARRAY_MAX_ENTRIES {
+        return Err("git-check-ignored paths exceed the bound".to_string());
+    }
+    let mut candidates = Vec::with_capacity(raw_paths.len());
+    for entry in raw_paths {
+        let rel = entry.as_str().ok_or("git-check-ignored path must be a string")?;
+        if !is_safe_relative(rel) || has_git_segment(rel) || rel.len() > PROMOTION_PATH_MAX_BYTES {
+            return Err(format!("unsafe git-check-ignored path: {rel}"));
+        }
+        candidates.push(rel.to_string());
+    }
+    let repo = open_repo(&root)?;
+    let mut ignored = Vec::new();
+    for rel in candidates {
+        if repo
+            .is_path_ignored(std::path::Path::new(&rel))
+            .map_err(|e| e.to_string())?
+        {
+            ignored.push(rel);
+        }
+    }
+    Ok(json!({ "ignored": ignored }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{canonical_git_workdir, git_marker_present};
     use crate::test_fixture::TestTempDir;
+    use git2::Repository;
+    use serde_json::json;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
@@ -364,5 +396,41 @@ mod tests {
             err.contains("inspect Git marker failed"),
             "expected inspect error, got {err}"
         );
+    }
+
+    #[test]
+    fn git_check_ignored_returns_only_ignored_paths_and_rejects_unsafe_paths() {
+        let fixture = TestTempDir::new("git-check-ignored");
+        let root = fixture.path();
+        Repository::init(root).expect("init repo");
+        fs::write(root.join(".gitignore"), "target/\n**/node_modules/\n").expect("write gitignore");
+        fs::create_dir_all(root.join("target")).expect("create target");
+        fs::create_dir_all(root.join("packages/app/node_modules")).expect("create nested node_modules");
+        fs::create_dir_all(root.join("src")).expect("create src");
+        fs::write(root.join("src/main.rs"), "fn main() {}\n").expect("write main");
+
+        let response = super::op_git_check_ignored(&json!({
+            "root": root,
+            "paths": ["target", "packages/app/node_modules", "src/main.rs", "absent"]
+        }))
+        .expect("git-check-ignored succeeds");
+        assert_eq!(
+            response["ignored"],
+            json!(["target", "packages/app/node_modules"])
+        );
+
+        let traversal = super::op_git_check_ignored(&json!({
+            "root": root,
+            "paths": ["../escape"]
+        }))
+        .expect_err("path traversal must fail");
+        assert!(traversal.contains("unsafe"), "unexpected error: {traversal}");
+
+        let git_path = super::op_git_check_ignored(&json!({
+            "root": root,
+            "paths": [".git/config"]
+        }))
+        .expect_err(".git path must fail");
+        assert!(git_path.contains("unsafe"), "unexpected error: {git_path}");
     }
 }

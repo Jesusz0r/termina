@@ -29,6 +29,20 @@ function parseArtifact(value: unknown): { path: string; error: string } | null {
   return { path, error };
 }
 
+function parseClonedRuntimePaths(value: unknown): string[] | undefined | null {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > 64) return null;
+  const parsed: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string" || entry.length === 0 || entry.length > 512) return null;
+    if (entry.startsWith("/") || entry.endsWith("/") || entry.includes("\\") || entry.includes("\0")) return null;
+    const parts = entry.split("/");
+    if (parts.some((p) => !p || p === "." || p === ".." || p === ".git")) return null;
+    parsed.push(entry);
+  }
+  return parsed;
+}
+
 /** Parse only a complete manifest shape; null is deliberately fail-closed. */
 export function parseComparisonManifest(value: unknown): ComparisonManifest | null {
   if (!isRecord(value)) return null;
@@ -68,7 +82,19 @@ export function parseComparisonManifest(value: unknown): ComparisonManifest | nu
   if (status === "complete" && (count !== expectedCandidates || uncertainSessionArtifacts.length > 0)) return null;
   if (status === "uncertain" && uncertainSessionArtifacts.length === 0) return null;
   if (session && expectedCandidates !== 1) return null;
-  return { id, sourceRunId, ...(session ? { session } : {}), createdAt, status, expectedCandidates, candidates, uncertainSessionArtifacts };
+  const clonedRuntimePaths = parseClonedRuntimePaths(value.clonedRuntimePaths);
+  if (clonedRuntimePaths === null) return null;
+  return {
+    id,
+    sourceRunId,
+    ...(session ? { session } : {}),
+    createdAt,
+    status,
+    expectedCandidates,
+    candidates,
+    uncertainSessionArtifacts,
+    ...(clonedRuntimePaths && clonedRuntimePaths.length > 0 ? { clonedRuntimePaths } : {}),
+  };
 }
 
 export function comparisonManifestFor(cmp: ComparisonState, status: ComparisonManifestStatus = "creating"): ComparisonManifest {
@@ -88,5 +114,6 @@ export function comparisonManifestFor(cmp: ComparisonState, status: ComparisonMa
     expectedCandidates: cmp.expectedCandidates,
     candidates,
     uncertainSessionArtifacts: [...cmp.uncertainSessionArtifacts],
+    ...(cmp.clonedRuntimePaths.length > 0 ? { clonedRuntimePaths: [...cmp.clonedRuntimePaths] } : {}),
   };
 }

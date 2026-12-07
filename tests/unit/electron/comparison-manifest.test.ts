@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { parseComparisonManifest } from "../../../electron/worldlines/comparison-manifest.ts";
+import { comparisonManifestFor, parseComparisonManifest } from "../../../electron/worldlines/comparison-manifest.ts";
+import type { ComparisonState } from "../../../electron/worldlines/types.ts";
 
 const path = join(tmpdir(), "termina-manifest-candidate");
 const candidate = { pid: null, lstart: null, paths: [path] };
@@ -53,5 +54,85 @@ describe("comparison manifest parser", () => {
     expect(parseComparisonManifest({ ...manifest, candidates: [] })).toBeNull();
     expect(parseComparisonManifest({ ...manifest, uncertainSessionArtifacts: [{ path: "relative", error: "failure" }] })).toBeNull();
     expect(parseComparisonManifest({ ...manifest, uncertainSessionArtifacts: [{ path, error: "" }] })).toBeNull();
+  });
+
+  it("round-trips valid clonedRuntimePaths, omits when absent, and rejects unsafe entries", () => {
+    const cmpState: ComparisonState = {
+      id: manifest.id,
+      dir: path,
+      templateDir: join(path, "template"),
+      sourceRunId: manifest.sourceRunId,
+      sourceGitDir: join(path, ".git"),
+      primaryRoot: path,
+      baseCommit: "base",
+      baseStateId: "base",
+      model: null,
+      thinkingLevel: null,
+      engine: "core",
+      expectedCandidates: 1,
+      clonedRuntimePaths: ["node_modules", "target", "packages/app/node_modules"],
+      clonedRuntimeCowPaths: ["node_modules", "target", "packages/app/node_modules"],
+      uncertainSessionArtifacts: [],
+      manifestWriteFailed: false,
+      teardownPromise: null,
+      removeUncertainRequested: false,
+      createdAt: manifest.createdAt,
+      candidates: new Map([
+        ["A", {
+          label: "A",
+          role: "reference",
+          dir: path,
+          supportDir: path,
+          homeDir: path,
+          sessionDir: path,
+          eventsDir: path,
+          tmpDir: path,
+          cacheDir: path,
+          profilePath: path,
+          sessionFile: null,
+          comparisonBaseStateId: "base",
+          promotionBaseStateId: "base",
+          headStateId: null,
+          headCommit: Promise.resolve(),
+          terminalId: null,
+          pid: null,
+          lstart: null,
+          state: "creating",
+          version: 1,
+          error: null,
+        }],
+      ]),
+      phase: "creating",
+      error: null,
+    };
+    const withRuntime = comparisonManifestFor(cmpState);
+    expect(withRuntime.clonedRuntimePaths).toEqual(["node_modules", "target", "packages/app/node_modules"]);
+    expect(parseComparisonManifest(withRuntime)?.clonedRuntimePaths).toEqual([
+      "node_modules",
+      "target",
+      "packages/app/node_modules",
+    ]);
+    expect(comparisonManifestFor({ ...cmpState, clonedRuntimePaths: [] }).clonedRuntimePaths).toBeUndefined();
+    expect(parseComparisonManifest(manifest)?.clonedRuntimePaths).toBeUndefined();
+
+    for (const bad of [
+      "../escape",
+      "a/../b",
+      ".git",
+      "packages/.git/hooks",
+      "/abs/node_modules",
+      "node_modules\\bin",
+      "",
+      42,
+    ]) {
+      expect(parseComparisonManifest({ ...manifest, clonedRuntimePaths: [bad] })).toBeNull();
+    }
+    expect(parseComparisonManifest({ ...manifest, clonedRuntimePaths: "node_modules" })).toBeNull();
+    expect(
+      parseComparisonManifest({
+        ...manifest,
+        clonedRuntimePaths: Array.from({ length: 65 }, (_, i) => `pkg-${i}/node_modules`),
+      }),
+    ).toBeNull();
   });
 });

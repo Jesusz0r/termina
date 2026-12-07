@@ -16,6 +16,7 @@ use crate::promotion_files::{
     promotion_cleanup_same_namespace_identity, promotion_rename_unsupported,
 };
 use crate::store::FileIdentity;
+use crate::util::missing_path;
 use crate::util::read_link_at;
 use crate::util::{open_at, s, stat_at, stat_file};
 
@@ -23,6 +24,7 @@ use super::cleanup::{
     create_promotion_quarantine_container, promotion_quarantine_usage,
     validate_promotion_cleanup_tree,
 };
+use super::unlink::promotion_remove_tree_contents_bounded;
 
 pub(crate) fn op_promotion_bound_remove_tree(req: &Value) -> Result<Value, String> {
     let (root, root_identity, _capability) =
@@ -285,4 +287,133 @@ pub(crate) fn op_promotion_bound_remove_tree(req: &Value) -> Result<Value, Strin
             "quarantineName": quarantine_name.to_string_lossy(),
         }
     }))
+}
+
+/// Remove a cloned runtime dependency directory directly via bound root descriptors
+/// before normal quarantine cleanup so dependency caches do not blow the quarantine
+/// entry ceiling.  Idempotent when the path is already absent; rejects symlinks.
+pub(crate) fn op_promotion_bound_unlink_runtime(req: &Value) -> Result<Value, String> {
+    let (root, _root_identity, _capability) =
+        open_promotion_bound_root(req, "root", "rootIdentity", "rootCapability")?;
+    let components = promotion_components_for(req, "components")?;
+    let mut parent = root
+        .try_clone()
+        .map_err(|error| format!("clone runtime unlink root failed: {error}"))?;
+    for (index, (_, component)) in components.iter().enumerate().take(components.len() - 1) {
+        match open_at(
+            parent.as_raw_fd(),
+            component,
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        ) {
+            Ok(next) => parent = next,
+            Err(error) if missing_path(&error) => return Ok(json!({ "result": { "removed": false } })),
+            Err(error) => {
+                return Err(format!(
+                    "open runtime unlink component {index} failed: {error}"
+                ));
+            }
+        }
+    }
+    let (leaf_str, leaf) = components.last().expect("non-empty components");
+    let leaf_stat = match stat_at(parent.as_raw_fd(), leaf) {
+        Ok(stat) => stat,
+        Err(error) if missing_path(&error) => return Ok(json!({ "result": { "removed": false } })),
+        Err(error) => return Err(format!("stat runtime unlink leaf failed: {error}")),
+    };
+    if !leaf_stat.is_dir() || leaf_stat.is_symlink() {
+        return Err("runtime unlink target is not a regular directory".to_string());
+    }
+    let child = match open_at(
+        parent.as_raw_fd(),
+        leaf,
+        libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+    ) {
+        Ok(file) => file,
+        Err(error) if missing_path(&error) => return Ok(json!({ "result": { "removed": false } })),
+        Err(error) => return Err(format!("open runtime unlink leaf failed: {error}")),
+    };
+    let child_identity = stat_file(&child)
+        .map_err(|error| format!("fstat runtime unlink leaf failed: {error}"))?;
+    if child_identity != leaf_stat || !child_identity.is_dir() || child_identity.is_symlink() {
+        return Err("runtime unlink target changed while opening".to_string());
+    }
+    promotion_remove_tree_contents_bounded(
+        &child,
+        req,
+        leaf_str,
+        crate::PROMOTION_COPY_TREE_MAX_ENTRIES,
+        u64::MAX,
+    )?;
+    let before_unlink = stat_at(parent.as_raw_fd(), leaf)
+        .map_err(|error| format!("stat runtime unlink leaf failed: {error}"))?;
+    if !promotion_cleanup_same_namespace_identity(before_unlink, child_identity) {
+        return Err("runtime unlink target changed before unlink".to_string());
+    }
+    crate::promote_fs::promotion_unlink_at_field(parent.as_raw_fd(), leaf, true, leaf_str)?;
+    Ok(json!({ "result": { "removed": true } }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::promote_fs::{PromotionIdentity, issue_promotion_root_capability};
+    use crate::test_fixture::TestTempDir;
+    use serde_json::json;
+    use std::fs;
+    use std::os::unix::fs::{MetadataExt, symlink};
+
+    #[test]
+    fn bound_unlink_runtime_removes_tree_is_idempotent_and_rejects_symlinks() {
+        let fixture = TestTempDir::new("bound-unlink-runtime");
+        let root = fixture.path();
+        fs::create_dir_all(root.join("packages/app/node_modules/pkg")).expect("create tree");
+        fs::write(root.join("packages/app/node_modules/pkg/index.js"), b"dep").expect("write dep");
+        fs::write(root.join("packages/app/keep.txt"), b"keep").expect("write keep");
+        symlink(root.join("packages/app"), root.join("packages/app/link_nm")).expect("create link");
+
+        let meta = fs::metadata(root).expect("stat root");
+        let identity = PromotionIdentity {
+            dev: meta.dev(),
+            ino: meta.ino(),
+        };
+        let cap = issue_promotion_root_capability(&root.to_string_lossy(), identity)
+            .expect("issue root cap");
+        let id_json = json!({ "dev": identity.dev.to_string(), "ino": identity.ino.to_string() });
+
+        let removed = op_promotion_bound_unlink_runtime(&json!({
+            "root": root,
+            "rootIdentity": id_json,
+            "rootCapability": cap,
+            "components": ["packages", "app", "node_modules"],
+        }))
+        .expect("unlink runtime succeeds");
+        assert_eq!(removed["result"]["removed"], json!(true));
+        assert!(!root.join("packages/app/node_modules").exists());
+        assert_eq!(
+            fs::read(root.join("packages/app/keep.txt")).expect("read keep"),
+            b"keep"
+        );
+
+        let missing = op_promotion_bound_unlink_runtime(&json!({
+            "root": root,
+            "rootIdentity": id_json,
+            "rootCapability": cap,
+            "components": ["packages", "app", "node_modules"],
+        }))
+        .expect("missing unlink runtime is idempotent");
+        assert_eq!(missing["result"]["removed"], json!(false));
+
+        let symlink_err = op_promotion_bound_unlink_runtime(&json!({
+            "root": root,
+            "rootIdentity": id_json,
+            "rootCapability": cap,
+            "components": ["packages", "app", "link_nm"],
+        }))
+        .expect_err("symlink unlink runtime must fail closed");
+        assert!(!symlink_err.is_empty());
+        assert_eq!(
+            fs::read(root.join("packages/app/keep.txt")).expect("keep still intact"),
+            b"keep"
+        );
+    }
 }

@@ -11,7 +11,7 @@ use crate::promote_fs::{
     promotion_test_pause, promotion_write_all,
 };
 use crate::promotion_files::promotion_cleanup_same_namespace_identity;
-use crate::util::{open_at_mode, s, stat_at, stat_file};
+use crate::util::{has_git_segment, is_safe_relative, open_at_mode, s, stat_at, stat_file};
 use git2::{ErrorCode, RepositoryInitOptions, RepositoryOpenFlags};
 use git2::{Oid, Repository, Signature};
 use serde_json::{Value, json};
@@ -141,6 +141,24 @@ pub(crate) fn op_apply_state(req: &Value) -> Result<Value, String> {
                 .collect()
         })
         .unwrap_or_default();
+    let preserve_rel: Vec<String> = match req.get("preserveRelPaths") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(items)) => {
+            if items.len() > crate::PROMOTION_COMPONENT_ARRAY_MAX_ENTRIES {
+                return Err("preserveRelPaths exceeds bound".to_string());
+            }
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                let rel = item.as_str().ok_or("preserveRelPaths entry must be a string")?;
+                if !is_safe_relative(rel) || has_git_segment(rel) {
+                    return Err(format!("unsafe preserveRelPaths entry: {rel}"));
+                }
+                out.push(rel.to_string());
+            }
+            out
+        }
+        Some(_) => return Err("preserveRelPaths must be an array".to_string()),
+    };
 
     // Candidate roots are allocated/bound by the native caller.  There is no
     // pathname-only apply-state path: a missing identity is a protocol error.
@@ -158,6 +176,7 @@ pub(crate) fn op_apply_state(req: &Value) -> Result<Value, String> {
             &target,
             target_identity,
             &preserve_top,
+            &preserve_rel,
             req,
         )?;
 
@@ -242,6 +261,7 @@ pub(crate) fn op_template(req: &Value) -> Result<Value, String> {
             &target,
             target_identity,
             &[],
+            &[],
             req,
         )?;
 
@@ -278,6 +298,7 @@ mod tests {
     use super::commit_index_if_changed;
     use crate::test_fixture::TestTempDir;
     use git2::Repository;
+    use serde_json::{Value, json};
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -336,5 +357,112 @@ mod tests {
             err.contains("HEAD tree is unreadable") || err.contains("HEAD commit is unreadable"),
             "expected unreadable HEAD, got {err}"
         );
+    }
+
+    fn merge_json(base: Value, extra: Value) -> Value {
+        let mut map = base.as_object().cloned().expect("base json object");
+        for (k, v) in extra.as_object().cloned().expect("extra json object") {
+            map.insert(k, v);
+        }
+        Value::Object(map)
+    }
+
+    #[test]
+    fn apply_state_preserves_runtime_rel_paths_and_rejects_unsafe_entries() {
+        let source = RepoFixture::new();
+        stage_file(&source.repo, &source.path, "a.txt", b"hello\n");
+        commit_index_if_changed(&source.repo, "initial").expect("seed commit");
+
+        let store_dir = TestTempDir::new("apply-preserve-store");
+        let lifecycle = crate::store_ops::op_store_create(&json!({
+            "storeDir": store_dir.path(),
+            "sourceGitDir": source.path.join(".git"),
+            "objectFormat": "sha1",
+        }))
+        .expect("create snapshot store");
+
+        let captured = crate::capture::op_capture(&merge_json(
+            lifecycle.clone(),
+            json!({
+                "sourceRoot": source.path,
+                "sourceGitDir": source.path.join(".git"),
+                "storeDir": store_dir.path(),
+                "objectFormat": "sha1",
+            }),
+        ))
+        .expect("capture source state");
+        let state_id = captured["state"]["commit"]
+            .as_str()
+            .expect("state commit")
+            .to_string();
+
+        let target_dir = TestTempDir::new("apply-preserve-target");
+        Repository::init(target_dir.path()).expect("init target repo");
+        fs::write(target_dir.path().join("stale.txt"), b"remove-me").expect("write stale");
+        fs::create_dir_all(target_dir.path().join("target/debug")).expect("create target/debug");
+        fs::write(target_dir.path().join("target/debug/bin"), b"compiled").expect("write target bin");
+        fs::create_dir_all(target_dir.path().join("packages/app/node_modules/pkg"))
+            .expect("create nested node_modules");
+        fs::write(
+            target_dir.path().join("packages/app/node_modules/pkg/index.js"),
+            b"module.exports = 1;\n",
+        )
+        .expect("write nested package");
+
+        let meta = fs::metadata(target_dir.path()).expect("stat target root");
+        let identity = crate::promote_fs::PromotionIdentity {
+            dev: std::os::unix::fs::MetadataExt::dev(&meta),
+            ino: std::os::unix::fs::MetadataExt::ino(&meta),
+        };
+        let target_str = target_dir.path().to_string_lossy().into_owned();
+        let cap = crate::promote_fs::issue_promotion_root_capability(&target_str, identity)
+            .expect("issue target cap");
+        let id_json = json!({ "dev": identity.dev.to_string(), "ino": identity.ino.to_string() });
+
+        super::op_apply_state(&merge_json(
+            lifecycle.clone(),
+            json!({
+                "storeDir": store_dir.path(),
+                "objectFormat": "sha1",
+                "stateId": state_id,
+                "targetDir": target_str,
+                "boundRootIdentity": id_json,
+                "boundRootCapability": cap,
+                "preserveRelPaths": ["target", "packages/app/node_modules"],
+            }),
+        ))
+        .expect("apply-state with preserveRelPaths succeeds");
+
+        assert_eq!(
+            fs::read(target_dir.path().join("a.txt")).expect("read applied a.txt"),
+            b"hello\n"
+        );
+        assert!(!target_dir.path().join("stale.txt").exists(), "stale file must be removed");
+        assert_eq!(
+            fs::read(target_dir.path().join("target/debug/bin")).expect("target preserved"),
+            b"compiled"
+        );
+        assert_eq!(
+            fs::read(target_dir.path().join("packages/app/node_modules/pkg/index.js"))
+                .expect("nested node_modules preserved"),
+            b"module.exports = 1;\n"
+        );
+
+        for bad in ["../escape", ".git/config"] {
+            let err = super::op_apply_state(&merge_json(
+                lifecycle.clone(),
+                json!({
+                    "storeDir": store_dir.path(),
+                    "objectFormat": "sha1",
+                    "stateId": state_id,
+                    "targetDir": target_str,
+                    "boundRootIdentity": id_json,
+                    "boundRootCapability": cap,
+                    "preserveRelPaths": [bad],
+                }),
+            ))
+            .expect_err("unsafe preserveRelPaths entry must fail closed");
+            assert!(err.contains("unsafe preserveRelPaths"), "unexpected error: {err}");
+        }
     }
 }

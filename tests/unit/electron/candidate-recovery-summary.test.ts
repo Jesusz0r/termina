@@ -19,7 +19,7 @@ function fixture() {
     id: "comparison", dir: "/worlds/comparison", templateDir: "/worlds/comparison/template",
     sourceRunId: "run", sourceGitDir: "/primary/.git", primaryRoot: "/primary",
     baseCommit: "base-commit", baseStateId: "base", model: null, thinkingLevel: null, engine: "core",
-    expectedCandidates: 1, uncertainSessionArtifacts: [], manifestWriteFailed: false,
+    expectedCandidates: 1, clonedRuntimePaths: [], clonedRuntimeCowPaths: [], uncertainSessionArtifacts: [], manifestWriteFailed: false,
     teardownPromise: null, removeUncertainRequested: false, createdAt: 1,
     candidates: new Map([["A", candidate]]), phase: "running", error: null,
   };

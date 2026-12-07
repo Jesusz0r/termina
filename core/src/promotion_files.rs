@@ -6,7 +6,9 @@ mod read;
 mod rename;
 mod write;
 
-pub(crate) use bound_copy::{op_promotion_bound_copy_file, op_promotion_bound_copy_tree};
+pub(crate) use bound_copy::{
+    op_promotion_bound_clone_tree, op_promotion_bound_copy_file, op_promotion_bound_copy_tree,
+};
 pub(crate) use dirs::{
     op_promotion_bound_ensure_directory, op_promotion_bound_list_directories,
     op_promotion_bound_list_entries, op_promotion_bound_open_directory,

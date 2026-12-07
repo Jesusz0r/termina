@@ -213,6 +213,8 @@ async function makeFixture(opts: {
     thinkingLevel: null,
     engine: "core",
     expectedCandidates: 1,
+    clonedRuntimePaths: [],
+    clonedRuntimeCowPaths: [],
     uncertainSessionArtifacts: [],
     manifestWriteFailed: false,
     teardownPromise: null,

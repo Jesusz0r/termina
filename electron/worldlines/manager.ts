@@ -13,6 +13,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { buildSandboxProfile, candidateSandboxLaunch, sandboxScratchDirs, type SandboxPaths } from "../sandbox.js";
 import {
   SnapshotStore,
+  boundPromotionCloneTree,
   boundPromotionCopyTree,
   boundPromotionCreateDirectory,
   boundPromotionInstallDirectory,
@@ -20,14 +21,17 @@ import {
   boundPromotionPrepareDirectory,
   boundPromotionRemoveTree,
   boundPromotionTransition,
+  boundPromotionUnlinkRuntime,
   boundPromotionWriteFile,
   captureRootInRepo,
+  gitCheckIgnored,
   gitCommitFile,
   gitCommonDir,
   gitHead,
   gitIgnoredFiles,
   gitTopLevel,
   gitWorkingChanges,
+  platformHasCopyOnWrite,
   type BoundPromotionExpectedLeaf,
   type PromotionFsIdentity,
 } from "../worldline-git.js";
@@ -95,6 +99,7 @@ import {
   createSnapshotTemplateDirectory,
   ensureBoundChildDirectory,
   ensureBoundDirectory,
+  ensureBoundRelativeDirectory,
   isMaterializedPromotionState,
   isRestorablePromotionState,
   materializePromotionDirectoryPlan,
@@ -155,6 +160,10 @@ import {
   MAX_UNCERTAIN_SCAN_WORK_BYTES,
   MAX_WORLDLINE_FILE_BYTES,
   PROMOTION_JOURNAL_CHECKPOINT_PATHS,
+  COW_RUNTIME_ALLOWLIST,
+  MAX_MONOREPO_RUNTIME_DIRS,
+  MAX_MONOREPO_SCAN_DEPTH,
+  MONOREPO_RUNTIME_DIR,
   RUNTIME_ALLOWLIST,
 } from "./limits.js";
 /** Core is the only engine. A missing engine fails closed as non-core. */
@@ -796,7 +805,7 @@ export class WorldlineManager {
       await this.cloneCandidates(ncmp);
       // The reference A receives the candidate head state.
       if (!nA.rootBinding) throw new Error("challenge reference candidate is not natively bound");
-      await store.applyState({ stateId: wHead.commit, targetDir: nA.dir, preserveTopLevel: RUNTIME_ALLOWLIST, boundRootIdentity: promotionIdentityOf(nA.rootBinding) });
+      await store.applyState({ stateId: wHead.commit, targetDir: nA.dir, preserveTopLevel: RUNTIME_ALLOWLIST, preserveRelPaths: ncmp.clonedRuntimePaths, boundRootIdentity: promotionIdentityOf(nA.rootBinding) });
       // A's session continues from the candidate leaf; B's session branches
       // at the pre-task anchor (the original run's prompt parent).
       if (!cand.sessionFile) throw new Error("could not fork the reference session");
@@ -865,9 +874,12 @@ export class WorldlineManager {
       const ignored = await gitIgnoredFiles(cand.dir);
       let count = 0;
       let bytes = 0;
+      const ignoredRuntimeSet = new Set(cmp.clonedRuntimePaths);
       for (const p of ignored) {
         if (!p || count >= MAX_IGNORED_FILES || bytes >= MAX_IGNORED_BYTES) continue;
-        if (RUNTIME_ALLOWLIST.includes(p.split(/[\\/]/)[0])) continue;
+        const normalized = p.replace(/\\/g, "/");
+        if (RUNTIME_ALLOWLIST.includes(normalized.split("/")[0]!)) continue;
+        if ([...ignoredRuntimeSet].some((rt) => normalized === rt || normalized.startsWith(`${rt}/`))) continue;
         count++;
         try {
           bytes = Math.min(MAX_IGNORED_BYTES, bytes + (await diskFs.lstat(join(cand.dir, p))).size);
@@ -1215,13 +1227,18 @@ export class WorldlineManager {
       cmp.primaryRoot = store.sourceRoot;
       await this.buildTemplate(cmp, store, run);
       // Saturates at the limit; +1 distinguishes "at cap" from "over cap".
-      const templateBytes = await measurePromotionTreeBytes(cmp.templateDir, BigInt(MAX_TEMPLATE_BYTES) + 1n);
+      const cowSkip = cmp.clonedRuntimeCowPaths.length > 0 ? new Set(cmp.clonedRuntimeCowPaths) : undefined;
+      const templateBytes = cowSkip
+        ? await measurePromotionTreeBytes(cmp.templateDir, BigInt(MAX_TEMPLATE_BYTES) + 1n, cowSkip)
+        : await measurePromotionTreeBytes(cmp.templateDir, BigInt(MAX_TEMPLATE_BYTES) + 1n);
       if (templateBytes > BigInt(MAX_TEMPLATE_BYTES)) {
         throw new Error(`the comparison template exceeds the 2 GB budget (${(Number(templateBytes) / 1e9).toFixed(1)} GB)`);
       }
       await this.cloneCandidates(cmp);
       await this.applySettledToA(cmp, store, run);
-      const aBytes = await measurePromotionTreeBytes(cmp.candidates.get("A")!.dir, BigInt(MAX_CANDIDATE_BYTES) + 1n);
+      const aBytes = cowSkip
+        ? await measurePromotionTreeBytes(cmp.candidates.get("A")!.dir, BigInt(MAX_CANDIDATE_BYTES) + 1n, cowSkip)
+        : await measurePromotionTreeBytes(cmp.candidates.get("A")!.dir, BigInt(MAX_CANDIDATE_BYTES) + 1n);
       if (aBytes > BigInt(MAX_CANDIDATE_BYTES)) {
         throw new Error(`candidate A exceeds the 1 GB budget (${(Number(aBytes) / 1e9).toFixed(1)} GB)`);
       }
@@ -1289,6 +1306,8 @@ export class WorldlineManager {
       manifestWriteFailed: false,
       teardownPromise: null,
       removeUncertainRequested: false,
+      clonedRuntimePaths: [],
+      clonedRuntimeCowPaths: [],
       createdAt,
       candidates: new Map(),
       phase: "creating",
@@ -1366,51 +1385,139 @@ export class WorldlineManager {
     // The template repo has exactly one commit ("termina base"). Its SHA
     // is the shared comparison base for both candidates.
     cmp.baseCommit = baseCommit;
-    // Copy the fixed runtime allowlist into the template.
+    // Clone or copy ignored runtime dependencies into the template.
     const sourceRoot = this.primaryRootBinding;
     if (!sourceRoot) throw new Error("primary root is not natively bound");
+    const runtimeEntries: Array<{ relPath: string; allowFallbackCopy: boolean }> = [];
     for (const name of RUNTIME_ALLOWLIST) {
-      const sourcePlan = await boundPromotionPrepareDirectory({
-        root: sourceRoot.path,
-        rootIdentity: promotionIdentityOf(sourceRoot),
-        components: [name],
-        allowMissing: true,
-      });
-      if (!sourcePlan.identity) continue;
-      const sourceBinding: BoundPromotionDirectory = {
-        path: join(sourceRoot.path, name),
-        dev: sourcePlan.identity.dev,
-        ino: sourcePlan.identity.ino,
-        capability: sourcePlan.identity.capability,
-      };
-      const destinationBinding = await ensureBoundChildDirectory(templateBinding, name, true);
-      await boundPromotionCopyTree({
-        sourceRoot: sourceBinding.path,
-        sourceRootIdentity: promotionIdentityOf(sourceBinding),
-        destinationRoot: destinationBinding.path,
-        destinationRootIdentity: promotionIdentityOf(destinationBinding),
-        maxBytes: MAX_TEMPLATE_BYTES,
-      });
+      try {
+        const info = await lstatPath(join(sourceRoot.path, name), { bigint: true });
+        if (info.isDirectory() && !info.isSymbolicLink()) runtimeEntries.push({ relPath: name, allowFallbackCopy: true });
+      } catch {
+        /* absent */
+      }
+    }
+    if (platformHasCopyOnWrite()) {
+      const cowExtra = await this.discoverExtraCowRuntimeDirs(sourceRoot.path);
+      for (const relPath of cowExtra) runtimeEntries.push({ relPath, allowFallbackCopy: false });
+    }
+    let cowSupportedOnVolume = platformHasCopyOnWrite();
+    for (const entry of runtimeEntries) {
+      if (!entry.allowFallbackCopy && !cowSupportedOnVolume) continue;
+      const components = entry.relPath.split("/");
+      // Never collide if the repo actually tracked files under this path.
+      const existsInTemplate = await lstatPath(join(cmp.templateDir, ...components)).then(() => true, () => false);
+      if (existsInTemplate) continue;
+      const destParent = components.length > 1
+        ? await ensureBoundRelativeDirectory(templateBinding, components.slice(0, -1), "template runtime parent")
+        : templateBinding;
+      try {
+        const cloned = await boundPromotionCloneTree({
+          sourceRoot: sourceRoot.path,
+          sourceRootIdentity: promotionIdentityOf(sourceRoot),
+          sourceComponents: components,
+          destinationRoot: destParent.path,
+          destinationRootIdentity: promotionIdentityOf(destParent),
+          destinationComponents: [components.at(-1)!],
+          maxBytes: MAX_TEMPLATE_BYTES,
+          durability: "ephemeral",
+          allowFallbackCopy: entry.allowFallbackCopy,
+        });
+        cmp.clonedRuntimePaths.push(entry.relPath);
+        if (cloned.mode === "clonefile") {
+          cmp.clonedRuntimeCowPaths.push(entry.relPath);
+        } else {
+          cowSupportedOnVolume = false;
+        }
+      } catch (err) {
+        if (!entry.allowFallbackCopy) {
+          cowSupportedOnVolume = false;
+          continue;
+        }
+        throw err;
+      }
+    }
+    if (cmp.clonedRuntimePaths.length > 0 && cmp.rootBinding) {
+      try {
+        const loaded = await readComparisonManifestBound(cmp.rootBinding, cmp.manifestLeaf);
+        loaded.manifest.clonedRuntimePaths = [...cmp.clonedRuntimePaths];
+        cmp.manifestLeaf = await writeComparisonManifestBound(cmp.rootBinding, loaded.manifest, loaded.leaf);
+      } catch {
+        cmp.manifestWriteFailed = true;
+      }
     }
   }
 
-  /** CoW clone the template into A and B when the volume supports it. */
+  /** Discover extra gitignored runtime trees (`target/` and depth 1–2 monorepo `node_modules`). */
+  private async discoverExtraCowRuntimeDirs(primaryRoot: string): Promise<string[]> {
+    const candidates: string[] = [];
+    for (const name of COW_RUNTIME_ALLOWLIST) {
+      if (RUNTIME_ALLOWLIST.includes(name)) continue;
+      try {
+        const info = await lstatPath(join(primaryRoot, name), { bigint: true });
+        if (info.isDirectory() && !info.isSymbolicLink()) candidates.push(name);
+      } catch {
+        /* absent */
+      }
+    }
+    const queue: Array<{ abs: string; rel: string; depth: number }> = [{ abs: primaryRoot, rel: "", depth: 0 }];
+    while (queue.length > 0 && candidates.length < MAX_MONOREPO_RUNTIME_DIRS) {
+      const current = queue.shift()!;
+      if (current.depth > MAX_MONOREPO_SCAN_DEPTH) continue;
+      let entries;
+      try {
+        entries = await diskFs.readdir(current.abs, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        if (entry.name === ".git" || COW_RUNTIME_ALLOWLIST.includes(entry.name)) {
+          if (current.depth >= 1 && entry.name === MONOREPO_RUNTIME_DIR && candidates.length < MAX_MONOREPO_RUNTIME_DIRS) {
+            candidates.push(current.rel ? `${current.rel}/${entry.name}` : entry.name);
+          }
+          continue;
+        }
+        if (entry.name.startsWith(".")) continue;
+        if (current.depth < MAX_MONOREPO_SCAN_DEPTH) {
+          const childRel = current.rel ? `${current.rel}/${entry.name}` : entry.name;
+          queue.push({ abs: join(current.abs, entry.name), rel: childRel, depth: current.depth + 1 });
+        }
+      }
+    }
+    if (candidates.length === 0) return [];
+    try {
+      return await gitCheckIgnored(primaryRoot, candidates);
+    } catch {
+      return [];
+    }
+  }
+
+  /** Clone (APFS CoW when supported) or copy the template into A and B. */
   private async cloneCandidates(cmp: ComparisonState): Promise<void> {
     await refreshComparisonBindings(cmp);
     const template = cmp.templateBinding;
     const root = cmp.rootBinding;
     if (!template || !root) throw new Error("comparison roots are not natively bound");
     for (const cand of cmp.candidates.values()) {
-      const binding = await ensureBoundChildDirectory(root, cand.label, true);
+      const cloned = await boundPromotionCloneTree({
+        sourceRoot: root.path,
+        sourceRootIdentity: promotionIdentityOf(root),
+        sourceComponents: ["template"],
+        destinationRoot: root.path,
+        destinationRootIdentity: promotionIdentityOf(root),
+        destinationComponents: [cand.label],
+        maxBytes: MAX_CANDIDATE_BYTES,
+        durability: "ephemeral",
+      });
+      const binding: BoundPromotionDirectory = {
+        path: cand.dir,
+        dev: cloned.identity.dev,
+        ino: cloned.identity.ino,
+        capability: cloned.identity.capability,
+      };
       cand.rootBinding = binding;
       cand.rootIdentity = promotionIdentityOf(binding);
-      await boundPromotionCopyTree({
-        sourceRoot: template.path,
-        sourceRootIdentity: promotionIdentityOf(template),
-        destinationRoot: binding.path,
-        destinationRootIdentity: promotionIdentityOf(binding),
-        maxBytes: MAX_CANDIDATE_BYTES,
-      });
     }
   }
 
@@ -1419,7 +1526,7 @@ export class WorldlineManager {
     const a = cmp.candidates.get("A")!;
     await refreshComparisonBindings(cmp);
     if (!a.rootBinding) throw new Error("candidate A root is not natively bound");
-    await store.applyState({ stateId: run.settledStateId!, targetDir: a.dir, preserveTopLevel: RUNTIME_ALLOWLIST, boundRootIdentity: promotionIdentityOf(a.rootBinding) });
+    await store.applyState({ stateId: run.settledStateId!, targetDir: a.dir, preserveTopLevel: RUNTIME_ALLOWLIST, preserveRelPaths: cmp.clonedRuntimePaths, boundRootIdentity: promotionIdentityOf(a.rootBinding) });
   }
 
   /** Fork both session bundles through the session worker. */
@@ -1670,6 +1777,7 @@ export class WorldlineManager {
     }
     manifest.status = "uncertain";
     manifest.uncertainSessionArtifacts = [...cmp.uncertainSessionArtifacts];
+    if (cmp.clonedRuntimePaths.length > 0) manifest.clonedRuntimePaths = [...cmp.clonedRuntimePaths];
     try {
       cmp.manifestLeaf = await writeComparisonManifestBound(cmp.rootBinding!, manifest, expected);
     } catch {
@@ -1769,6 +1877,7 @@ export class WorldlineManager {
       manifest.candidates[cand.label] = { pid: cand.pid, lstart: cand.lstart, paths: [cand.dir, cand.supportDir] };
       if (manifest.session && cmp.primaryStateId) manifest.session.primaryStateId = cmp.primaryStateId;
       manifest.uncertainSessionArtifacts = [...cmp.uncertainSessionArtifacts];
+      if (cmp.clonedRuntimePaths.length > 0) manifest.clonedRuntimePaths = [...cmp.clonedRuntimePaths];
       manifest.status = manifest.uncertainSessionArtifacts.length > 0
         ? "uncertain"
         : Object.keys(manifest.candidates).length === cmp.expectedCandidates
@@ -2909,7 +3018,7 @@ export class WorldlineManager {
       const retainUncertainArtifacts = retainIndependent || (cmp.uncertainSessionArtifacts.length > 0 || cmp.manifestWriteFailed) && !cmp.removeUncertainRequested;
       let removed = false;
       if (!retainUncertainArtifacts) {
-        removed = await this.removeOwnedDir(cmp.dir).catch((cleanupError) => {
+        removed = await this.removeOwnedDir(cmp.dir, cmp.clonedRuntimePaths).catch((cleanupError) => {
           console.warn(`[worldlines] comparison cleanup retained: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`);
           return false;
         });
@@ -2931,7 +3040,7 @@ export class WorldlineManager {
   }
 
   /** Remove a worlds dir only when it is app-owned and canonical. */
-  private async removeOwnedDir(dir: string): Promise<boolean> {
+  private async removeOwnedDir(dir: string, clonedRuntimePaths: readonly string[] = []): Promise<boolean> {
     // All mutation must stay below the descriptor-bound physical root. The
     // configured pathname can be replaced after startup; resolving it here
     // would let cleanup inspect or mutate an unrelated replacement tree.
@@ -2978,6 +3087,17 @@ export class WorldlineManager {
     ) return false;
     const boundRoot = this.worldsRootBinding;
     if (!boundRoot || resolve(boundRoot.path) !== resolve(canonicalRoot)) return false;
+    for (const rel of clonedRuntimePaths) {
+      const relParts = rel.split("/").filter(Boolean);
+      if (relParts.length === 0) continue;
+      for (const area of ["template", "A", "B"]) {
+        await boundPromotionUnlinkRuntime({
+          root: canonicalRoot,
+          rootIdentity: promotionIdentityOf(boundRoot),
+          components: [...components, area, ...relParts],
+        }).catch(() => undefined);
+      }
+    }
     await boundPromotionRemoveTree({
       root: canonicalRoot,
       rootIdentity: promotionIdentityOf(boundRoot),
@@ -3046,6 +3166,8 @@ export class WorldlineManager {
       manifestWriteFailed: false,
       teardownPromise: null,
       removeUncertainRequested: false,
+      clonedRuntimePaths: manifest.clonedRuntimePaths ? [...manifest.clonedRuntimePaths] : [],
+      clonedRuntimeCowPaths: [],
       createdAt: manifest.createdAt,
       candidates,
       phase: "error",
@@ -3140,7 +3262,7 @@ export class WorldlineManager {
         continue;
       }
       if (manifest.status !== "complete" || manifest.uncertainSessionArtifacts.length > 0) continue;
-      await this.removeOwnedDir(canonicalDir).catch(() => undefined);
+      await this.removeOwnedDir(canonicalDir, manifest.clonedRuntimePaths).catch(() => undefined);
     }
   }
 

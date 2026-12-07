@@ -22,6 +22,12 @@ use crate::{PROMOTION_DIRECTORY_MAX_DEPTH, PROMOTION_PATH_MAX_BYTES};
 /// checked again after its bytes/name have been observed.  This is deliberately
 /// a native primitive: a TypeScript `cp -R` would discard the allocation
 /// capability and can follow a same-UID ancestor replacement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CopyDurability {
+    Strict,
+    Ephemeral,
+}
+
 pub(crate) struct PromotionCopyBudget {
     pub(crate) bytes: u64,
     pub(crate) entries: usize,
@@ -80,6 +86,7 @@ pub(crate) fn promotion_copy_tree_contents(
     destination: &fs::File,
     budget: &mut PromotionCopyBudget,
     relative: &str,
+    durability: CopyDurability,
 ) -> Result<(), String> {
     let root_work = u64::try_from(relative.len())
         .map_err(|_| "promotion tree copy root work accounting overflow")?
@@ -120,12 +127,14 @@ pub(crate) fn promotion_copy_tree_contents(
                     source_identity.mode & 0o777,
                     &frame.relative,
                 )?;
-                frame.destination.sync_all().map_err(|error| {
-                    format!(
-                        "sync promotion tree directory {} failed: {error}",
-                        frame.relative
-                    )
-                })?;
+                if durability == CopyDurability::Strict {
+                    frame.destination.sync_all().map_err(|error| {
+                        format!(
+                            "sync promotion tree directory {} failed: {error}",
+                            frame.relative
+                        )
+                    })?;
+                }
                 let source_after = stat_file(&frame.source).map_err(|error| {
                     format!(
                         "fstat promotion tree source {} failed: {error}",
@@ -154,12 +163,14 @@ pub(crate) fn promotion_copy_tree_contents(
                         frame.relative
                     ));
                 }
-                parent.destination.sync_all().map_err(|error| {
-                    format!(
-                        "sync promotion tree parent for {} failed: {error}",
-                        frame.relative
-                    )
-                })?;
+                if durability == CopyDurability::Strict {
+                    parent.destination.sync_all().map_err(|error| {
+                        format!(
+                            "sync promotion tree parent for {} failed: {error}",
+                            frame.relative
+                        )
+                    })?;
+                }
             }
             continue;
         };
@@ -274,16 +285,18 @@ pub(crate) fn promotion_copy_tree_contents(
                     "promotion tree symlink {child_relative} changed during copy"
                 ));
             }
-            stack
-                .last()
-                .expect("promotion copy frame exists")
-                .destination
-                .sync_all()
-                .map_err(|error| {
-                    format!(
-                        "sync promotion tree symlink parent for {child_relative} failed: {error}"
-                    )
-                })?;
+            if durability == CopyDurability::Strict {
+                stack
+                    .last()
+                    .expect("promotion copy frame exists")
+                    .destination
+                    .sync_all()
+                    .map_err(|error| {
+                        format!(
+                            "sync promotion tree symlink parent for {child_relative} failed: {error}"
+                        )
+                    })?;
+            }
             continue;
         }
         let mut source_file = open_at(
@@ -353,9 +366,11 @@ pub(crate) fn promotion_copy_tree_contents(
             source_identity.mode & 0o777,
             &child_relative,
         )?;
-        destination_file.sync_all().map_err(|error| {
-            format!("sync promotion tree destination file {child_relative} failed: {error}")
-        })?;
+        if durability == CopyDurability::Strict {
+            destination_file.sync_all().map_err(|error| {
+                format!("sync promotion tree destination file {child_relative} failed: {error}")
+            })?;
+        }
         let destination_after = stat_file(&destination_file).map_err(|error| {
             format!("fstat promotion tree destination file {child_relative} failed: {error}")
         })?;
@@ -373,14 +388,16 @@ pub(crate) fn promotion_copy_tree_contents(
         if copied != source_identity.len {
             return Err("promotion tree source file changed its length during copy".to_string());
         }
-        stack
-            .last()
-            .expect("promotion copy frame exists")
-            .destination
-            .sync_all()
-            .map_err(|error| {
-                format!("sync promotion tree parent for {child_relative} failed: {error}")
-            })?;
+        if durability == CopyDurability::Strict {
+            stack
+                .last()
+                .expect("promotion copy frame exists")
+                .destination
+                .sync_all()
+                .map_err(|error| {
+                    format!("sync promotion tree parent for {child_relative} failed: {error}")
+                })?;
+        }
     }
     Ok(())
 }

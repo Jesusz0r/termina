@@ -3,6 +3,10 @@
  * Recovery evidence is never auto-deleted; these bound admission and work.
  */
 export const RUNTIME_ALLOWLIST = ["node_modules", ".venv", "venv"];
+export const COW_RUNTIME_ALLOWLIST = ["node_modules", ".venv", "venv", "target"];
+export const MONOREPO_RUNTIME_DIR = "node_modules";
+export const MAX_MONOREPO_RUNTIME_DIRS = 32;
+export const MAX_MONOREPO_SCAN_DEPTH = 2;
 export const MAX_SESSION_BYTES = 64 * 1024 * 1024;
 export const MAX_PROMPT_BYTES = 20 * 1024 * 1024;
 export const MAX_TEMPLATE_BYTES = 2 * 1024 * 1024 * 1024;

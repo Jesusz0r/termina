@@ -1,5 +1,6 @@
 import { ensureBoundDirectory } from "../../../electron/worldlines/promotion-recovery/bound-dirs.ts";
 import { describe, it, expect, afterAll } from "vitest";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -544,6 +545,28 @@ describe("Worldline Manager, Core Client & Retention Performance Unit Suite", ()
       expect(challengeCmp?.candidates.get("B")?.headStateId).toBe("state-start");
       expect(supportPaths(challengeCmp!.candidates.get("A")!)).toEqual(expectedSupport(challengeCmp!.dir, "A"));
       expect(supportPaths(challengeCmp!.candidates.get("B")!)).toEqual(expectedSupport(challengeCmp!.dir, "B"));
+    } finally {
+      await manager.dispose().catch(() => {});
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers only gitignored target and depth 1-2 monorepo node_modules dirs", async () => {
+    const { manager, root } = await makeReadyManager();
+    const primaryRoot = join(root, "primary");
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: primaryRoot });
+      await writeFile(join(primaryRoot, ".gitignore"), "target/\napps/node_modules/\npackages/*/node_modules/\n");
+      await mkdir(join(primaryRoot, "target/debug"), { recursive: true });
+      await mkdir(join(primaryRoot, "apps/node_modules/a"), { recursive: true });
+      await mkdir(join(primaryRoot, "packages/web/node_modules/b"), { recursive: true });
+      await mkdir(join(primaryRoot, "unignored/node_modules/c"), { recursive: true });
+      await mkdir(join(primaryRoot, "packages/nested/deep/node_modules/d"), { recursive: true });
+
+      const discovered = await (
+        manager as unknown as { discoverExtraCowRuntimeDirs(root: string): Promise<string[]> }
+      ).discoverExtraCowRuntimeDirs(primaryRoot);
+      expect(discovered.sort()).toEqual(["apps/node_modules", "packages/web/node_modules", "target"]);
     } finally {
       await manager.dispose().catch(() => {});
       await rm(root, { recursive: true, force: true });

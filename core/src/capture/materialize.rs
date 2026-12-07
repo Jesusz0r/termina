@@ -147,8 +147,9 @@ fn promotion_remove_stale_paths(
     directory: &fs::File,
     relative: &str,
     desired: &HashSet<String>,
-    desired_directories: &HashSet<String>,
-    preserve: &HashSet<String>,
+    keep_directories: &HashSet<String>,
+    preserve_top: &HashSet<String>,
+    preserve_rel: &HashSet<String>,
     req: &Value,
 ) -> Result<(), String> {
     struct StaleFrame {
@@ -192,7 +193,11 @@ fn promotion_remove_stale_paths(
             .expect("stale-path frame exists")
             .relative
             .clone();
-        if current_relative.is_empty() && preserve.contains(&name) {
+        if current_relative.is_empty() && preserve_top.contains(&name) {
+            continue;
+        }
+        let child_relative = promotion_child_relative(&current_relative, &name)?;
+        if preserve_rel.contains(&child_relative) {
             continue;
         }
         entries = entries
@@ -208,7 +213,6 @@ fn promotion_remove_stale_paths(
             PROMOTION_DIRECTORY_MAX_NAME_BYTES,
             "promotion stale-path scan",
         )?;
-        let child_relative = promotion_child_relative(&current_relative, &name)?;
         let directory_fd = stack
             .last()
             .expect("stale-path frame exists")
@@ -245,7 +249,7 @@ fn promotion_remove_stale_paths(
         }
         if identity.is_dir()
             && !identity.is_symlink()
-            && desired_directories.contains(&child_relative)
+            && keep_directories.contains(&child_relative)
         {
             if stack.len() >= PROMOTION_DIRECTORY_MAX_DEPTH {
                 return Err("promotion stale-path scan exceeds its depth bound".to_string());
@@ -473,6 +477,7 @@ pub(crate) fn materialize_state_bound(
     target: &fs::File,
     target_identity: PromotionIdentity,
     preserve_top: &[String],
+    preserve_rel: &[String],
     req: &Value,
 ) -> Result<(), String> {
     promotion_directory_identity_matches(target, target_identity, "materialize target")?;
@@ -480,10 +485,23 @@ pub(crate) fn materialize_state_bound(
     promotion_test_pause(req, "promotion-target-root-open")?;
     let flat = state_entries(repo, state_commit)?;
     let desired: HashSet<String> = flat.keys().cloned().collect();
-    let desired_directories = desired_directories(&desired)?;
+    let materialized_directories = desired_directories(&desired)?;
     let mut preserve: HashSet<String> = HashSet::from([".git".to_string()]);
     preserve.extend(preserve_top.iter().cloned());
-    promotion_remove_stale_paths(target, "", &desired, &desired_directories, &preserve, req)?;
+    let preserve_rel_set: HashSet<String> = preserve_rel.iter().cloned().collect();
+    let mut keep_directories = materialized_directories.clone();
+    if !preserve_rel_set.is_empty() {
+        keep_directories.extend(desired_directories(&preserve_rel_set)?);
+    }
+    promotion_remove_stale_paths(
+        target,
+        "",
+        &desired,
+        &keep_directories,
+        &preserve,
+        &preserve_rel_set,
+        req,
+    )?;
     let mut paths: Vec<(&String, &(u32, Oid))> = flat.iter().collect();
     paths.sort_by(|(left, _), (right, _)| left.cmp(right));
     for (rel_path, (mode, oid)) in paths {
@@ -491,7 +509,7 @@ pub(crate) fn materialize_state_bound(
     }
     // One parent sync per desired directory covers every entry created
     // above. The target-root sync below covers top-level entries.
-    let mut directories: Vec<&String> = desired_directories.iter().collect();
+    let mut directories: Vec<&String> = materialized_directories.iter().collect();
     directories.sort();
     for dir in directories {
         let path = std::path::Path::new(dir);

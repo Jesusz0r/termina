@@ -4,15 +4,19 @@ use std::os::fd::AsRawFd;
 
 use serde_json::{Value, json};
 
-use crate::copy::{PromotionCopyBudget, promotion_copy_tree_contents, promotion_leaf_result};
+use crate::copy::{
+    CopyDurability, PromotionCopyBudget, promotion_copy_tree_contents, promotion_leaf_result,
+};
 use crate::promote_fs::{
     PromotionExpectedState, PromotionIdentity, PromotionObservedLeaf, PromotionObservedState,
-    observe_promotion_leaf, open_promotion_bound_root, open_promotion_parent,
-    parse_promotion_expected, promotion_components_for, promotion_directory_identity_matches,
+    issue_promotion_root_capability, observe_promotion_leaf, open_promotion_bound_root,
+    open_promotion_parent, parse_promotion_expected, promotion_components_for,
+    promotion_directory_capability_result, promotion_directory_identity_matches,
     promotion_directory_is_empty, promotion_expected_matches, promotion_identity_from_value,
-    promotion_set_mode, promotion_sha256_hex, promotion_test_pause, promotion_write_all,
+    promotion_mkdir_at, promotion_path_with_components, promotion_set_mode,
+    promotion_sha256_hex, promotion_test_pause, promotion_write_all,
 };
-use crate::util::{open_at, open_at_mode, stat_at, stat_file};
+use crate::util::{missing_path, open_at, open_at_mode, s, stat_at, stat_file};
 use crate::{
     BUDGET_MAX_FILE_BYTES, PROMOTION_COPY_TREE_MAX_BYTES, PROMOTION_COPY_TREE_MAX_ENTRIES,
     PROMOTION_COPY_TREE_MAX_WORK_BYTES,
@@ -226,6 +230,7 @@ pub(crate) fn op_promotion_bound_copy_tree(req: &Value) -> Result<Value, String>
     if max_work_bytes == 0 || max_work_bytes > PROMOTION_COPY_TREE_MAX_WORK_BYTES {
         return Err("promotion tree copy maxWorkBytes exceeds its native budget".to_string());
     }
+    let durability = parse_copy_durability(req, CopyDurability::Strict)?;
     let mut budget = PromotionCopyBudget {
         bytes: 0,
         entries: 0,
@@ -234,13 +239,15 @@ pub(crate) fn op_promotion_bound_copy_tree(req: &Value) -> Result<Value, String>
         max_entries: PROMOTION_COPY_TREE_MAX_ENTRIES,
         max_work_bytes,
     };
-    promotion_copy_tree_contents(&source_root, &destination_root, &mut budget, "")?;
-    source_root
-        .sync_all()
-        .map_err(|error| format!("sync promotion tree source failed: {error}"))?;
-    destination_root
-        .sync_all()
-        .map_err(|error| format!("sync promotion tree destination failed: {error}"))?;
+    promotion_copy_tree_contents(&source_root, &destination_root, &mut budget, "", durability)?;
+    if durability == CopyDurability::Strict {
+        source_root
+            .sync_all()
+            .map_err(|error| format!("sync promotion tree source failed: {error}"))?;
+        destination_root
+            .sync_all()
+            .map_err(|error| format!("sync promotion tree destination failed: {error}"))?;
+    }
     promotion_test_pause(req, "promotion-copy-tree-final-observe")?;
     Ok(json!({
         "result": {
@@ -249,4 +256,371 @@ pub(crate) fn op_promotion_bound_copy_tree(req: &Value) -> Result<Value, String>
             "workBytes": budget.work_bytes,
         }
     }))
+}
+
+fn parse_copy_durability(req: &Value, default: CopyDurability) -> Result<CopyDurability, String> {
+    match req.get("durability") {
+        None | Some(Value::Null) => Ok(default),
+        Some(Value::String(s)) if s == "strict" => Ok(CopyDurability::Strict),
+        Some(Value::String(s)) if s == "ephemeral" => Ok(CopyDurability::Ephemeral),
+        Some(_) => Err("invalid copy durability".to_string()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn try_clonefileat(
+    src_parent_fd: std::os::fd::RawFd,
+    src_name: &std::ffi::CStr,
+    dst_parent_fd: std::os::fd::RawFd,
+    dst_name: &std::ffi::CStr,
+) -> Result<(), std::io::Error> {
+    unsafe extern "C" {
+        fn clonefileat(
+            src_dirfd: libc::c_int,
+            src: *const libc::c_char,
+            dst_dirfd: libc::c_int,
+            dst: *const libc::c_char,
+            flags: libc::c_uint,
+        ) -> libc::c_int;
+    }
+    const CLONE_NOFOLLOW: libc::c_uint = 0x0001;
+    let rc = unsafe {
+        clonefileat(
+            src_parent_fd,
+            src_name.as_ptr(),
+            dst_parent_fd,
+            dst_name.as_ptr(),
+            CLONE_NOFOLLOW,
+        )
+    };
+    if rc == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn clonefile_fallback_eligible(error: &std::io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(libc::EXDEV) | Some(libc::ENOTSUP) | Some(libc::EOPNOTSUPP) | Some(libc::ENOSYS)
+    )
+}
+
+/// Clone (APFS `clonefileat` when supported) or copy a descriptor-bound directory
+/// into a missing leaf below `destinationRoot`.  The destination leaf must not
+/// already exist (`EEXIST` fails closed).
+pub(crate) fn op_promotion_bound_clone_tree(req: &Value) -> Result<Value, String> {
+    let (source_root, _source_root_identity, _source_capability) = open_promotion_bound_root(
+        req,
+        "sourceRoot",
+        "sourceRootIdentity",
+        "sourceRootCapability",
+    )?;
+    let source_components = promotion_components_for(req, "sourceComponents")?;
+    let source_parent = open_promotion_parent(&source_root, &source_components, "clone source")?;
+    let (destination_root, _destination_root_identity, _destination_capability) =
+        open_promotion_bound_root(
+            req,
+            "destinationRoot",
+            "destinationRootIdentity",
+            "destinationRootCapability",
+        )?;
+    let destination_components = promotion_components_for(req, "destinationComponents")?;
+    let destination_parent = open_promotion_parent(
+        &destination_root,
+        &destination_components,
+        "clone destination",
+    )?;
+    let max_bytes = req
+        .get("maxBytes")
+        .and_then(Value::as_u64)
+        .unwrap_or(PROMOTION_COPY_TREE_MAX_BYTES);
+    if max_bytes == 0 || max_bytes > PROMOTION_COPY_TREE_MAX_BYTES {
+        return Err("promotion tree clone maxBytes exceeds its native budget".to_string());
+    }
+    let max_work_bytes = req
+        .get("maxWorkBytes")
+        .and_then(Value::as_u64)
+        .unwrap_or(PROMOTION_COPY_TREE_MAX_WORK_BYTES);
+    if max_work_bytes == 0 || max_work_bytes > PROMOTION_COPY_TREE_MAX_WORK_BYTES {
+        return Err("promotion tree clone maxWorkBytes exceeds its native budget".to_string());
+    }
+    let durability = parse_copy_durability(req, CopyDurability::Ephemeral)?;
+    let allow_fallback_copy = req
+        .get("allowFallbackCopy")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let force_fallback = req
+        .get("forceFallback")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        || req
+            .get("testHook")
+            .and_then(|hook| hook.get("stage"))
+            .and_then(Value::as_str)
+            == Some("promotion-clone-tree-force-fallback");
+
+    let (_, source_name) = source_components
+        .last()
+        .expect("non-empty source components");
+    let (_, destination_name) = destination_components
+        .last()
+        .expect("non-empty destination components");
+
+    let source_stat = stat_at(source_parent.as_raw_fd(), source_name)
+        .map_err(|error| format!("stat promotion clone source failed: {error}"))?;
+    if !source_stat.is_dir() || source_stat.is_symlink() {
+        return Err("promotion clone source is not a regular directory".to_string());
+    }
+    match stat_at(destination_parent.as_raw_fd(), destination_name) {
+        Ok(_) => return Err("promotion clone destination already exists".to_string()),
+        Err(error) if missing_path(&error) => {}
+        Err(error) => return Err(format!("stat promotion clone destination failed: {error}")),
+    }
+
+    let destination_root_path = s(req, "destinationRoot")?;
+    let destination_full_path =
+        promotion_path_with_components(&destination_root_path, &destination_components);
+
+    #[cfg(target_os = "macos")]
+    if !force_fallback {
+        match try_clonefileat(
+            source_parent.as_raw_fd(),
+            source_name,
+            destination_parent.as_raw_fd(),
+            destination_name,
+        ) {
+            Ok(()) => {
+                let dest_dir = open_at(
+                    destination_parent.as_raw_fd(),
+                    destination_name,
+                    libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                )
+                .map_err(|error| format!("open cloned promotion directory failed: {error}"))?;
+                let dest_stat = stat_file(&dest_dir)
+                    .map_err(|error| format!("fstat cloned promotion directory failed: {error}"))?;
+                let dest_path_stat = stat_at(destination_parent.as_raw_fd(), destination_name)
+                    .map_err(|error| format!("stat cloned promotion directory failed: {error}"))?;
+                if !dest_stat.is_dir()
+                    || dest_stat.is_symlink()
+                    || dest_stat != dest_path_stat
+                {
+                    return Err("cloned promotion directory identity mismatch".to_string());
+                }
+                let identity = PromotionIdentity {
+                    dev: dest_stat.dev,
+                    ino: dest_stat.ino,
+                };
+                let capability =
+                    issue_promotion_root_capability(&destination_full_path, identity)?;
+                return Ok(json!({
+                    "result": {
+                        "mode": "clonefile",
+                        "identity": promotion_directory_capability_result(identity, &capability),
+                        "bytes": 0,
+                        "entries": 0,
+                        "workBytes": 0,
+                    }
+                }));
+            }
+            Err(error) if !clonefile_fallback_eligible(&error) => {
+                return Err(format!("clonefileat failed: {error}"));
+            }
+            Err(_) => {}
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = force_fallback;
+
+    if !allow_fallback_copy {
+        return Err("clonefile unsupported and fallback disabled".to_string());
+    }
+
+    let source_dir = open_at(
+        source_parent.as_raw_fd(),
+        source_name,
+        libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+    )
+    .map_err(|error| format!("open clone source directory failed: {error}"))?;
+    let opened_source = stat_file(&source_dir)
+        .map_err(|error| format!("fstat clone source directory failed: {error}"))?;
+    if opened_source != source_stat || !opened_source.is_dir() || opened_source.is_symlink() {
+        return Err("promotion clone source directory changed while opening".to_string());
+    }
+    promotion_mkdir_at(
+        destination_parent.as_raw_fd(),
+        destination_name,
+        (source_stat.mode & 0o777) as libc::mode_t,
+    )
+    .map_err(|error| format!("create clone destination directory failed: {error}"))?;
+    let dest_dir = open_at(
+        destination_parent.as_raw_fd(),
+        destination_name,
+        libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+    )
+    .map_err(|error| format!("open clone destination directory failed: {error}"))?;
+    let dest_stat = stat_file(&dest_dir)
+        .map_err(|error| format!("fstat clone destination directory failed: {error}"))?;
+    let dest_path_stat = stat_at(destination_parent.as_raw_fd(), destination_name)
+        .map_err(|error| format!("stat clone destination directory failed: {error}"))?;
+    if !dest_stat.is_dir() || dest_stat != dest_path_stat {
+        return Err("clone destination directory changed while opening".to_string());
+    }
+    let mut budget = PromotionCopyBudget {
+        bytes: 0,
+        entries: 0,
+        work_bytes: 0,
+        max_bytes,
+        max_entries: PROMOTION_COPY_TREE_MAX_ENTRIES,
+        max_work_bytes,
+    };
+    promotion_copy_tree_contents(&source_dir, &dest_dir, &mut budget, "", durability)?;
+    if durability == CopyDurability::Strict {
+        dest_dir
+            .sync_all()
+            .map_err(|error| format!("sync clone destination failed: {error}"))?;
+    }
+    let identity = PromotionIdentity {
+        dev: dest_stat.dev,
+        ino: dest_stat.ino,
+    };
+    let capability = issue_promotion_root_capability(&destination_full_path, identity)?;
+    Ok(json!({
+        "result": {
+            "mode": "copy",
+            "identity": promotion_directory_capability_result(identity, &capability),
+            "bytes": budget.bytes,
+            "entries": budget.entries,
+            "workBytes": budget.work_bytes,
+        }
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::promote_fs::{PromotionIdentity, issue_promotion_root_capability};
+    use crate::test_fixture::TestTempDir;
+    use serde_json::{Value, json};
+    use std::fs;
+    use std::os::unix::fs::{MetadataExt, symlink};
+    use std::path::Path;
+
+    fn bound_root_params(dir: &Path) -> (String, Value, String) {
+        let meta = fs::metadata(dir).expect("stat bound root");
+        let path_str = dir.to_string_lossy().into_owned();
+        let identity = PromotionIdentity {
+            dev: meta.dev(),
+            ino: meta.ino(),
+        };
+        let cap = issue_promotion_root_capability(&path_str, identity).expect("issue cap");
+        (
+            path_str,
+            json!({ "dev": identity.dev.to_string(), "ino": identity.ino.to_string() }),
+            cap,
+        )
+    }
+
+    #[test]
+    fn bound_clone_tree_clones_with_cow_isolation_and_handles_fallback_and_errors() {
+        let fixture = TestTempDir::new("bound-clone-tree");
+        let src_parent = fixture.join("src");
+        let dst_parent = fixture.join("dst");
+        fs::create_dir_all(src_parent.join("node_modules/pkg")).expect("create source tree");
+        fs::create_dir_all(&dst_parent).expect("create dst parent");
+        fs::write(src_parent.join("node_modules/pkg/index.js"), b"v1").expect("write source file");
+        symlink(
+            src_parent.join("node_modules"),
+            src_parent.join("sym_nm"),
+        )
+        .expect("create source symlink");
+
+        let (src_root, src_id, src_cap) = bound_root_params(&src_parent);
+        let (dst_root, dst_id, dst_cap) = bound_root_params(&dst_parent);
+
+        let cloned = op_promotion_bound_clone_tree(&json!({
+            "sourceRoot": src_root,
+            "sourceRootIdentity": src_id,
+            "sourceRootCapability": src_cap,
+            "sourceComponents": ["node_modules"],
+            "destinationRoot": dst_root,
+            "destinationRootIdentity": dst_id,
+            "destinationRootCapability": dst_cap,
+            "destinationComponents": ["node_modules"],
+        }))
+        .expect("clone tree succeeds");
+        #[cfg(target_os = "macos")]
+        assert_eq!(cloned["result"]["mode"], json!("clonefile"));
+
+        let dst_file = dst_parent.join("node_modules/pkg/index.js");
+        assert_eq!(fs::read(&dst_file).expect("read cloned file"), b"v1");
+        fs::write(&dst_file, b"v2-mutated").expect("mutate cloned file");
+        assert_eq!(
+            fs::read(src_parent.join("node_modules/pkg/index.js")).expect("read source file"),
+            b"v1",
+            "mutating clone must leave source untouched"
+        );
+
+        let exists_err = op_promotion_bound_clone_tree(&json!({
+            "sourceRoot": src_root,
+            "sourceRootIdentity": src_id,
+            "sourceRootCapability": src_cap,
+            "sourceComponents": ["node_modules"],
+            "destinationRoot": dst_root,
+            "destinationRootIdentity": dst_id,
+            "destinationRootCapability": dst_cap,
+            "destinationComponents": ["node_modules"],
+        }))
+        .expect_err("cloning into existing destination must fail closed");
+        assert!(!exists_err.is_empty());
+
+        let symlink_err = op_promotion_bound_clone_tree(&json!({
+            "sourceRoot": src_root,
+            "sourceRootIdentity": src_id,
+            "sourceRootCapability": src_cap,
+            "sourceComponents": ["sym_nm"],
+            "destinationRoot": dst_root,
+            "destinationRootIdentity": dst_id,
+            "destinationRootCapability": dst_cap,
+            "destinationComponents": ["sym_dst"],
+        }))
+        .expect_err("symlink source must fail closed");
+        assert!(!symlink_err.is_empty());
+
+        let fallback = op_promotion_bound_clone_tree(&json!({
+            "sourceRoot": src_root,
+            "sourceRootIdentity": src_id,
+            "sourceRootCapability": src_cap,
+            "sourceComponents": ["node_modules"],
+            "destinationRoot": dst_root,
+            "destinationRootIdentity": dst_id,
+            "destinationRootCapability": dst_cap,
+            "destinationComponents": ["fallback_nm"],
+            "forceFallback": true,
+            "durability": "ephemeral",
+        }))
+        .expect("forced fallback copy succeeds");
+        assert_eq!(fallback["result"]["mode"], json!("copy"));
+        assert_eq!(
+            fs::read(dst_parent.join("fallback_nm/pkg/index.js")).expect("read fallback file"),
+            b"v1"
+        );
+
+        let disallowed_err = op_promotion_bound_clone_tree(&json!({
+            "sourceRoot": src_root,
+            "sourceRootIdentity": src_id,
+            "sourceRootCapability": src_cap,
+            "sourceComponents": ["node_modules"],
+            "destinationRoot": dst_root,
+            "destinationRootIdentity": dst_id,
+            "destinationRootCapability": dst_cap,
+            "destinationComponents": ["disallowed_nm"],
+            "forceFallback": true,
+            "allowFallbackCopy": false,
+        }))
+        .expect_err("disallowed fallback copy must fail closed");
+        assert!(!disallowed_err.is_empty());
+    }
 }

@@ -175,6 +175,7 @@ pub(crate) fn op_materialize(req: &Value) -> Result<Value, String> {
         &target,
         target_identity,
         &preserve_top,
+        &[],
         req,
     )?;
     Ok(json!({}))

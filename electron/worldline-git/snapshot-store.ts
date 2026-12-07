@@ -310,11 +310,12 @@ export class SnapshotStore {
   }
 
   /** Apply a state over a candidate directory and commit it. */
-  async applyState(opts: { stateId: string; targetDir: string; preserveTopLevel?: string[] } & BoundMaterializeOptions): Promise<void> {
+  async applyState(opts: { stateId: string; targetDir: string; preserveTopLevel?: string[]; preserveRelPaths?: string[] } & BoundMaterializeOptions): Promise<void> {
     await this.requestBound("apply-state", {
       stateId: opts.stateId,
       targetDir: opts.targetDir,
       preserveTopLevel: opts.preserveTopLevel,
+      ...(opts.preserveRelPaths && opts.preserveRelPaths.length > 0 ? { preserveRelPaths: opts.preserveRelPaths } : {}),
       boundRootIdentity: promotionIdentityPayload(opts.boundRootIdentity),
       ...(opts.boundRootIdentity.capability ? { boundRootCapability: opts.boundRootIdentity.capability } : {}),
       ...(opts.testHook ? { testHook: opts.testHook } : {}),

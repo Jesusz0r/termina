@@ -24,6 +24,7 @@ function fixture() {
     id: "cmp", dir: "/worlds/cmp", templateDir: "/worlds/cmp/template", sourceRunId: "run",
     sourceGitDir: "/primary/.git", primaryRoot: "/primary", baseCommit: "base", baseStateId: "base",
     model: null, thinkingLevel: null, engine: "core", expectedCandidates: 1,
+    clonedRuntimePaths: [], clonedRuntimeCowPaths: [],
     uncertainSessionArtifacts: [], manifestWriteFailed: false, teardownPromise: null,
     removeUncertainRequested: false, createdAt: 1, candidates: new Map([["A", cand]]),
     phase: "creating", error: null,
