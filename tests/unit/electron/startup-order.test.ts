@@ -24,12 +24,13 @@ describe("initial project restoration", () => {
     const projectsRestored = deferred();
     const updater = { start: vi.fn() };
     const hideDock = vi.fn();
-    const start = new Function("mkdir", "createAppUpdater", "detectShells", "process", "existsSync", "pendingOpenPath", "E2E_HIDDEN_WINDOW", "app", code)(
+    const start = new Function("mkdir", "createAppUpdater", "detectShells", "process", "stat", "pendingOpenPath", "pendingOpenPromise", "E2E_HIDDEN_WINDOW", "app", code)(
       async () => {},
       () => updater,
       () => {},
       { argv: [], env: { TERMINA_INITIAL_CWD: "/fixture/project" } },
-      () => true,
+      async () => ({}),
+      null,
       null,
       hiddenWindow,
       { dock: { hide: hideDock } },
@@ -86,16 +87,69 @@ describe("initial project restoration", () => {
       await app.initialRestorePromise;
     }
   });
+
+  it("awaits pendingOpenPromise before checking initial path or opening the window", async () => {
+    const pendingOpen = deferred();
+    const projectsRestored = deferred();
+    let windowCreated = false;
+    let statCalled = false;
+    const start = new Function("mkdir", "createAppUpdater", "detectShells", "process", "stat", "pendingOpenPath", "pendingOpenPromise", "E2E_HIDDEN_WINDOW", "app", code)(
+      async () => {},
+      () => ({ start: () => {} }),
+      () => {},
+      { argv: [], env: {} },
+      async () => {
+        statCalled = true;
+        return {};
+      },
+      "/pending/project",
+      pendingOpen.promise,
+      true,
+      { dock: { hide: () => {} } },
+    );
+    const app = {
+      initialRestorePromise: null as Promise<void> | null,
+      coreSessionRoot: () => "/fixture/core",
+      worldsRoot: "/fixture/worlds",
+      canonicalPath: async (path: string) => path,
+      preferencesStore: { load: async () => ({ shortcuts: {} }) },
+      registerIpc: () => {},
+      registerMediaProtocol: () => {},
+      startLoginHintWatch: () => {},
+      prepareEventsDir: async () => {},
+      cleanupStaleDispatchFiles: async () => {},
+      parseTargetCwdFromArgv: () => null,
+      tailer: { onEvent: null, start: () => {} },
+      bindSidecarHold: () => {},
+      schedules: { start: () => {} },
+      createWindow: async () => { windowCreated = true; },
+      restoreInitialProjects: vi.fn(() => projectsRestored.promise),
+    };
+
+    const started = start.call(app);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(statCalled).toBe(false);
+    expect(windowCreated).toBe(false);
+
+    pendingOpen.resolve();
+    await started;
+    expect(statCalled).toBe(true);
+    expect(windowCreated).toBe(true);
+    expect(app.restoreInitialProjects).toHaveBeenCalledWith("/pending/project", null);
+    projectsRestored.resolve();
+    await app.initialRestorePromise;
+  });
 });
 
 describe("failed boot", () => {
   it("settles the restoration barrier so quit and gated IPC do not wait forever", async () => {
-    const start = new Function("mkdir", "createAppUpdater", "detectShells", "process", "existsSync", "pendingOpenPath", "E2E_HIDDEN_WINDOW", "app", code)(
+    const start = new Function("mkdir", "createAppUpdater", "detectShells", "process", "stat", "pendingOpenPath", "pendingOpenPromise", "E2E_HIDDEN_WINDOW", "app", code)(
       async () => { throw new Error("EACCES"); },
       () => ({ start: () => {} }),
       () => {},
       { argv: [], env: {} },
-      () => false,
+      async () => { throw new Error("ENOENT"); },
+      null,
       null,
       true,
       { dock: { hide: () => {} } },
