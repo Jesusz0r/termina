@@ -17,6 +17,35 @@ describe("autoOpenAgentFiles preference", () => {
   });
 });
 
+describe("attention notification preferences", () => {
+  it("defaults to blocked and verify on, task done off, unfocused only", () => {
+    const prefs = normalizeAppPreferences({});
+    expect(prefs.notifyOnBlocked).toBe(true);
+    expect(prefs.notifyOnVerify).toBe(true);
+    expect(prefs.notifyOnTaskDone).toBe(false);
+    expect(prefs.notifyOnlyWhenUnfocused).toBe(true);
+  });
+
+  it("keeps explicit booleans and falls back on garbage", () => {
+    const prefs = normalizeAppPreferences({
+      notifyOnBlocked: false,
+      notifyOnVerify: "no",
+      notifyOnTaskDone: true,
+      notifyOnlyWhenUnfocused: 0,
+    });
+    expect(prefs.notifyOnBlocked).toBe(false);
+    expect(prefs.notifyOnVerify).toBe(true);
+    expect(prefs.notifyOnTaskDone).toBe(true);
+    expect(prefs.notifyOnlyWhenUnfocused).toBe(true);
+  });
+
+  it("is user-patchable", () => {
+    const patch = normalizeUserPreferencePatch({ notifyOnTaskDone: true, notifyOnlyWhenUnfocused: false });
+    expect(patch.notifyOnTaskDone).toBe(true);
+    expect(patch.notifyOnlyWhenUnfocused).toBe(false);
+  });
+});
+
 describe("recentModels preferences", () => {
   it("defaults to an empty list", () => {
     expect(normalizeAppPreferences({}).recentModels).toEqual([]);

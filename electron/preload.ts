@@ -74,6 +74,7 @@ const bridge: TerminaBridge = {
   onUnsavedConfirm: (cb) => bindPushEvent("editor:unsaved-confirm", cb),
   onEditorRecoveryRefresh: (cb) => bindPushEvent("editor:recovery-refresh", cb),
   onUpdateState: (cb) => bindPushEvent("update:state", cb),
+  onWorkReveal: (cb) => bindPushEvent("work:reveal", cb),
   onInstances: (cb) => bindPushEvent("instances:list", cb),
 
   // ---- terminals ----

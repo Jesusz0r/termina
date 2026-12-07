@@ -28,6 +28,11 @@ const THEME_OPTIONS: Array<{ id: ThemeId; label: string; description: string }> 
   { id: "high-contrast", label: "Signal", description: "Strong contrast for clear edges" },
 ];
 
+/** Preference fields that render as a checkbox. */
+type BooleanPreferenceKey = {
+  [K in keyof AppPreferences]: AppPreferences[K] extends boolean ? K : never;
+}[keyof AppPreferences];
+
 export class SettingsView {
   private preferences: AppPreferences;
   private backdrop: HTMLElement | null = null;
@@ -206,9 +211,30 @@ export class SettingsView {
       "Open files the agent edits",
       "Automatically open a file in the editor when an agent starts editing it. Opens as a preview tab — edit, double-click, or Keep Open to pin it.",
     ));
+    content.appendChild(this.sectionHeading("Notifications", "Native OS alerts for attention moments."));
+    content.appendChild(this.checkRow(
+      "notifyOnBlocked",
+      "Agent needs attention",
+      "Notify when an agent becomes blocked: waiting for approval, stalled, looping on a failing tool, waiting for the workspace, or exited mid-run.",
+    ));
+    content.appendChild(this.checkRow(
+      "notifyOnVerify",
+      "Verify finishes",
+      "Notify when a test run ends with pass, fail, or timeout.",
+    ));
+    content.appendChild(this.checkRow(
+      "notifyOnTaskDone",
+      "Dispatched task finishes",
+      "Notify when a Plan Board task dispatched to a worker completes or fails.",
+    ));
+    content.appendChild(this.checkRow(
+      "notifyOnlyWhenUnfocused",
+      "Only when Termina is not focused",
+      "Skip notifications while the Termina window is in front.",
+    ));
   }
 
-  private checkRow(key: "autoOpenAgentFiles", title: string, description: string): HTMLElement {
+  private checkRow(key: BooleanPreferenceKey, title: string, description: string): HTMLElement {
     const row = document.createElement("label");
     row.className = "settings-check-row";
     const box = document.createElement("input");

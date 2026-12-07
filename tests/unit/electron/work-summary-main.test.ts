@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import ts from "typescript";
 import { activityFor, activityView, activityKey, activityToolTarget, applyActivityEvent, emptyActivityInput, type AgentActivityInput } from "../../../electron/agent-activity.ts";
 import { parseTerminalTarget } from "../../../electron/main/ipc-validate.ts";
@@ -11,18 +12,23 @@ import type { FolderOpenedPayload, PlanTask, ProjectActivateResult, ProjectWorkS
 // Run the actual main methods with in-memory owners, without importing Electron,
 // instantiating an app/provider, or reading session files from the host.
 const sourceFile = ts.createSourceFile("main.ts", readFileSync(new URL("../../../electron/main.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
-const methodNames = ["workSummary", "workOverview", "inspectWorkAttention", "verifyReport", "projectOfTerminal", "workspaceOfTerminal", "registerIpc",
-  "activateProject", "displayedWorkspace", "sendFolderOpened", "projectNavigationTerminal", "selectedTerminal", "projectIsSwitching", "beginProjectSelectionAction", "nextProjectActivationGeneration", "foldSidecarActivity", "foldActivity"];
+const methodNames = ["workSummary", "workOverview", "inspectWorkAttention", "openAttentionTarget", "verifyReport", "projectOfTerminal", "workspaceOfTerminal", "registerIpc",
+  "activateProject", "displayedWorkspace", "sendFolderOpened", "projectNavigationTerminal", "selectedTerminal", "projectIsSwitching", "beginProjectSelectionAction", "nextProjectActivationGeneration", "foldSidecarActivity", "foldActivity", "attentionSource"];
 const methods = new Map<string, ts.MethodDeclaration>();
+let attentionWorkReasonDecl = "";
 function visit(node: ts.Node): void {
   if (ts.isMethodDeclaration(node) && methodNames.includes(node.name.getText(sourceFile))) {
     methods.set(node.name.getText(sourceFile), node);
   }
+  if (ts.isVariableDeclaration(node) && node.name.getText(sourceFile) === "ATTENTION_WORK_REASON") {
+    attentionWorkReasonDecl = `const ${node.getText(sourceFile)};`;
+  }
   ts.forEachChild(node, visit);
 }
 visit(sourceFile);
-if (methods.size !== methodNames.length) throw new Error("main work-summary orchestration is missing");
-const compiled = ts.transpile(`class TerminaApp {
+if (methods.size !== methodNames.length || !attentionWorkReasonDecl) throw new Error("main work-summary orchestration is missing");
+const compiled = ts.transpile(`${attentionWorkReasonDecl}
+class TerminaApp {
   ${[...methods].filter(([name]) => name !== "registerIpc").map(([, node]) => node.getText(sourceFile)).join("\n")}
 }\nreturn new TerminaApp();`, { target: ts.ScriptTarget.ES2022 });
 
@@ -67,6 +73,7 @@ interface MainHarness {
   workSummary(projectId: unknown): ProjectWorkSummary | null;
   workOverview(): WorkOverview;
   inspectWorkAttention(id: unknown): Promise<WorkAttentionInspectResult>;
+  openAttentionTarget(target: import("../../../electron/attention-notifier.ts").AttentionTarget): Promise<void>;
   activateProject(id: string): Promise<FolderOpenedPayload | null>;
   verifyReport(id: unknown, generation: unknown): string | null;
   agentNeedsLogin(): Promise<boolean>;
@@ -78,6 +85,7 @@ interface MainHarness {
   projectActivationGeneration: number;
   send: ReturnType<typeof vi.fn>;
   lastActivityKey: Map<string, string>;
+  attentionNotifier: { noteActivity: ReturnType<typeof vi.fn> };
   sendInstances: ReturnType<typeof vi.fn>;
   sendTimelinePrefix: ReturnType<typeof vi.fn>;
   foldSidecarActivity(inst: Terminal, event: import("../../../electron/sidecar.ts").SidecarEvent): void;
@@ -91,8 +99,8 @@ function fixture() {
     id: "project-1", cwd: primary.root, terminalIds: new Set(),
     workspaces: new Map([[primary.id, primary], [candidate.id, candidate]]), activationGeneration: 0,
   };
-  const main = new Function("activityFor", "activityView", "emptyActivityInput", "parseTerminalTarget", "projectWorkSummary", "workOverview", "formatVerifyContext", "activityKey", "activityToolTarget", "applyActivityEvent", "chooseProjectTerminal", compiled)(
-    activityFor, activityView, emptyActivityInput, parseTerminalTarget, projectWorkSummary, workOverview, formatVerifyContext, activityKey, activityToolTarget, applyActivityEvent, chooseProjectTerminal,
+  const main = new Function("basename", "activityFor", "activityView", "emptyActivityInput", "parseTerminalTarget", "projectWorkSummary", "workOverview", "formatVerifyContext", "activityKey", "activityToolTarget", "applyActivityEvent", "chooseProjectTerminal", compiled)(
+    basename, activityFor, activityView, emptyActivityInput, parseTerminalTarget, projectWorkSummary, workOverview, formatVerifyContext, activityKey, activityToolTarget, applyActivityEvent, chooseProjectTerminal,
   ) as MainHarness;
   Object.assign(main, {
     projects: new Map([[project.id, project]]), runtime: new Map(), activityInputs: new Map(), dispatchRuns: new Map(),
@@ -102,6 +110,7 @@ function fixture() {
     primaryWorkspace: (project: Project) => [...project.workspaces.values()].find((workspace) => workspace.primary),
     captureRendererSendTarget: () => null, agentNeedsLogin: async () => false,
     send: vi.fn(), persistOpenProjects: vi.fn(), lastActivityKey: new Map(), sendInstances: vi.fn(), sendTimelinePrefix: vi.fn(),
+    attentionNotifier: { noteActivity: vi.fn() },
   });
   function add(id: string, overrides: Partial<Terminal> = {}): Terminal {
     const terminal: Terminal = {
@@ -564,4 +573,44 @@ it("registers the canonical overview and inspection through the capability-gated
   expect(preload).not.toContain("getProjectWorkSummary");
   expect(preload).toContain('getVerifyReport: (terminalId, generation) => ipcRenderer.invoke("verify:report", terminalId, generation)');
   expect(preload).toContain("electronIpcRenderer.invoke(channel, ...args, rendererCapability)");
+});
+
+describe("native notification click routing (openAttentionTarget)", () => {
+  it("resolves verify:fail via inspectWorkAttention and pushes work:reveal with the activated folder", async () => {
+    const { main, project, add } = fixture();
+    const owner = add("term-1", { verify: { state: "fail", command: "pnpm test", summary: "1 failed" } });
+    await main.openAttentionTarget({ projectId: project.id, projectName: "active", terminalId: owner.id, reason: "verify:fail" });
+    expect(main.send).toHaveBeenCalledWith("work:reveal", {
+      folder: {
+        cwd: project.cwd,
+        projectId: project.id,
+        workspaceId: "ws-primary",
+        activationGeneration: 1,
+        needsLogin: false,
+        terminal: { id: owner.id, generation: owner.generation },
+        projectRoot: project.cwd,
+        primaryWorkspaceId: "ws-primary",
+      },
+      action: { kind: "evidence", terminalId: owner.id, generation: owner.generation },
+    });
+  });
+
+  it("activates the project and reveals the terminal on verify:pass even with no attention row", async () => {
+    const { main, project, add } = fixture();
+    const owner = add("term-1", { verify: { state: "pass", command: "pnpm test", summary: "all passed" } });
+    await main.openAttentionTarget({ projectId: project.id, projectName: "active", terminalId: owner.id, reason: "verify:pass" });
+    expect(main.send).toHaveBeenCalledWith("work:reveal", {
+      folder: {
+        cwd: project.cwd,
+        projectId: project.id,
+        workspaceId: "ws-primary",
+        activationGeneration: 1,
+        needsLogin: false,
+        terminal: { id: owner.id, generation: owner.generation },
+        projectRoot: project.cwd,
+        primaryWorkspaceId: "ws-primary",
+      },
+      action: { kind: "terminal", terminalId: owner.id, generation: owner.generation },
+    });
+  });
 });

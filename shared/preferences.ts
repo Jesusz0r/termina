@@ -204,6 +204,11 @@ export function normalizeAppPreferences(raw: unknown): AppPreferences {
     recentModels: sanitizeRecentModels(input.recentModels),
     recentFiles: sanitizeRecentFiles(input.recentFiles),
     defaultEffort: sanitizeDefaultEffort(input.defaultEffort),
+    notifyOnBlocked: typeof input.notifyOnBlocked === "boolean" ? input.notifyOnBlocked : defaults.notifyOnBlocked,
+    notifyOnVerify: typeof input.notifyOnVerify === "boolean" ? input.notifyOnVerify : defaults.notifyOnVerify,
+    notifyOnTaskDone: typeof input.notifyOnTaskDone === "boolean" ? input.notifyOnTaskDone : defaults.notifyOnTaskDone,
+    notifyOnlyWhenUnfocused: typeof input.notifyOnlyWhenUnfocused === "boolean"
+      ? input.notifyOnlyWhenUnfocused : defaults.notifyOnlyWhenUnfocused,
   };
 }
 
@@ -217,6 +222,10 @@ const USER_PATCH_KEYS = [
   "shortcuts",
   "showThinking",
   "autoOpenAgentFiles",
+  "notifyOnBlocked",
+  "notifyOnVerify",
+  "notifyOnTaskDone",
+  "notifyOnlyWhenUnfocused",
 ] as const satisfies ReadonlyArray<keyof UserPreferencePatch>;
 
 export function normalizeUserPreferencePatch(raw: unknown): UserPreferencePatch {

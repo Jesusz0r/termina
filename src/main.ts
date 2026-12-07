@@ -649,6 +649,29 @@ const attentionView = createAttentionView({
     return navigateWorkAction(result.action, result.folder.projectId);
   },
 });
+// A clicked native attention notification resolves in main and asks this
+// document to reveal the same target the Attention view would navigate to.
+let workRevealSeq = 0;
+window.termina.onWorkReveal(({ folder, action }) => {
+  const seq = ++workRevealSeq;
+  const isCurrent = (): boolean => seq === workRevealSeq;
+  void (async () => {
+    const activated = await activateProjectContext(folder.projectId, {
+      request: async () => ({ ok: true as const, folder }),
+      prepareRenderer: ensureEditorModule,
+      applyFolder: applyFolderOpened,
+      hasProject: (id) => isCurrent() && projectViews.has(id),
+      isCurrent: (applied) => isCurrent() && activeProjectId === applied.projectId
+        && latestProjectActivationGeneration === applied.activationGeneration
+        && appliedProjectFolder?.activationGeneration === applied.activationGeneration,
+    });
+    if (!activated || !isCurrent()) return;
+    const pane = panes.get(action.terminalId);
+    if (!pane || pane.generation !== action.generation) return;
+    const opened = await navigateWorkAction(action, folder.projectId);
+    if (opened && isCurrent()) focusWorkContext(folder.projectId, action);
+  })();
+});
 window.addEventListener("unload", () => { checksPanel.dispose(); attentionView.dispose(); projectRail.dispose(); terminalEmpty.dispose(); }, { once: true });
 let worldlineHydrationEpoch = 0;
 let worldlineHydrationTombstones: Set<string> | null = null;

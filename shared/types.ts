@@ -270,6 +270,12 @@ export interface WorkSummaryAction {
   taskText?: string;
 }
 
+/** Main-initiated reveal after a native attention notification is clicked. */
+export interface WorkRevealPayload {
+  folder: FolderOpenedPayload;
+  action: WorkSummaryAction;
+}
+
 export interface PlanWorkSummary {
   /** Plan Board identifies tasks by owner terminal and exact task text. */
   task: PlanTask;
@@ -509,6 +515,15 @@ export interface AppPreferences {
   /** Last-used reasoning effort for fresh core sessions. Main owns this
    *  field; agent-core owns the level vocabulary and clamps per model. */
   defaultEffort: string | null;
+  /** Native OS notification when an agent becomes blocked. Flat on purpose:
+   *  preference commits are a shallow spread, so nested objects would drop siblings. */
+  notifyOnBlocked: boolean;
+  /** Native OS notification when Verify reaches pass, fail, or timeout. */
+  notifyOnVerify: boolean;
+  /** Native OS notification when a dispatched Plan Board task finishes. */
+  notifyOnTaskDone: boolean;
+  /** Only notify while the Termina window is not focused. */
+  notifyOnlyWhenUnfocused: boolean;
 }
 
 /** One remembered model: provider id plus the provider-local model id. */
@@ -542,6 +557,10 @@ export function defaultAppPreferences(): AppPreferences {
     recentModels: [],
     recentFiles: [],
     defaultEffort: null,
+    notifyOnBlocked: true,
+    notifyOnVerify: true,
+    notifyOnTaskDone: false,
+    notifyOnlyWhenUnfocused: true,
   };
 }
 
@@ -820,6 +839,8 @@ export interface TerminaBridge {
   onUnsavedConfirm(cb: (p: { requestId: string; projectId: string | null }) => void): () => void;
   onEditorRecoveryRefresh(cb: (p: { projectId: string | null; error: string }) => void): () => void;
   onUpdateState(cb: (state: AppUpdateState) => void): () => void;
+  /** Push: reveal the resolved target of a clicked native attention notification. */
+  onWorkReveal(cb: (p: WorkRevealPayload) => void): () => void;
 
   // terminals (agent = core TUI, shell = a real shell like zsh)
   createTerminal(opts?: { type?: "agent" | "shell"; shell?: string; engine?: "core"; cli?: ExternalCli; fromTerminalId?: string; projectId?: string }): Promise<{ ok: boolean; id?: string; error?: string }>;

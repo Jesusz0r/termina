@@ -10,7 +10,7 @@
 // First import: installs on evaluation, before any other module can stat into asar.
 import "./asar-stats-deprecation.ts";
 import { renameBoundEntry } from "./worldline-git.js";
-import { app, BrowserWindow, clipboard, dialog, ipcMain as electronIpcMain, Menu, nativeTheme, protocol, shell, type MessageBoxOptions } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain as electronIpcMain, Menu, nativeTheme, Notification, protocol, shell, type MessageBoxOptions } from "electron";
 
 // Name the app for the macOS menu bar and user-data paths. Unpackaged runs default to "Electron".
 app.setName("Termina");
@@ -135,6 +135,7 @@ import {
   type ActivitySignal,
   type AgentActivityInput,
 } from "./agent-activity.js";
+import { AttentionNotifier, type AttentionReason, type AttentionSource, type AttentionTarget } from "./attention-notifier.js";
 import { PathLookup } from "./path-lookup.js";
 import { attachAppWindowSecurity, appWindowOptions } from "./window-chrome.js";
 import { nativeImageLooksUnpainted, nativeImageSolidHex, cssHexEquals } from "./paint-watchdog.js";
@@ -194,6 +195,7 @@ import {
   type FolderOpenedPayload,
   type ProjectActivateResult,
   type WorkAttentionInspectResult,
+  type WorkAttentionReason,
   type WorkOverview,
   type RendererIpcCapability,
   type VerifyInfo,
@@ -358,6 +360,19 @@ const MAX_AGENT_USAGE_CHARS = 512;
  * variable, launch behavior is exactly as before.
  */
 const E2E_HIDDEN_WINDOW = process.env.TERMINA_E2E_HIDDEN === "1";
+
+/** Notification reason to the work item it usually belongs to (for click resolution). */
+const ATTENTION_WORK_REASON: Partial<Record<AttentionReason, WorkAttentionReason>> = {
+  "blocked:permission-required": "blocked",
+  "blocked:stalled": "blocked",
+  "blocked:tool-error-loop": "blocked",
+  "blocked:lease-wait": "blocked",
+  "blocked:exited-mid-run": "blocked",
+  "verify:fail": "verify-failed",
+  "verify:timeout": "verify-timeout",
+  "task:completed": "pending-review",
+  "task:failed": "task-failed",
+};
 
 /** One background process that runs a test command. */
 interface VerifyJob {
@@ -826,6 +841,34 @@ class TerminaApp {
   /** Live fold for `electron/agent-activity.ts`. Never persisted. */
   private activityInputs = new Map<string, AgentActivityInput>();
   private lastActivityKey = new Map<string, string>();
+  /** Native attention popups kept alive until clicked or closed. */
+  private attentionPopups = new Set<Notification>();
+  /** Native OS attention notifications. One owner: `electron/attention-notifier.ts`. */
+  private attentionNotifier = new AttentionNotifier({
+    show: (notification) => {
+      const popup = new Notification({ title: notification.title, body: notification.body });
+      this.attentionPopups.add(popup);
+      const release = (): void => {
+        this.attentionPopups.delete(popup);
+      };
+      popup.on("click", () => {
+        release();
+        notification.onClick();
+      });
+      popup.on("close", release);
+      popup.show();
+    },
+    openTarget: (target) => {
+      this.focusWindow();
+      void this.openAttentionTarget(target).catch((err) => {
+        console.warn(`[main] attention target could not be opened: ${(err as Error).message}`);
+      });
+    },
+    preferences: () => this.preferences,
+    focused: () => this.win !== null && !this.win.isDestroyed() && this.win.isFocused(),
+    supported: () => Notification.isSupported(),
+    hidden: () => E2E_HIDDEN_WINDOW || process.env.NODE_ENV === "test",
+  });
   /** One-use start preflights by token. */
   private pendingPreflights = new Map<string, PendingPreflight>();
   /** Write-snapshot fills keyed by the timeline event object (same reference pushTimeline mutates). */
@@ -3593,6 +3636,7 @@ class TerminaApp {
         ? "interrupted" : "failed";
       const outcome = task ? settleDispatchTask(task, inst, end) : end;
       this.writeDispatchSettleNote(inst, outcome);
+      this.noteDispatchTaskDone(inst, ownerInst, task, dispatchExit.taskText, outcome);
       if (ownerInst) {
         this.collectWorker(inst, ownerInst, rendererTarget);
         this.savePlanRoster(ownerInst);
@@ -3647,6 +3691,12 @@ class TerminaApp {
     });
   }
 
+  /** One funnel for every `verify:state` push so attention notifications observe the same verdicts. */
+  private setVerifyState(terminalId: string, verify: VerifyInfo, expected?: PtyRendererSendTarget | null): void {
+    this.send("verify:state", { terminalId, verify }, expected);
+    this.attentionNotifier.noteVerify(this.attentionSource(terminalId), verify);
+  }
+
   private invalidateWorkspaceVerify(ws: WorkspaceState, reason: string, currentTree?: string): void {
     if (this.disposed || this.projectIsSwitching(this.projectOfWorkspace(ws.id)?.id)) return;
     const version = ws.watcher?.sourceVersion();
@@ -3662,7 +3712,7 @@ class TerminaApp {
       inst.verify = verify;
       this.savePlanRoster(inst);
       this.writeVerifyContext(inst);
-      this.send("verify:state", { terminalId: inst.id, verify });
+      this.setVerifyState(inst.id, verify);
     }
   }
 
@@ -3778,7 +3828,7 @@ class TerminaApp {
           owner.verify = verify;
           this.savePlanRoster(owner);
           this.writeVerifyContext(owner);
-          this.send("verify:state", { terminalId: ownerId, verify }, rendererTarget);
+          this.setVerifyState(ownerId, verify, rendererTarget);
         }
       }
       return { ok: false, error: `could not start the background test: ${(err as Error).message}` };
@@ -3874,7 +3924,7 @@ class TerminaApp {
           if (autoTask || wasLooping) {
             this.appendMailboxNote(ownerId, `## Auto-verify\n\n${autoTask ? `Task: ${autoTask}\n` : ""}Result: outdated — ${owner.verify.staleReason}. Run Verify again against stable source.`);
           }
-          this.send("verify:state", { terminalId: ownerId, verify: owner.verify }, rendererTarget);
+          this.setVerifyState(ownerId, owner.verify, rendererTarget);
           return;
         }
         this.finalizePlan(owner, rendererTarget);
@@ -3906,7 +3956,7 @@ class TerminaApp {
             }
           }
         }
-        this.send("verify:state", { terminalId: ownerId, verify: owner.verify }, rendererTarget);
+        this.setVerifyState(ownerId, owner.verify, rendererTarget);
       } finally {
         if (this.verifyJobs.get(ownerId) === job) {
           this.releaseVerifyAdmission(ownerId, owner);
@@ -3946,7 +3996,7 @@ class TerminaApp {
 
     owner.verifyOutput = "";
     owner.verify = { state: "running", command: tc.label, summary: "running…", source: testedSource };
-    this.send("verify:state", { terminalId: ownerId, verify: owner.verify }, rendererTarget);
+    this.setVerifyState(ownerId, owner.verify, rendererTarget);
     return { ok: true };
   }
 
@@ -4917,6 +4967,20 @@ class TerminaApp {
     }
   }
 
+  /** Native notification for a settled dispatch task, when the user opted in. */
+  private noteDispatchTaskDone(
+    worker: AgentTerminalInstance,
+    owner: AgentTerminalInstance | undefined,
+    task: PlanTask | undefined,
+    taskText: string,
+    outcome: NonNullable<PlanTask["dispatchResult"]>["outcome"],
+  ): void {
+    if (outcome !== "completed" && outcome !== "failed") return;
+    if (worker.closed || this.disposed) return;
+    const target = owner ?? worker;
+    this.attentionNotifier.noteTaskDone(this.attentionSource(target.id), task?.text ?? taskText, outcome);
+  }
+
   /** Copy a finished worker's files and baselines into the owner's review. */
   private collectWorker(
     worker: AgentTerminalInstance,
@@ -5468,6 +5532,36 @@ class TerminaApp {
     return { ok: true, folder, action: current.action };
   }
 
+  /**
+   * Resolve a clicked native notification through the same work inspection
+   * path as the Attention view. The notifier already called focusWindow().
+   */
+  private async openAttentionTarget(target: AttentionTarget): Promise<void> {
+    if (this.disposed) return;
+    const live = this.runtime.get(target.terminalId);
+    const project = (target.projectId ? this.projects.get(target.projectId) : undefined)
+      ?? (live ? this.projectOfTerminal(live.id) : undefined);
+    if (!project || this.projectIsSwitching(project.id)) return;
+    const items = this.workOverview().items.filter((item) => item.terminalId === target.terminalId);
+    const mapped = ATTENTION_WORK_REASON[target.reason];
+    const item = (target.taskText ? items.find((entry) => entry.taskText === target.taskText) : undefined)
+      ?? (mapped ? items.find((entry) => entry.reason === mapped) : undefined);
+    if (item) {
+      const result = await this.inspectWorkAttention(item.id);
+      if (result.ok) this.send("work:reveal", { folder: result.folder, action: result.action });
+      return;
+    }
+    // A pass verdict has no attention row: activate the owner and reveal its terminal.
+    const selectionAction = this.beginProjectSelectionAction();
+    const folder = await this.activateProject(project.id, undefined, selectionAction);
+    const inst = this.runtime.get(target.terminalId);
+    if (!folder || !inst || inst.closed) return;
+    this.send("work:reveal", {
+      folder,
+      action: { kind: "terminal", terminalId: inst.id, generation: inst.generation },
+    });
+  }
+
   private verifyReport(id: unknown, generation: unknown): string | null {
     const target = parseTerminalTarget(id, generation);
     const inst = target ? this.runtime.get(target.id) : undefined;
@@ -5724,6 +5818,7 @@ class TerminaApp {
             : inst.interruptedAt !== undefined || event.error === "interrupted" ? "interrupted" : "settled";
           const outcome = task ? settleDispatchTask(task, inst, end) : "incomplete";
           this.writeDispatchSettleNote(inst, outcome);
+          this.noteDispatchTaskDone(inst, ownerInst, task, dispatchEnd.taskText, outcome);
           if (ownerInst) {
             this.savePlanRoster(ownerInst);
             this.sendPlan(ownerInst, rendererTarget);
@@ -6032,6 +6127,7 @@ class TerminaApp {
     const end = inst.interruptedAt !== undefined ? "interrupted" : "failed";
     const outcome = task ? settleDispatchTask(task, inst, end) : end;
     this.writeDispatchSettleNote(inst, outcome, error);
+    this.noteDispatchTaskDone(inst, owner, task, dispatch.taskText, outcome);
     if (owner) {
       this.collectWorker(inst, owner);
       this.savePlanRoster(owner);
@@ -7176,6 +7272,16 @@ class TerminaApp {
     }
   }
 
+  /** Safe notification identity: project name and terminal id only. */
+  private attentionSource(terminalId: string): AttentionSource {
+    const project = this.projectOfTerminal(terminalId);
+    return {
+      terminalId,
+      projectId: project?.id ?? null,
+      projectName: project ? basename(project.cwd) || project.cwd : null,
+    };
+  }
+
   private foldActivity(
     inst: AgentTerminalInstance,
     event: ActivitySignal,
@@ -7188,6 +7294,8 @@ class TerminaApp {
     const key = activityKey(view);
     if (this.lastActivityKey.get(inst.id) === key) return;
     this.lastActivityKey.set(inst.id, key);
+    // A deliberate close is not an attention moment; an unexpected exit is.
+    if (!inst.closed && !this.disposed) this.attentionNotifier.noteActivity(this.attentionSource(inst.id), view);
     this.sendTimelinePrefix(inst, expected);
     this.sendInstances(expected);
   }
@@ -7289,7 +7397,7 @@ class TerminaApp {
     inst.verify = { state: "untested", command: null, summary: null };
     inst.verifyOutput = null;
     this.writeVerifyContext(inst);
-    this.send("verify:state", { terminalId, verify: inst.verify }, expected);
+    this.setVerifyState(terminalId, inst.verify, expected);
     // Modified files and their original baselines intentionally survive /clear:
     // they describe real workspace changes still present on disk. The next
     // agent_start refreshes baselines only for files not already in the list.
@@ -10113,6 +10221,8 @@ class TerminaApp {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.attentionNotifier.dispose();
+    this.attentionPopups.clear();
     this.contentSearchSeq.abortAll();
     this.fileSearchSeq.abortAll();
     await this.externalHooks?.server.close();

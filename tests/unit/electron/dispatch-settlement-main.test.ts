@@ -40,6 +40,7 @@ function fixture(interrupted: boolean, touched: boolean) {
     dispatchRuns: new Map([[worker.id, { ownerId: owner.id, taskText: task.text }]]),
     finalizePlan: vi.fn(), writeDispatchSettleNote: vi.fn(), savePlanRoster: vi.fn(),
     sendPlan: vi.fn(), collectWorker: vi.fn(), maybeAutoVerify: vi.fn(), send: vi.fn(), sendInstances: vi.fn(),
+    noteDispatchTaskDone: vi.fn(),
   };
   return { task, owner, worker, main };
 }
