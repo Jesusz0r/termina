@@ -206,32 +206,42 @@ export class SettingsView {
 
   private renderGeneral(content: HTMLElement): void {
     content.appendChild(this.sectionHeading("General", "Behavior that applies across projects."));
-    content.appendChild(this.checkRow(
-      "autoOpenAgentFiles",
-      "Open files the agent edits",
-      "Automatically open a file in the editor when an agent starts editing it. Opens as a preview tab — edit, double-click, or Keep Open to pin it.",
-    ));
-    content.appendChild(this.sectionHeading("Notifications", "Native OS alerts for attention moments."));
-    content.appendChild(this.checkRow(
-      "notifyOnBlocked",
-      "Agent needs attention",
-      "Notify when an agent becomes blocked: waiting for approval, stalled, looping on a failing tool, waiting for the workspace, or exited mid-run.",
-    ));
-    content.appendChild(this.checkRow(
-      "notifyOnVerify",
-      "Verify finishes",
-      "Notify when a test run ends with pass, fail, or timeout.",
-    ));
-    content.appendChild(this.checkRow(
-      "notifyOnTaskDone",
-      "Dispatched task finishes",
-      "Notify when a Plan Board task dispatched to a worker completes or fails.",
-    ));
-    content.appendChild(this.checkRow(
-      "notifyOnlyWhenUnfocused",
-      "Only when Termina is not focused",
-      "Skip notifications while the Termina window is in front.",
-    ));
+    content.appendChild(this.settingGroup("Editor", this.checkList(
+      this.checkRow(
+        "autoOpenAgentFiles",
+        "Open files the agent edits",
+        "Automatically open a file in the editor when an agent starts editing it. Opens as a preview tab — edit, double-click, or Keep Open to pin it.",
+      ),
+    )));
+    content.appendChild(this.settingGroup("Notifications", this.checkList(
+      this.checkRow(
+        "notifyOnBlocked",
+        "Agent needs attention",
+        "Notify when an agent becomes blocked: waiting for approval, stalled, looping on a failing tool, waiting for the workspace, or exited mid-run.",
+      ),
+      this.checkRow(
+        "notifyOnVerify",
+        "Verify finishes",
+        "Notify when a test run ends with pass, fail, or timeout.",
+      ),
+      this.checkRow(
+        "notifyOnTaskDone",
+        "Dispatched task finishes",
+        "Notify when a Plan Board task dispatched to a worker completes or fails.",
+      ),
+      this.checkRow(
+        "notifyOnlyWhenUnfocused",
+        "Only when Termina is not focused",
+        "Skip notifications while the Termina window is in front.",
+      ),
+    )));
+  }
+
+  private checkList(...rows: HTMLElement[]): HTMLElement {
+    const list = document.createElement("div");
+    list.className = "settings-check-list";
+    list.append(...rows);
+    return list;
   }
 
   private checkRow(key: BooleanPreferenceKey, title: string, description: string): HTMLElement {
@@ -288,41 +298,18 @@ export class SettingsView {
     );
     content.appendChild(this.settingGroup("Type", typeGroup));
 
-    const wrapRow = document.createElement("label");
-    wrapRow.className = "settings-check-row";
-    const wrap = document.createElement("input");
-    wrap.type = "checkbox";
-    wrap.checked = this.preferences.wordWrap;
-    wrap.addEventListener("change", () => {
-      this.preferences.wordWrap = wrap.checked;
-      this.notify();
-    });
-    const wrapText = document.createElement("span");
-    const wrapStrong = document.createElement("strong");
-    wrapStrong.textContent = "Word wrap";
-    const wrapSmall = document.createElement("small");
-    wrapSmall.textContent = "Wrap long lines in the editor and review.";
-    wrapText.append(wrapStrong, wrapSmall);
-    wrapRow.append(wrap, wrapText);
-    content.appendChild(wrapRow);
-
-    const miniRow = document.createElement("label");
-    miniRow.className = "settings-check-row";
-    const minimap = document.createElement("input");
-    minimap.type = "checkbox";
-    minimap.checked = this.preferences.minimap;
-    minimap.addEventListener("change", () => {
-      this.preferences.minimap = minimap.checked;
-      this.notify();
-    });
-    const miniText = document.createElement("span");
-    const miniStrong = document.createElement("strong");
-    miniStrong.textContent = "Show minimap";
-    const miniSmall = document.createElement("small");
-    miniSmall.textContent = "Keep the code map visible in the editor.";
-    miniText.append(miniStrong, miniSmall);
-    miniRow.append(minimap, miniText);
-    content.appendChild(miniRow);
+    content.appendChild(this.settingGroup("Editor", this.checkList(
+      this.checkRow(
+        "wordWrap",
+        "Word wrap",
+        "Wrap long lines in the editor and review.",
+      ),
+      this.checkRow(
+        "minimap",
+        "Show minimap",
+        "Keep the code map visible in the editor.",
+      ),
+    )));
   }
 
   private fontSizeRow(label: string, key: "editorFontSize" | "terminalFontSize"): HTMLElement {
