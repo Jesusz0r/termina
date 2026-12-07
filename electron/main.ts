@@ -46,7 +46,7 @@ import {
 } from "./pty-egress.js";
 import { AgentStartEvent, SidecarEvent, SidecarEventDelivery, SidecarTailer } from "./sidecar.js";
 import { IGNORED_SEGMENTS, ProjectWatcher, watchContentIdentity } from "./watcher.js";
-import { SnapshotStore, bindOwnedDirectory, bindOwnedEntry, boundPromotionEnsureDirectory, boundPromotionListEntries, boundPromotionOpenDirectory, boundPromotionReadFile, captureRootInRepo, createOwnedDirectory, disposeWorldlineGitCore, gitCommonDir, gitHead, gitObjectFormat, gitTrackedFiles, removeBoundOwnedDirectory, removeBoundOwnedEntry, trustResourceHashes, type BoundPromotionExpectedLeaf, type PromotionFsIdentity, type SourceState, writeBoundOwnedFile } from "./worldline-git.js";
+import { SnapshotStore, bindOwnedDirectory, bindOwnedEntry, boundPromotionEnsureDirectory, boundPromotionListEntries, boundPromotionOpenDirectory, boundPromotionReadFile, captureRootInRepo, createOwnedDirectory, disposeWorldlineGitCore, gitCommonDir, gitHead, gitObjectFormat, gitRepoLog, gitTrackedFiles, removeBoundOwnedDirectory, removeBoundOwnedEntry, trustResourceHashes, type BoundPromotionExpectedLeaf, type PromotionFsIdentity, type SourceState, writeBoundOwnedFile } from "./worldline-git.js";
 import { EvidenceHomeStore } from "./evidence-home.js";
 import { benchmarkConfigFrom, detectTestCommand, detectTestFromState } from "./verify-detect.js";
 import { WorldlineManager, WorldlinesUnavailableError, recoverPromotionJournals, type RunRecord } from "./worldlines/index.js";
@@ -158,7 +158,9 @@ import {
 } from "./main/project-workspace.js";
 import { isPdfPreviewUrl, previewContentType, previewKind } from "../shared/preview-media.js";
 import { decodeEditorText, readEditorFile } from "./main/editor-file.js";
-import { reviewBaseline } from "./main/change-review.js";
+import { acceptReviewHunkOnInstance, reviewBaseline, revertReviewHunkOnInstance } from "./main/change-review.js";
+import { suggestCommitMessage, type CommitDiffFile } from "./commit-message.js";
+import { isReviewHunkSpec } from "../shared/review-hunk.js";
 import { EditorDraftStore } from "./editor-drafts.js";
 import { EditorDraftSession } from "./main/editor-draft-session.js";
 import { MAX_OPEN_PROJECTS, normalizeAppPreferences, normalizeUserPreferencePatch, recordRecentFile, recordRecentModel, sanitizeShortcutMap } from "../shared/preferences.js";
@@ -168,7 +170,7 @@ import { orderByStrip, reorderPermutation } from "../shared/tab-order.js";
 import { validateGrepPattern } from "../shared/grep-pattern.js";
 import { syncParentDir } from "../shared/fsync.js";
 import { reapWriteTemps } from "../shared/durable-write.js";
-import { isErrno } from "../shared/guards.js";
+import { isErrno, isRecord } from "../shared/guards.js";
 import {
   DEFAULT_SHORTCUTS,
   defaultAppPreferences,
@@ -198,6 +200,7 @@ import {
   type WorkAttentionReason,
   type WorkOverview,
   type RendererIpcCapability,
+  type SuggestCommitResult,
   type VerifyInfo,
   type VerifyResultState,
   type VerifySource,
@@ -4997,7 +5000,9 @@ class TerminaApp {
     }
     for (const [p, state] of worker.reviewStates) this.setBounded(owner.reviewStates, p, state, TerminaApp.MAX_MODIFIED_FILES);
     for (const [p, b] of worker.baselines) {
-      if (!owner.baselines.has(p)) this.setBaseline(owner, p, b, worker.baselineStates.get(p) ?? null);
+      if (!owner.baselines.has(p)) {
+        this.setBaseline(owner, p, b, worker.baselineStates.has(p) ? worker.baselineStates.get(p) : undefined);
+      }
     }
     if (changed) this.send("modified:list", { instanceId: owner.id, files: [...owner.modified.values()] }, expected);
   }
@@ -7599,32 +7604,35 @@ class TerminaApp {
     // reconstructs from its args, and fillBaselineFromState reads the immutable
     // start-state blob. Each equals the run-start content on first touch.
     const retained = new Map<string, string | null>();
-    const retainedStates = new Map<string, string>();
+    const retainedStates = new Map<string, string | null>();
     for (const path of inst.modified.keys()) {
       if (inst.baselines.has(path)) {
         retained.set(path, inst.baselines.get(path)!);
-        const anchor = inst.baselineStates.get(path);
-        if (anchor !== undefined) retainedStates.set(path, anchor);
+        if (inst.baselineStates.has(path)) retainedStates.set(path, inst.baselineStates.get(path) ?? null);
       }
     }
 
     inst.baselines.clear();
     inst.baselineStates.clear();
     inst.baselineBytes = 0;
-    for (const [path, content] of retained) this.setBaseline(inst, path, content, retainedStates.get(path) ?? null);
+    for (const [path, content] of retained) {
+      this.setBaseline(inst, path, content, retainedStates.has(path) ? retainedStates.get(path) : undefined);
+    }
   }
 
   /**
    * Remember pre-run content for Change Review. The optional stateId anchors
    * the baseline to a run-start state so revert can restore byte-exact blob
-   * bytes; a replaced baseline without one keeps no stale anchor.
+   * bytes; an explicit null keeps the entry unanchored (partial hunk accept)
+   * while undefined clears it. A replaced baseline without one keeps no stale
+   * anchor.
    */
   private setBaseline(inst: AgentTerminalInstance, path: string, value: string | null, stateId?: string | null): void {
     const previous = inst.baselines.get(path);
     if (previous !== undefined && previous !== null) inst.baselineBytes -= Buffer.byteLength(previous, "utf8");
     inst.baselines.set(path, value);
     if (value !== null) inst.baselineBytes += Buffer.byteLength(value, "utf8");
-    if (value === null || stateId === undefined || stateId === null) inst.baselineStates.delete(path);
+    if (value === null || stateId === undefined) inst.baselineStates.delete(path);
     else inst.baselineStates.set(path, stateId);
     while (inst.baselines.size > TerminaApp.MAX_BASELINE_FILES || inst.baselineBytes > TerminaApp.MAX_BASELINE_BYTES) {
       const evicted = evictOldest(inst.baselines, inst.baselines.size - 1);
@@ -9501,6 +9509,11 @@ class TerminaApp {
       return reviewBaseline(inst, managed.path, live);
     });
     ipcMain.handle("review:revert", (_e, terminalId: string, path: string) => this.revertReviewFile(terminalId, path));
+    ipcMain.handle("review:accept-hunk", (_e, terminalId: unknown, path: unknown, hunk: unknown) =>
+      this.reviewHunk("accept", terminalId, path, hunk));
+    ipcMain.handle("review:revert-hunk", (_e, terminalId: unknown, path: unknown, hunk: unknown) =>
+      this.reviewHunk("revert", terminalId, path, hunk));
+    ipcMain.handle("review:suggest-commit", (_e, target: unknown) => this.suggestCommitForTarget(target));
 
     ipcMain.handle("file:open", (_e, absPath: unknown, owner: unknown, purpose: unknown) => {
       if (typeof absPath !== "string") return { ok: false, path: "", error: "invalid path" };
@@ -9839,6 +9852,132 @@ class TerminaApp {
   }
 
   /**
+   * Apply one diff hunk to the Change Review baseline (accept) or to the file
+   * (revert). Holds a short write lease and validates the hunk against the
+   * current disk text before any state changes.
+   */
+  private async reviewHunk(
+    direction: "accept" | "revert",
+    terminalId: unknown,
+    path: unknown,
+    hunk: unknown,
+  ): Promise<{ ok: boolean; baseline?: string; fullyAccepted?: boolean; fullyReverted?: boolean; error?: string }> {
+    if (typeof terminalId !== "string" || typeof path !== "string" || !isReviewHunkSpec(hunk)) {
+      return { ok: false, error: "invalid hunk review request" };
+    }
+    const inst = this.runtime.get(terminalId);
+    if (!inst) return { ok: false, error: "terminal not found" };
+    const requester = `revert:${randomUUID()}`;
+    const lease = await this.acquireWriteLease(inst.workspaceId, requester, 0);
+    if (!lease.ok) return { ok: false, error: lease.error ?? "the workspace is busy" };
+    try {
+      const managed = await this.managedPath(path, inst.workspaceId);
+      if (!managed || managed.workspace.id !== inst.workspaceId) {
+        return { ok: false, error: "path is outside the terminal workspace" };
+      }
+      const p = managed.path;
+      const root = managed.workspace.canonicalRoot;
+      if (this.sourceAdmissions.writerAt(root)) {
+        return { ok: false, error: "the source has an active writer; wait for it to finish" };
+      }
+      const pending = inst.baselineFills.get(p);
+      if (pending) await pending;
+      const diskText = decodeEditorText(await readEditorFile(p, MAX_OPEN_FILE_SIZE));
+      if (direction === "accept") {
+        const res = acceptReviewHunkOnInstance({
+          inst,
+          path: p,
+          diskText,
+          hunk,
+          setBaseline: (target, value, stateId) => this.setBaseline(inst, target, value, stateId),
+        });
+        if (!res.ok) return res;
+        if (res.modifiedChanged) this.send("modified:list", { instanceId: inst.id, files: [...inst.modified.values()] });
+        return { ok: true, baseline: res.baseline, fullyAccepted: res.fullyAccepted };
+      }
+      const res = await revertReviewHunkOnInstance({
+        inst,
+        root,
+        path: p,
+        diskText,
+        hunk,
+        deleteBaseline: (target) => this.deleteBaseline(inst, target),
+        revertFile: revertReviewedFile,
+        readEntryState: async (target) => (await readPromotionEntry(target)).state,
+      });
+      if (!res.ok) return res;
+      if (res.modifiedChanged) this.send("modified:list", { instanceId: inst.id, files: [...inst.modified.values()] });
+      return { ok: true, fullyReverted: res.fullyReverted };
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
+    } finally {
+      this.releaseWriteLease(inst.workspaceId, requester);
+    }
+  }
+
+  /**
+   * Draft a commit message for a terminal's modified files or one worldline
+   * candidate. Read-only: it never writes files or Git state. Validation is
+   * explicit because the target crosses IPC as an unknown value.
+   */
+  private async suggestCommitForTarget(target: unknown): Promise<SuggestCommitResult> {
+    if (!isRecord(target)) return { ok: false, error: "invalid commit suggestion target" };
+    if (target.kind === "terminal") {
+      if (typeof target.terminalId !== "string") return { ok: false, error: "invalid commit suggestion target" };
+      const inst = this.runtime.get(target.terminalId);
+      const workspace = inst ? this.workspaceOfTerminal(inst) : null;
+      if (!inst || !workspace) return { ok: false, error: "terminal not found" };
+      if (inst.modified.size === 0) return { ok: false, error: "no modified files to summarize" };
+      const files: CommitDiffFile[] = [];
+      for (const [p, mod] of inst.modified) {
+        // A lazy baseline capture may still be running: wait for it so the
+        // draft never sees a half-known before side.
+        await inst.baselineFills.get(p);
+        const baseline = inst.baselines.get(p);
+        const before = baseline === undefined || baseline === null ? null : baseline;
+        let after: string | null = null;
+        if (mod.status !== "deleted") {
+          try {
+            after = (await readEditorFile(p, MAX_OPEN_FILE_SIZE)).toString("utf8");
+          } catch {
+            after = null;
+          }
+        }
+        files.push({ relPath: mod.relPath, before, after, status: mod.status });
+      }
+      const recentSubjects = await gitRepoLog(workspace.canonicalRoot, 5).catch(() => []);
+      return suggestCommitMessage({
+        coreBinary: coreEngineBinary(),
+        baseEnv: cleanEnv(),
+        files,
+        recentSubjects,
+        model: inst.model,
+      });
+    }
+    if (target.kind === "worldline") {
+      if (
+        typeof target.comparisonId !== "string"
+        || (target.label !== "A" && target.label !== "B")
+      ) {
+        return { ok: false, error: "invalid commit suggestion target" };
+      }
+      const manager = this.projectOfComparison(target.comparisonId)?.worldlines;
+      if (!manager) return { ok: false, error: "worldlines unavailable" };
+      const gathered = await manager.gatherCommitDiffInputs(target.comparisonId, target.label);
+      if (!gathered.ok) return gathered;
+      const recentSubjects = await gitRepoLog(gathered.root, 5).catch(() => []);
+      return suggestCommitMessage({
+        coreBinary: coreEngineBinary(),
+        baseEnv: cleanEnv(),
+        files: gathered.files,
+        recentSubjects,
+        model: gathered.model,
+      });
+    }
+    return { ok: false, error: "invalid commit suggestion target" };
+  }
+
+  /**
    * Restore one Change Review file to its pre-run baseline. Holds a short
    * write lease; restores byte-exact start-state blob bytes with a stored
    * string fallback; refuses non-regular files.
@@ -9868,7 +10007,7 @@ class TerminaApp {
       // stored string is the fallback when no anchor or blob is available.
       let data: Buffer | string = b;
       const anchor = inst.baselineStates.get(p);
-      if (anchor !== undefined) {
+      if (typeof anchor === "string") {
         try {
           const store = await this.projectOfTerminal(terminalId)?.storePromise;
           const rel = relative(await this.canonicalPath(managed.workspace.root), p);

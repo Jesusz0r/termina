@@ -76,6 +76,8 @@ type TestComparisonFixture = {
   thinkingLevel: string | null;
   engine: "core";
   expectedCandidates: number;
+  clonedRuntimePaths: string[];
+  clonedRuntimeCowPaths: string[];
   uncertainSessionArtifacts: Array<{ path: string; error: string }>;
   manifestWriteFailed: boolean;
   teardownPromise: Promise<void> | null;
@@ -242,6 +244,8 @@ describe("Session Fork Teardown and Retention Probes", () => {
         thinkingLevel: null,
         engine: "core",
         expectedCandidates: 2,
+        clonedRuntimePaths: [],
+        clonedRuntimeCowPaths: [],
         uncertainSessionArtifacts: [],
         manifestWriteFailed: false,
         teardownPromise: null,

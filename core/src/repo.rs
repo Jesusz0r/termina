@@ -189,6 +189,46 @@ pub(crate) fn op_repo_diff(req: &Value) -> Result<Value, String> {
     Ok(json!({ "changes": changes }))
 }
 
+/// Recent commit subjects from HEAD, newest first and bounded by `limit`.
+pub(crate) fn op_repo_log(req: &Value) -> Result<Value, String> {
+    let root = PathBuf::from(s(req, "root")?);
+    let repo = open_repo(&root)?;
+    let limit = req
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(5)
+        .clamp(1, 20) as usize;
+    match repo.head() {
+        Ok(_) => {}
+        Err(err) if matches!(err.code(), ErrorCode::UnbornBranch | ErrorCode::NotFound) => {
+            return Ok(json!({ "subjects": [] }));
+        }
+        Err(err) => return Err(format!("repo-log head failed: {err}")),
+    }
+    let mut walk = repo
+        .revwalk()
+        .map_err(|e| format!("repo-log revwalk failed: {e}"))?;
+    walk.set_sorting(git2::Sort::TIME).map_err(|e| e.to_string())?;
+    walk.push_head().map_err(|e| e.to_string())?;
+    let mut subjects: Vec<String> = Vec::new();
+    for oid in walk {
+        if subjects.len() >= limit {
+            break;
+        }
+        let oid = oid.map_err(|e| format!("repo-log walk failed: {e}"))?;
+        let commit = repo
+            .find_commit(oid)
+            .map_err(|e| format!("repo-log commit failed: {e}"))?;
+        if let Ok(Some(summary)) = commit.summary() {
+            let summary = summary.trim();
+            if !summary.is_empty() {
+                subjects.push(summary.to_string());
+            }
+        }
+    }
+    Ok(json!({ "subjects": subjects }))
+}
+
 /// The recursive tree of a candidate commit with blob sizes.
 pub(crate) fn op_repo_tree(req: &Value) -> Result<Value, String> {
     let root = PathBuf::from(s(req, "root")?);
@@ -432,5 +472,44 @@ mod tests {
         }))
         .expect_err(".git path must fail");
         assert!(git_path.contains("unsafe"), "unexpected error: {git_path}");
+    }
+
+    #[test]
+    fn repo_log_reads_recent_subjects_and_handles_unborn_repo() {
+        let fixture = TestTempDir::new("repo-log");
+        let root = fixture.path();
+        let repo = Repository::init(root).expect("init repo");
+
+        let unborn = super::op_repo_log(&json!({ "root": root })).expect("unborn repo log");
+        assert_eq!(unborn["subjects"], json!([]));
+
+        let tree_id = repo
+            .treebuilder(None)
+            .expect("treebuilder")
+            .write()
+            .expect("empty tree");
+        let tree = repo.find_tree(tree_id).expect("find tree");
+        let mut parent: Option<git2::Commit> = None;
+        for (i, subject) in ["first commit", "second commit", "third commit"].iter().enumerate() {
+            let sig = git2::Signature::new(
+                "termina",
+                "dev@termina.local",
+                &git2::Time::new(1_000 + i as i64, 0),
+            )
+            .expect("signature");
+            let parents: Vec<&git2::Commit> = parent.iter().collect();
+            let oid = repo
+                .commit(Some("HEAD"), &sig, &sig, subject, &tree, &parents)
+                .expect("commit");
+            parent = Some(repo.find_commit(oid).expect("find commit"));
+        }
+
+        let bounded = super::op_repo_log(&json!({ "root": root, "limit": 2 })).expect("bounded log");
+        assert_eq!(bounded["subjects"], json!(["third commit", "second commit"]));
+        let all = super::op_repo_log(&json!({ "root": root })).expect("default log");
+        assert_eq!(
+            all["subjects"],
+            json!(["third commit", "second commit", "first commit"])
+        );
     }
 }

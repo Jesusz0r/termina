@@ -76,7 +76,7 @@ interface BaselineActor extends Actor {
   busy: boolean;
   generation: number;
   baselines: Map<string, string | null>;
-  baselineStates: Map<string, string>;
+  baselineStates: Map<string, string | null>;
   baselineFills: Map<string, Promise<void>>;
   baselineBytes: number;
 }

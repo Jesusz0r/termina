@@ -489,6 +489,7 @@ import {
   type MenuCommand,
   type ShortcutMap,
 } from "./commands";
+import type { ReviewHunkSpec } from "./review-hunk.js";
 
 export * from "./commands";
 
@@ -807,6 +808,15 @@ export type EditorFileResult =
   | { ok: true; path: string; readOnly: boolean; preview: "image" | "pdf"; version: number }
   | { ok: false; path: string; error: string };
 
+/** Where a commit-message draft reads its diff from. */
+export type SuggestCommitTarget =
+  | { kind: "terminal"; terminalId: string }
+  | { kind: "worldline"; comparisonId: string; label: "A" | "B" };
+
+export type SuggestCommitResult =
+  | { ok: true; subject: string; body: string }
+  | { ok: false; error: string };
+
 export interface TerminaBridge {
   // push events (main → renderer)
   onPtyData(cb: (e: PtyDataPayload) => void): () => void;
@@ -970,6 +980,12 @@ export interface TerminaBridge {
   clearModified(terminalId: string): Promise<{ ok: boolean; error?: string }>;
   reviewBaseline(terminalId: string, path: string): Promise<{ status: "created" | "modified" | "deleted"; baseline: string | null | undefined }>;
   reviewRevert(terminalId: string, path: string): Promise<{ ok: boolean; error?: string }>;
+  /** Fold one diff hunk into the review baseline. */
+  reviewAcceptHunk(terminalId: string, path: string, hunk: ReviewHunkSpec): Promise<{ ok: boolean; baseline?: string; fullyAccepted?: boolean; error?: string }>;
+  /** Restore one diff hunk of the current file from the review baseline. */
+  reviewRevertHunk(terminalId: string, path: string, hunk: ReviewHunkSpec): Promise<{ ok: boolean; fullyReverted?: boolean; error?: string }>;
+  /** Draft a commit message from a terminal's modified files or a worldline candidate. */
+  reviewSuggestCommit(target: SuggestCommitTarget): Promise<SuggestCommitResult>;
 
   // project / files
   /** One open project tab. */

@@ -497,6 +497,83 @@ export function parsePrintPrompt(argv: string[]): string | null {
   return argv.slice(i + 1).join(" ").trim();
 }
 
+/** Bounded stdin for the headless `--complete` one-shot mode. */
+export const MAX_COMPLETE_STDIN_BYTES = 128 * 1024;
+
+export function parseCompleteFlag(argv: readonly string[]): boolean {
+  return argv.includes("--complete");
+}
+
+/** Validate the `--complete` stdin payload: `{ system?: string, prompt: string }`. */
+export function parseCompleteInput(raw: string): { system: string; prompt: string } {
+  if (Buffer.byteLength(raw, "utf8") > MAX_COMPLETE_STDIN_BYTES) {
+    throw new Error(`--complete input exceeds ${MAX_COMPLETE_STDIN_BYTES} bytes`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("--complete input is not valid JSON");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("--complete input must be a JSON object");
+  }
+  const { system, prompt } = parsed as { system?: unknown; prompt?: unknown };
+  if (typeof prompt !== "string" || !prompt.trim()) {
+    throw new Error("--complete input needs a non-empty prompt");
+  }
+  if (system !== undefined && typeof system !== "string") {
+    throw new Error("--complete system must be a string");
+  }
+  return { system: system ?? "", prompt };
+}
+
+function readCompleteStdin(maxBytes: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let bytes = 0;
+    let settled = false;
+    const cleanup = () => {
+      process.stdin.off("data", onData);
+      process.stdin.off("end", onEnd);
+      process.stdin.off("error", onError);
+    };
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      process.stdin.pause();
+      reject(error);
+    };
+    const onData = (chunk: Buffer | string) => {
+      const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+      bytes += buf.byteLength;
+      if (bytes > maxBytes) {
+        fail(new Error(`--complete input exceeds ${maxBytes} bytes`));
+        return;
+      }
+      chunks.push(buf);
+    };
+    const onEnd = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(Buffer.concat(chunks).toString("utf8"));
+    };
+    const onError = (error: Error) => fail(error);
+    process.stdin.on("data", onData);
+    process.stdin.on("end", onEnd);
+    process.stdin.on("error", onError);
+  });
+}
+
+/** Write one line and wait for the stream to flush it before exiting. */
+function writeCompleteLine(stream: NodeJS.WriteStream, line: string): Promise<void> {
+  return new Promise((resolve) => {
+    stream.write(line, () => resolve());
+  });
+}
+
 /** Headless subagent child mode: `--subagent-task <task-file>` (Phase 2). */
 function parseSubagentTaskFlag(argv: string[]): string | null {
   const i = argv.findIndex((a) => a === "--subagent-task");
@@ -6368,6 +6445,35 @@ function dispatchLine(line: string, commitQueuedLine?: () => void): void {
 }
 
 async function main(): Promise<void> {
+  if (parseCompleteFlag(process.argv)) {
+    try {
+      const input = parseCompleteInput(await readCompleteStdin(MAX_COMPLETE_STDIN_BYTES));
+      const provider = ENV_ROUTE?.provider ?? firstAuthenticatedProvider();
+      if (!provider) throw new Error("no authenticated AI provider for --complete");
+      const auth = await resolveAuth(provider);
+      if (!auth.ok) throw new Error(auth.error);
+      const summaryPin = process.env.TERMINA_CORE_SUMMARY_MODEL?.trim();
+      const preferredSummary = summaryPin
+        ? parseModelRef(summaryPin, provider)
+        : parseModelRef(DEFAULT_MODELS[provider].summary, provider);
+      const fallbackRoute = ENV_ROUTE && ENV_ROUTE.provider === provider
+        ? ENV_ROUTE
+        : parseModelRef(DEFAULT_MODELS[provider].main, provider);
+      let completion: Awaited<ReturnType<typeof completeText>>;
+      try {
+        completion = await completeText(preferredSummary.provider, preferredSummary.model, input.system, input.prompt, undefined);
+      } catch (error) {
+        if (preferredSummary.provider === fallbackRoute.provider && preferredSummary.model === fallbackRoute.model) throw error;
+        completion = await completeText(fallbackRoute.provider, fallbackRoute.model, input.system, input.prompt, undefined);
+      }
+      await writeCompleteLine(process.stdout, `${JSON.stringify({ ok: true, text: completion.text })}\n`);
+      process.exit(0);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await writeCompleteLine(process.stderr, `${JSON.stringify({ ok: false, error: message })}\n`);
+      process.exit(1);
+    }
+  }
   installProcessShutdownHandlers();
   if (!traceRuntime && traceRuntimeStartupError) {
     out(`(trace startup warning: ${traceRuntimeStartupError})\n`);

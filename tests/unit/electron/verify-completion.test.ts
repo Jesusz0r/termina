@@ -14,13 +14,13 @@ const methods = new Map<string, string>();
 let outputLimit = "";
 function visit(node: ts.Node): void {
   if (ts.isVariableDeclaration(node) && node.name.getText(sourceFile) === "MAX_VERIFY_OUTPUT") outputLimit = node.getText(sourceFile);
-  if (ts.isMethodDeclaration(node) && ["runVerify", "releaseVerifyAdmission", "finalizePlan"].includes(node.name.getText(sourceFile))) {
+  if (ts.isMethodDeclaration(node) && ["runVerify", "releaseVerifyAdmission", "finalizePlan", "setVerifyState"].includes(node.name.getText(sourceFile))) {
     methods.set(node.name.getText(sourceFile), node.getText(sourceFile));
   }
   ts.forEachChild(node, visit);
 }
 visit(sourceFile);
-if (methods.size !== 3 || !outputLimit) throw new Error("main Verify orchestration is missing");
+if (methods.size !== 4 || !outputLimit) throw new Error("main Verify orchestration is missing");
 const compiled = ts.transpile(`const ${outputLimit};\nclass TerminaApp { ${[...methods.values()].join("\n")} }\nreturn new TerminaApp();`, { target: ts.ScriptTarget.ES2022 });
 
 function deferred<T>() {
@@ -70,6 +70,8 @@ function fixture() {
       return descriptor;
     },
     trackRecordingTask: (task: Promise<unknown>) => { void task.catch((error) => { throw error; }); },
+    attentionNotifier: { noteVerify: () => {} },
+    attentionSource: () => null,
     savePlanRoster: () => {}, sendPlan: () => {}, writeVerifyContext: () => {}, appendMailboxNote: () => {},
     send: (_channel: string, payload: { verify: VerifyInfo }) => {
       if (payload.verify.state !== "running") settled.resolve(payload.verify);

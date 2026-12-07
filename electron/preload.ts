@@ -155,6 +155,9 @@ const bridge: TerminaBridge = {
   clearModified: (terminalId) => ipcRenderer.invoke("modified:clear", terminalId),
   reviewBaseline: (terminalId, path) => ipcRenderer.invoke("review:baseline", terminalId, path),
   reviewRevert: (terminalId, path) => ipcRenderer.invoke("review:revert", terminalId, path),
+  reviewAcceptHunk: (terminalId, path, hunk) => ipcRenderer.invoke("review:accept-hunk", terminalId, path, hunk),
+  reviewRevertHunk: (terminalId, path, hunk) => ipcRenderer.invoke("review:revert-hunk", terminalId, path, hunk),
+  reviewSuggestCommit: (target) => ipcRenderer.invoke("review:suggest-commit", target),
 
   // ---- project / files ----
   projectList: () => ipcRenderer.invoke("project:list"),

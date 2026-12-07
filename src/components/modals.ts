@@ -3,6 +3,7 @@
  */
 
 import type { UnsavedCloseChoice } from "../../shared/unsaved-close";
+import { formatGitCommitCommand } from "../../shared/commit-message";
 import { asKnownState, KNOWN_FILE_STATUSES } from "../known-state";
 
 interface ModalResult {
@@ -55,6 +56,93 @@ export function showInput(title: string, placeholder: string, prefill: string): 
 }
 
 // --------------------------------------------------------------- modal core --
+
+/** Subject length Git tooling conventionally wraps at. */
+const COMMIT_SUBJECT_LIMIT = 72;
+
+/**
+ * Edit one drafted commit message before copying it or pasting the command
+ * into a terminal. Every action closes the modal (makeModal's contract), so
+ * the returned promise settles on any button, not only Close.
+ */
+export function showCommitMessageModal(
+  initial: { subject: string; body: string; note?: string },
+  handlers: {
+    onCopy: (message: string) => Promise<boolean | void>;
+    onPasteCommand?: (cmd: string) => Promise<boolean | void>;
+  },
+): Promise<void> {
+  const form = document.createElement("div");
+  form.className = "commit-modal";
+
+  const subjectRow = document.createElement("div");
+  subjectRow.className = "commit-subject-row";
+  const subjectInput = document.createElement("input");
+  subjectInput.type = "text";
+  subjectInput.className = "commit-subject-input";
+  subjectInput.placeholder = "Commit subject";
+  subjectInput.value = initial.subject;
+  const counter = document.createElement("span");
+  counter.className = "commit-counter muted";
+  const updateCounter = (): void => {
+    counter.textContent = `${subjectInput.value.length}/${COMMIT_SUBJECT_LIMIT}`;
+    counter.classList.toggle("over", subjectInput.value.length > COMMIT_SUBJECT_LIMIT);
+  };
+  subjectInput.addEventListener("input", updateCounter);
+  updateCounter();
+  subjectRow.append(subjectInput, counter);
+
+  const bodyInput = document.createElement("textarea");
+  bodyInput.className = "commit-body-input";
+  bodyInput.rows = 5;
+  bodyInput.placeholder = "Commit body (optional)";
+  bodyInput.value = initial.body;
+
+  form.append(subjectRow, bodyInput);
+  if (initial.note) {
+    const note = document.createElement("p");
+    note.className = "commit-modal-note muted";
+    note.textContent = initial.note;
+    form.appendChild(note);
+  }
+
+  const buildMessage = (): string => {
+    const subject = subjectInput.value.trim();
+    const body = bodyInput.value.trim();
+    return body ? `${subject}\n\n${body}` : subject;
+  };
+  const settle = (task: Promise<boolean | void>): void => {
+    void task.catch((err: unknown) => {
+      toast(`commit message action failed: ${err instanceof Error ? err.message : String(err)}`, "error");
+    });
+  };
+
+  return new Promise((resolve) => {
+    const buttons: ModalButton[] = [
+      { label: "Close", primary: false, onClick: () => resolve() },
+    ];
+    if (handlers.onPasteCommand) {
+      buttons.push({
+        label: "Paste git commit",
+        primary: false,
+        onClick: () => {
+          settle(handlers.onPasteCommand!(formatGitCommitCommand(subjectInput.value, bodyInput.value)));
+          resolve();
+        },
+      });
+    }
+    buttons.push({
+      label: "Copy message",
+      primary: true,
+      onClick: () => {
+        settle(handlers.onCopy(buildMessage()));
+        resolve();
+      },
+    });
+    makeModal("Commit message", "", buttons, form, { className: "commit-modal-shell" });
+    subjectInput.focus();
+  });
+}
 
 interface ModalButton {
   label: string;

@@ -105,7 +105,7 @@ interface FakeInst {
   generation: number;
   workspaceId: string;
   baselines: Map<string, string | null>;
-  baselineStates: Map<string, string>;
+  baselineStates: Map<string, string | null>;
   reviewStates: Map<string, PromotionEntryState>;
   baselineBytes: number;
   modified: Map<string, { path: string; relPath: string; status: string }>;
@@ -737,7 +737,7 @@ describe("save/revert wiring", () => {
     expect(main).toContain("private static readonly MAX_MODIFIED_FILES = 2000;");
     expect(main).toContain("private static readonly MAX_BASELINE_FILES = 2000;");
     expect(main).toContain("private static readonly MAX_BASELINE_BYTES = 64 * 1024 * 1024;");
-    expect(terminalInstance).toContain("baselineStates = new Map<string, string>();");
+    expect(terminalInstance).toContain("baselineStates = new Map<string, string | null>();");
   });
 
   it("routes file:save through the leased method with no parallel path", () => {

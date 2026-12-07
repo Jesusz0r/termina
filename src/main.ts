@@ -29,7 +29,7 @@ import { ActivityTabs } from "./activity-tabs";
 import { WorldlinesView } from "./worldlines";
 import { Explorer } from "./components/explorer";
 import { projectChangedPaths } from "./explorer-file";
-import { showUnsavedConfirm, toast } from "./components/modals";
+import { showCommitMessageModal, showUnsavedConfirm, toast } from "./components/modals";
 import { decideUnsavedClose, unsavedCloseMessage } from "../shared/unsaved-close";
 import { evictOldest } from "../shared/evict-oldest";
 import { previewKind } from "../shared/preview-media";
@@ -426,6 +426,7 @@ function ensureReviewView(): Promise<ReviewViewInstance> {
       },
       onHidden: () => layout.collapseEditorIfIdle(),
       onShown: () => layout.revealEditor(),
+      onSuggestCommit: (terminalId) => void suggestAndOpenCommitModal(terminalId),
     });
     reviewView = view;
     applyReviewPreferences(view, prefs.current);
@@ -759,6 +760,7 @@ worldlinesView.bind({
     // so every report that reaches here is a live arrival worth announcing.
     activityTabs.setContent("worldlines", has, count);
   },
+  onSuggestCommit: (comparisonId, label) => void suggestWorldlineCommitModal(comparisonId, label),
 });
 const btnForkRun = document.getElementById("btn-fork-run") as HTMLButtonElement;
 const challengeRunLabels: Record<ChallengeProfile, string> = {
@@ -1552,14 +1554,142 @@ function commitSubjectFromPrompt(text: string | null | undefined): string {
 async function copyCommitSubject(): Promise<void> {
   const pane = activeId ? panes.get(activeId) : undefined;
   if (!pane) return;
+  await suggestAndOpenCommitModal(pane.instanceId);
+}
+
+/** True while a commit draft request is in flight (no overlapping drafts). */
+let commitDraftPending = false;
+
+function setCommitDraftBusy(busy: boolean): void {
+  btnCopySubject.disabled = busy;
+  const reviewBtn = document.getElementById("review-commit") as HTMLButtonElement | null;
+  if (reviewBtn) reviewBtn.disabled = busy;
+}
+
+async function copyCommitMessage(message: string): Promise<boolean> {
   try {
-    if (!pane.runs) pane.runs = await window.termina.getRuns(pane.instanceId);
-    const subject = commitSubjectFromPrompt(lastCompletedRun(pane)?.promptText);
-    const res = await window.termina.writeClipboard(subject);
-    if (res.ok) toast("Copied commit subject — Termina does not write Git", "info");
-    else toast(res.error ?? "could not copy", "warning");
+    const res = await window.termina.writeClipboard(message);
+    if (res.ok) {
+      toast("Copied commit message", "info");
+      return true;
+    }
+    toast(res.error ?? "could not copy", "warning");
+    return false;
   } catch (err) {
     toast(`could not copy: ${(err as Error).message}`, "warning");
+    return false;
+  }
+}
+
+/** Bind a project to the paste action so modal callbacks stay simple. */
+function pasteCommitCommand(projectId: string | null): (cmd: string) => Promise<boolean> {
+  return (cmd) => pasteCommitCommandToTerminal(projectId, cmd);
+}
+
+/** Draft a commit message for one terminal, falling back to its last task
+ *  subject when the model/diff is unavailable. */
+async function suggestAndOpenCommitModal(terminalId: string): Promise<void> {
+  const pane = panes.get(terminalId);
+  if (!pane || commitDraftPending) return;
+  commitDraftPending = true;
+  setCommitDraftBusy(true);
+  let res;
+  try {
+    res = await window.termina.reviewSuggestCommit({ kind: "terminal", terminalId: pane.instanceId });
+  } catch (err) {
+    toast(`could not draft a commit message: ${(err as Error).message}`, "warning");
+    return;
+  } finally {
+    commitDraftPending = false;
+    setCommitDraftBusy(false);
+  }
+  const projectId = pane.projectId;
+  if (res.ok) {
+    await showCommitMessageModal(
+      { subject: res.subject, body: res.body },
+      {
+        onCopy: copyCommitMessage,
+        onPasteCommand: pasteCommitCommand(projectId),
+      },
+    );
+    return;
+  }
+  if (!pane.runs) {
+    try {
+      pane.runs = await window.termina.getRuns(pane.instanceId);
+    } catch {
+      pane.runs = [];
+    }
+  }
+  const fallback = commitSubjectFromPrompt(lastCompletedRun(pane)?.promptText);
+  await showCommitMessageModal(
+    { subject: fallback, body: "", note: `Draft fallback (${res.error}) — edit before copying.` },
+    {
+      onCopy: copyCommitMessage,
+      onPasteCommand: pasteCommitCommand(projectId),
+    },
+  );
+}
+
+/** Draft a commit message for one worldline candidate. */
+async function suggestWorldlineCommitModal(comparisonId: string, label: "A" | "B"): Promise<void> {
+  if (commitDraftPending) return;
+  commitDraftPending = true;
+  setCommitDraftBusy(true);
+  let res;
+  try {
+    res = await window.termina.reviewSuggestCommit({ kind: "worldline", comparisonId, label });
+  } catch (err) {
+    toast(`could not draft a commit message: ${(err as Error).message}`, "warning");
+    return;
+  } finally {
+    commitDraftPending = false;
+    setCommitDraftBusy(false);
+  }
+  if (!res.ok) {
+    toast(res.error, "warning");
+    return;
+  }
+  await showCommitMessageModal(
+    { subject: res.subject, body: res.body },
+    {
+      onCopy: copyCommitMessage,
+      onPasteCommand: pasteCommitCommand(activeProjectId),
+    },
+  );
+}
+
+/** Paste a commit command into the project's shell without running it. */
+async function pasteCommitCommandToTerminal(projectId: string | null, cmd: string): Promise<boolean> {
+  const targetProject = projectId ?? activeProjectId;
+  layout.revealTerminal();
+  const existing = [...panes.values()].find((p) => p.projectId === targetProject && p.type === "shell" && !p.error);
+  let shellId = existing?.instanceId ?? null;
+  if (existing) {
+    activatePane(existing.instanceId);
+  } else {
+    try {
+      const res = await window.termina.createTerminal({ type: "shell", projectId: targetProject ?? undefined });
+      if (!res.ok || !res.id) {
+        toast(res.error ?? "could not open a shell", "warning");
+        return false;
+      }
+      shellId = res.id;
+      if (panes.has(shellId)) activatePane(shellId);
+    } catch (err) {
+      toast(`could not open a shell: ${(err as Error).message}`, "warning");
+      return false;
+    }
+  }
+  if (!shellId) return false;
+  try {
+    // No trailing newline: the user reviews and runs the command themselves.
+    await window.termina.writeTerminal(shellId, cmd);
+    toast("Pasted git commit command into terminal", "info");
+    return true;
+  } catch (err) {
+    toast(`could not paste the command: ${(err as Error).message}`, "warning");
+    return false;
   }
 }
 

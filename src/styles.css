@@ -3784,6 +3784,46 @@ html[data-theme="light"] #statusbar .muted {
   font-weight: 600;
 }
 
+/* ---- commit message draft ---- */
+
+.commit-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.commit-subject-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.commit-subject-row .commit-subject-input {
+  flex: 1 1 auto;
+  width: auto;
+  margin-top: 0;
+}
+
+.commit-counter {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.commit-counter.over {
+  color: var(--red);
+}
+
+.commit-modal .commit-body-input {
+  margin-top: 0;
+}
+
+.commit-modal-note {
+  margin: 0;
+  font-size: 11px;
+}
+
 /* ---- change review ---- */
 
 #review-container {
@@ -3855,6 +3895,60 @@ html[data-theme="light"] #statusbar .muted {
 #review-diff {
   flex: 1 1 auto;
   min-height: 0;
+  position: relative;
+}
+
+/* Floating per-hunk actions over the modified pane. The overlay never
+   intercepts pointer events; only the pill bar does. */
+.review-hunk-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.review-hunk-actions {
+  position: absolute;
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-panel);
+  box-shadow: 0 2px 8px color-mix(in srgb, #000 35%, transparent);
+  pointer-events: auto;
+}
+
+.review-hunk-btn {
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font-family: var(--font-chrome);
+  font-size: 10px;
+  line-height: 1.4;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+
+.review-hunk-btn:hover {
+  background: var(--bg-hover);
+}
+
+.review-hunk-btn:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.review-hunk-btn.accept {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
+}
+
+.review-hunk-btn.revert {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
 }
 
 .review-mark {

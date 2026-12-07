@@ -221,6 +221,9 @@ describe("main hardening batch (refs #219)", () => {
         send: (channel: string, payload: unknown) => {
           sent.push({ channel, payload });
         },
+        setVerifyState(terminalId: string, verify: unknown) {
+          this.send("verify:state", { terminalId, verify });
+        },
         sendTimelinePrefix: () => undefined,
         sendInstances: () => undefined,
         sendPlan: () => undefined,

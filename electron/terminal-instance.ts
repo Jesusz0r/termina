@@ -65,8 +65,9 @@ export class AgentTerminalInstance {
   modified = new Map<string, ModifiedFile>();
   /** Pre-run content per path (Change Review): string = baseline, null = created. */
   baselines = new Map<string, string | null>();
-  /** Run-start state anchoring each baseline; revert reads bytes from it. */
-  baselineStates = new Map<string, string>();
+  /** Run-start state anchoring each baseline; revert reads bytes from it.
+   *  An explicit null means the baseline was unanchored by a partial hunk accept. */
+  baselineStates = new Map<string, string | null>();
   /** Last observed result of this session's edits, frozen while it is idle. */
   reviewStates = new Map<string, PromotionEntryState>();
   baselineBytes = 0;

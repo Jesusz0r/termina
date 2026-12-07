@@ -6,6 +6,7 @@ import { stickyToast, toast } from "./components/modals";
 import { ReadOnlyReviewDiff } from "./review-diff";
 import { applyMonacoTheme } from "./editor";
 import { pathBasename, type ProjectWorkspaceRef, type ThemeId } from "../shared/types";
+import type { ReviewHunkSpec } from "../shared/review-hunk";
 
 export class ReviewView {
   private container: HTMLElement;
@@ -21,6 +22,8 @@ export class ReviewView {
   private onReverted: (path: string) => void = () => {};
   private onHidden: () => void = () => {};
   private onShown: () => void = () => {};
+  private onSuggestCommit: (terminalId: string) => void = () => {};
+  private commitBtn: HTMLButtonElement;
   /** Bumped on every show/hide. A stale load applies to nothing. */
   private loadSeq = 0;
   /** Latest live-file refresh requested for the open review. */
@@ -35,6 +38,8 @@ export class ReviewView {
     waiters: Array<() => void>;
   } | null = null;
   private refreshRunning = false;
+  /** Guards against double-clicking a hunk pill while its RPC is in flight. */
+  private hunkPending = false;
 
   constructor() {
     this.container = document.getElementById("review-container") as HTMLElement;
@@ -43,6 +48,10 @@ export class ReviewView {
     this.diff = new ReadOnlyReviewDiff(document.getElementById("review-diff") as HTMLElement, "review-view");
 
     document.getElementById("review-back")!.addEventListener("click", () => this.hide());
+    this.commitBtn = document.getElementById("review-commit") as HTMLButtonElement;
+    this.commitBtn.addEventListener("click", () => {
+      if (this.terminalId) this.onSuggestCommit(this.terminalId);
+    });
     document.getElementById("review-open")!.addEventListener("click", () => {
       if (this.path && this.owner) this.onOpenFile(this.path, this.owner);
     });
@@ -51,15 +60,24 @@ export class ReviewView {
     document.addEventListener("keydown", this.onKeydown);
   }
 
-  /** Escape dismisses the review — unless a nested surface already handled it
-   *  (Monaco's find widget calls preventDefault, an open modal owns the key)
-   *  or focus sits in the terminal, where Escape belongs to the agent TUI. */
+  /** Escape dismisses the review, Alt+↑/↓ walks hunks — unless a nested
+   *  surface already handled it (Monaco's find widget calls preventDefault,
+   *  an open modal owns the key) or focus sits in the terminal, where those
+   *  keys belong to the agent TUI. */
   private onKeydown = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape" || event.defaultPrevented || !this.isVisible) return;
+    if (event.defaultPrevented || !this.isVisible) return;
     const target = event.target;
     if (target instanceof Element && (target.closest("#terminal-container") || target.closest("#modal-root"))) return;
-    event.preventDefault();
-    this.hide();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      this.hide();
+      return;
+    }
+    if ((event.key === "ArrowUp" || event.key === "ArrowDown")
+      && event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      event.preventDefault();
+      this.diff.goToDiff(event.key === "ArrowUp" ? "previous" : "next");
+    }
   };
 
   /** Sole writer of the pane's display style. */
@@ -67,12 +85,13 @@ export class ReviewView {
     this.container.style.display = visible ? "flex" : "none";
   }
 
-  bind(handlers: { onOpenFile: (path: string, owner: ProjectWorkspaceRef) => void; onAccepted: (path: string) => void; onReverted: (path: string) => void; onHidden?: () => void; onShown?: () => void }): void {
+  bind(handlers: { onOpenFile: (path: string, owner: ProjectWorkspaceRef) => void; onAccepted: (path: string) => void; onReverted: (path: string) => void; onHidden?: () => void; onShown?: () => void; onSuggestCommit?: (terminalId: string) => void }): void {
     this.onOpenFile = handlers.onOpenFile;
     this.onAccepted = handlers.onAccepted;
     this.onReverted = handlers.onReverted;
     this.onHidden = handlers.onHidden ?? (() => {});
     this.onShown = handlers.onShown ?? (() => {});
+    this.onSuggestCommit = handlers.onSuggestCommit ?? (() => {});
   }
 
   setTheme(theme: ThemeId): void {
@@ -140,11 +159,16 @@ export class ReviewView {
     const currentText = current.ok && "content" in current ? current.content : "";
 
     this.setDiff(this.baseline ?? "", currentText);
+    this.diff.setHunkActions(!deleted && typeof this.baseline === "string" ? {
+      onAcceptHunk: (hunk) => void this.acceptHunk(hunk),
+      onRevertHunk: (hunk) => void this.revertHunk(hunk),
+    } : null);
 
     const openBtn = document.getElementById("review-open") as HTMLButtonElement;
     const revertBtn = document.getElementById("review-revert") as HTMLButtonElement;
     const acceptBtn = document.getElementById("review-accept") as HTMLButtonElement;
     openBtn.disabled = deleted;
+    this.commitBtn.style.display = "";
     revertBtn.style.display = "";
     acceptBtn.style.display = "";
     revertBtn.disabled = res.baseline === undefined;
@@ -187,8 +211,10 @@ export class ReviewView {
     }
     if (seq !== this.loadSeq) return;
     this.setDiff(base.ok && base.content !== undefined ? base.content : "", cand.ok && cand.content !== undefined ? cand.content : "");
+    this.diff.setHunkActions(null);
     const revertBtn = document.getElementById("review-revert") as HTMLButtonElement;
     const acceptBtn = document.getElementById("review-accept") as HTMLButtonElement;
+    this.commitBtn.style.display = "none";
     revertBtn.style.display = "none";
     acceptBtn.style.display = "none";
     this.coverEditors(true);
@@ -222,8 +248,10 @@ export class ReviewView {
     }
     if (seq !== this.loadSeq) return;
     this.setDiff(a.ok && a.content !== undefined ? a.content : "", b.ok && b.content !== undefined ? b.content : "");
+    this.diff.setHunkActions(null);
     const revertBtn = document.getElementById("review-revert") as HTMLButtonElement;
     const acceptBtn = document.getElementById("review-accept") as HTMLButtonElement;
+    this.commitBtn.style.display = "none";
     revertBtn.style.display = "none";
     acceptBtn.style.display = "none";
     this.coverEditors(true);
@@ -370,6 +398,65 @@ export class ReviewView {
     }
   }
 
+  /** Fold one hunk into the baseline; the last hunk finishes the review. */
+  async acceptHunk(hunk: ReviewHunkSpec): Promise<void> {
+    if (this.hunkPending || !this.path || !this.terminalId) return;
+    const targetPath = this.path;
+    const terminalId = this.terminalId;
+    this.hunkPending = true;
+    try {
+      const res = await window.termina.reviewAcceptHunk(terminalId, targetPath, hunk);
+      if (this.path !== targetPath || this.terminalId !== terminalId) return;
+      if (!res.ok) {
+        toast(res.error ?? "accept hunk failed", "error");
+        return;
+      }
+      if (res.fullyAccepted) {
+        this.onAccepted(targetPath);
+        this.hide();
+        return;
+      }
+      this.baseline = res.baseline ?? this.baseline;
+      this.setDiff(this.baseline ?? "", this.currentText ?? "");
+      toast(`Accepted hunk in ${pathBasename(targetPath)}`, "info");
+    } catch (err) {
+      if (this.path === targetPath && this.terminalId === terminalId) {
+        toast(`accept hunk failed: ${(err as Error).message}`, "error");
+      }
+    } finally {
+      this.hunkPending = false;
+    }
+  }
+
+  /** Restore one hunk of the current file from the baseline. */
+  async revertHunk(hunk: ReviewHunkSpec): Promise<void> {
+    if (this.hunkPending || !this.path || !this.terminalId) return;
+    const targetPath = this.path;
+    const terminalId = this.terminalId;
+    this.hunkPending = true;
+    try {
+      const res = await window.termina.reviewRevertHunk(terminalId, targetPath, hunk);
+      if (this.path !== targetPath || this.terminalId !== terminalId) return;
+      if (!res.ok) {
+        toast(res.error ?? "revert hunk failed", "error");
+        return;
+      }
+      await this.refreshCurrent();
+      if (res.fullyReverted) {
+        this.onReverted(targetPath);
+        toast(`Reverted ${pathBasename(targetPath)}`, "info");
+      } else {
+        toast(`Reverted hunk in ${pathBasename(targetPath)}`, "info");
+      }
+    } catch (err) {
+      if (this.path === targetPath && this.terminalId === terminalId) {
+        toast(`revert hunk failed: ${(err as Error).message}`, "error");
+      }
+    } finally {
+      this.hunkPending = false;
+    }
+  }
+
   accept(): void {
     if (!this.path) return;
     this.onAccepted(this.path);
@@ -381,6 +468,7 @@ export class ReviewView {
     this.refreshVersion++;
     this.setVisible(false);
     this.coverEditors(false);
+    this.diff.setHunkActions(null);
     this.diff.clear();
     this.currentText = undefined;
     this.path = null;

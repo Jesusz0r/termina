@@ -35,8 +35,9 @@ import {
   type BoundPromotionExpectedLeaf,
   type PromotionFsIdentity,
 } from "../worldline-git.js";
-import { type ExportPatchFile } from "./export.js";
+import { type ExportPatchFile, MAX_EXPORT_FILES } from "./export.js";
 import { changedFiles, isSafeRelativePath } from "./candidate-files.js";
+import type { CommitDiffFile } from "../commit-message.js";
 import { exportCandidateRun } from "./export-candidate.js";
 import { createIndependentSession, type IndependentSessionOptions, loadIndependentSessions, restoreIndependentSession } from "./independent-session.js";
 import { CandidateLaunch } from "./candidate-launch.js";
@@ -58,6 +59,7 @@ import type {
   EvidenceSummary,
   RunSummary,
   TimelineEvent,
+  WorldlineChangedFile,
   WorldlineDetails,
   WorldlineState,
   WorldlineSummary,
@@ -219,7 +221,7 @@ export interface WorldlineDeps {
   /** Candidate-only allowlisted environment, scoped to one model provider. */
   candidateEnv(provider: string | null): Record<string, string | undefined>;
   showThinking(): boolean;
-  getStore(): Promise<SnapshotStore | null>;
+  getStore(root?: string): Promise<SnapshotStore | null>;
   /** Read-only load paths for the sandboxed core (agent-core copy + electron + node). */
   appReadPaths(): string[];
   forkCoreSession(opts: CoreSessionForkOpts, callOptions?: SessionForkCallOptions): Promise<CoreSessionForkResult>;
@@ -1096,6 +1098,87 @@ export class WorldlineManager {
       comparisonId,
       label,
     );
+  }
+
+
+  /**
+   * Gather one candidate's changed files for commit-message drafting. Read
+   * only: the base comes from the store blob for `comparisonBaseStateId`, the
+   * head from the candidate working tree through the same bounded reader the
+   * export path uses. Empty when nothing changed.
+   */
+  async gatherCommitDiffInputs(
+    comparisonId: string,
+    label: "A" | "B",
+  ): Promise<{ ok: true; root: string; files: CommitDiffFile[]; model: string | null } | { ok: false; error: string }> {
+    const cmp = this.comparisons.get(comparisonId);
+    const cand = cmp?.candidates.get(label);
+    if (!cmp || !cand) return { ok: false, error: "candidate not found" };
+    if (cand.state === "discarded" || cand.state === "error") {
+      return { ok: false, error: "only a live candidate can be summarized" };
+    }
+    const baseStateId = cand.comparisonBaseStateId;
+    if (!baseStateId) return { ok: false, error: "the comparison base is missing" };
+    let store: SnapshotStore | null;
+    try {
+      store = await this.deps.getStore(cmp.primaryRoot);
+    } catch (err) {
+      return { ok: false, error: `could not open the snapshot store: ${errorDetail(err)}` };
+    }
+    if (!store) return { ok: false, error: "recording is not available" };
+    let changed: WorldlineChangedFile[];
+    try {
+      changed = (await changedFiles(cmp, cand)).files;
+    } catch (err) {
+      return { ok: false, error: `could not list candidate changes: ${errorDetail(err)}` };
+    }
+    if (changed.length === 0) return { ok: false, error: "no candidate changes to summarize" };
+    // Same bounds as export: cap files and per-file contents; the commit
+    // context is truncated again by its own byte budget downstream.
+    const capped = changed.slice(0, MAX_EXPORT_FILES);
+    const gathered: Array<CommitDiffFile | null> = new Array(capped.length).fill(null);
+    // Retain a bounded amount of text for the prompt; the first file always
+    // fits so a single large change still gets summarized as a stub.
+    const MAX_RETAINED_TEXT = 1024 * 1024;
+    let retainedText = 0;
+    const GATHER_CONCURRENCY = 8;
+    let nextFile = 0;
+    const gatherOne = async (file: WorldlineChangedFile): Promise<CommitDiffFile | null> => {
+      if (!isSafeRelativePath(file.relPath)) return null;
+      // A patch/diff cannot represent newline names; they stay unsummarized.
+      if (file.relPath.includes("\n")) return null;
+      let before: string | null = null;
+      let after: string | null = null;
+      if (file.status !== "created") {
+        try {
+          const blob = await store.readBlob(baseStateId, file.relPath);
+          if (blob !== null && blob.byteLength <= MAX_WORLDLINE_FILE_BYTES) before = blob.toString("utf8");
+        } catch {
+          /* unreadable base: the file is summarized without a before side */
+        }
+      }
+      if (file.status !== "deleted") {
+        const head = await this.fileOf(comparisonId, label, file.relPath);
+        if (head.ok) after = head.content ?? null;
+      }
+      if (before === null && after === null) return null;
+      const entry: CommitDiffFile = { relPath: file.relPath, before, after, status: file.status };
+      const chars = (before?.length ?? 0) + (after?.length ?? 0);
+      if (retainedText > 0 && retainedText + chars > MAX_RETAINED_TEXT) return null;
+      retainedText += chars;
+      return entry;
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(GATHER_CONCURRENCY, capped.length) }, async () => {
+        while (nextFile < capped.length) {
+          const index = nextFile++;
+          gathered[index] = await gatherOne(capped[index]!);
+        }
+      }),
+    );
+    const files = gathered.filter((entry): entry is CommitDiffFile => entry !== null);
+    if (files.length === 0) return { ok: false, error: "no candidate changes to summarize" };
+    return { ok: true, root: cmp.primaryRoot, files, model: cmp.model };
   }
 
 

@@ -77,8 +77,8 @@ mod repo;
 mod test_fixture;
 use repo::{
     op_git_check_ignored, op_git_common_dir, op_git_head, op_git_object_format,
-    op_git_top_level, op_ls_ignored, op_ls_tracked, op_repo_diff, op_repo_file, op_repo_status,
-    op_repo_tree,
+    op_git_top_level, op_ls_ignored, op_ls_tracked, op_repo_diff, op_repo_file, op_repo_log,
+    op_repo_status, op_repo_tree,
 };
 
 /// The default capture budgets (WORLDLINES section 9).
@@ -207,6 +207,7 @@ fn dispatch(op: &str, req: &Value) -> Result<Value, String> {
         "ls-tracked" => op_ls_tracked(req),
         "repo-status" => op_repo_status(req),
         "repo-diff" => op_repo_diff(req),
+        "repo-log" => op_repo_log(req),
         "repo-tree" => op_repo_tree(req),
         "repo-file" => op_repo_file(req),
         "ls-ignored" => op_ls_ignored(req),

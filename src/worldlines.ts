@@ -36,6 +36,8 @@ interface ViewHandlers {
   isLiveTerminal(terminalId: string): boolean;
   /** Content arrival for the Worldlines tab badge + auto-switch. */
   onContent?(has: boolean, count: number): void;
+  /** Draft a commit message from one candidate's diff. */
+  onSuggestCommit?(comparisonId: string, label: "A" | "B"): void;
 }
 
 function actionButton(className: string, label: string, title: string, onClick: () => void): HTMLButtonElement {
@@ -380,7 +382,7 @@ export class WorldlinesView {
     spacer.className = "spacer";
     const moreBody = document.createElement("div");
     moreBody.className = "cand-actions";
-    const moreBtn = moreButton("Verify and Export", moreBody);
+    const moreBtn = moreButton("Verify, Export, and Commit", moreBody);
     const detailsBtn = actionButton("cand-details", "▾", "Show source statistics, provenance, and dependency changes", () => this.toggleDetails(comparisonId, label, false));
     head.append(badge, role, stateEl, spacer, detailsBtn);
 
@@ -413,8 +415,10 @@ export class WorldlinesView {
     const promoteBtn = actionButton("cand-promote", "Promote", "Merge this candidate into the primary project", () => void this.promote(comparisonId, label));
     const verifyBtn = actionButton("cand-verify", "Verify", "Run the detected tests inside the candidate sandbox", () => void this.verify(comparisonId, label));
     const exportBtn = actionButton("cand-export", "Export", "Write a patch bundle with the evidence summary for a PR", () => void this.export(comparisonId, label));
+    const commitBtn = actionButton("cand-commit", "Commit msg", "Draft a commit message from this candidate's diff", () => this.handlers.onSuggestCommit?.(comparisonId, label));
     actions.append(openBtn, compareBtn, promoteBtn, moreBtn);
     moreBody.append(verifyBtn, exportBtn);
+    moreBody.append(commitBtn);
 
     el.append(head, meta, detailsBody, actions, moreBody);
 

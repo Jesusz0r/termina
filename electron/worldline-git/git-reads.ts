@@ -54,6 +54,16 @@ export function gitCommittedChanges(root: string, from: string, to: string): Pro
 }
 
 
+/** Recent commit subjects from HEAD, newest first. */
+export async function gitRepoLog(root: string, limit = 5): Promise<string[]> {
+  const res = (await coreClient.request({ op: "repo-log", root, limit })) as { subjects?: unknown };
+  if (!Array.isArray(res?.subjects) || res.subjects.some((s) => typeof s !== "string")) {
+    throw new Error("repo-log returned an invalid payload");
+  }
+  return res.subjects as string[];
+}
+
+
 /** Read the recursive file tree of a commit. */
 export function gitCommitTree(root: string, commit: string): Promise<GitTreeEntry[]> {
   return coreClient.repoTree(root, commit);
