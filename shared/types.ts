@@ -58,6 +58,23 @@ export interface FileDeletedPayload {
   path: string;
 }
 
+/** CLI-driven editor open (main → renderer). `path` is workspace-relative when it stays inside the workspace. */
+export interface EditorOpenFileEvent {
+  projectId: string;
+  workspaceId: string;
+  path: string;
+  line?: number;
+  column?: number;
+  focus: boolean;
+}
+
+/** CLI-driven preview tab (main → renderer) after the main-side preview opened. */
+export interface PreviewOpenTabEvent {
+  projectId: string;
+  previewId: string;
+  url: string;
+}
+
 /** Packaged-app update status pushed by main. */
 export type AppUpdateState =
   | { status: "disabled"; currentVersion: string }
@@ -874,6 +891,7 @@ export interface TerminaBridge {
   onToolTarget(cb: (p: ToolTargetPayload) => void): () => void;
   onFileChanged(cb: (p: FileChangedPayload) => void): () => void;
   onFileDeleted(cb: (p: FileDeletedPayload) => void): () => void;
+  onEditorOpenFile(cb: (event: EditorOpenFileEvent) => void): () => void;
   onModifiedList(cb: (p: ModifiedListPayload) => void): () => void;
   onBusy(cb: (p: BusyPayload) => void): () => void;
   onAgentStatus(cb: (p: AgentStatusPayload) => void): () => void;
@@ -1069,6 +1087,7 @@ export interface TerminaBridge {
   previewSetInspect(previewId: string, enabled: boolean): Promise<{ ok: boolean; error?: string }>;
   previewSendSelection(previewId: string, terminalId: string, note?: string): Promise<WebPreviewSendResult>;
   onPreviewState(cb: (state: WebPreviewState) => void): () => void;
+  onPreviewOpenTab(cb: (event: PreviewOpenTabEvent) => void): () => void;
   onPreviewPicked(cb: (picked: WebPreviewPickedElement) => void): () => void;
 
   // file explorer

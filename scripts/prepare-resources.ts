@@ -772,8 +772,11 @@ export function prepareCore() {
   console.log("✓ termina-core staged");
 }
 
-/** Stage the CLI launcher into resources/bin/termina. */
-export function prepareBin(resourcesDir = RESOURCES) {
+/** Stage the CLI launcher and its client bundle into resources/bin. */
+export function prepareBin(
+  resourcesDir = RESOURCES,
+  cliClientSrc = join(process.cwd(), "dist-electron", "termina-cli.mjs"),
+) {
   const binDir = join(resourcesDir, "bin");
   mkdirSync(binDir, { recursive: true });
   const src = join(process.cwd(), "bin", "termina");
@@ -781,6 +784,10 @@ export function prepareBin(resourcesDir = RESOURCES) {
   if (!existsSync(src)) throw new Error(`missing CLI launcher: ${src}`);
   copyFileSync(src, dest);
   chmodSync(dest, 0o755);
+  if (!existsSync(cliClientSrc)) throw new Error(`missing CLI client bundle: ${cliClientSrc}`);
+  const cliDest = join(binDir, "termina-cli.mjs");
+  copyFileSync(cliClientSrc, cliDest);
+  chmodSync(cliDest, 0o644);
   console.log("✓ bin/termina staged");
 }
 

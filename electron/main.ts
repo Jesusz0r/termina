@@ -86,6 +86,7 @@ import { HookServer, hookSocketPath, type HookMessage } from "./external-cli/hoo
 import { hookCommand, resolveHookNode, writeHookScript } from "./external-cli/hook-script.js";
 import { externalCliLaunch, prepareExternalCli, prepareInstalledExternalClis } from "./external-cli/prepare.js";
 import { SubagentHost } from "./subagents.js";
+import { CliControlServer } from "./cli-server.js";
 import { anchorClaimPath, isSubagentManagedFile } from "../agent-core/subagents.js";
 import { MAX_SESSION_SEARCH_QUERY } from "./session-search.js";
 import { DiagnosticsRunner } from "./diagnostics.js";
@@ -158,6 +159,7 @@ import {
   sameUserPath,
 } from "./main/project-workspace.js";
 import { isPdfPreviewUrl, previewContentType, previewKind } from "../shared/preview-media.js";
+import { normalizePreviewUrl } from "../shared/web-preview.js";
 import { decodeEditorText, readEditorFile } from "./main/editor-file.js";
 import { acceptReviewHunkOnInstance, reviewBaseline, revertReviewHunkOnInstance } from "./main/change-review.js";
 import { suggestCommitMessage, type CommitDiffFile } from "./commit-message.js";
@@ -172,6 +174,13 @@ import { validateGrepPattern } from "../shared/grep-pattern.js";
 import { syncParentDir } from "../shared/fsync.js";
 import { reapWriteTemps } from "../shared/durable-write.js";
 import { isErrno, isRecord } from "../shared/guards.js";
+import {
+  matchLongestProjectRoot,
+  parseOpenTarget,
+  verifyStateToExitCode,
+  type CliCommandRequest,
+  type CliResponseEnvelope,
+} from "../shared/cli-protocol.js";
 import {
   DEFAULT_SHORTCUTS,
   defaultAppPreferences,
@@ -540,6 +549,8 @@ class TerminaApp {
   private win: BrowserWindow | null = null;
   /** Live localhost previews for this window, created lazily on first open. */
   private webPreview: WebPreviewManager | null = null;
+  /** Authenticated local control server for `termina` CLI subcommands, or null. */
+  private cliServer: CliControlServer | null = null;
   private rosterSaveNotice: Promise<void> | null = null;
 
   private noteRosterSaveFailure(message: string): void {
@@ -751,6 +762,8 @@ class TerminaApp {
   private installingUpdate = false;
   /** In-flight background verify runs by owner terminal id. */
   private verifyRuns = new Map<string, AgentTerminalInstance>();
+  /** Resolvers waiting for a terminal's next non-running Verify verdict. */
+  private verifyWaiters = new Map<string, Set<(verify: VerifyInfo) => void>>();
   /** Background static diagnostics; main supplies live reads into app state. */
   private diagnostics = new DiagnosticsRunner({
     workspaceById: (workspaceId) => this.workspaceById(workspaceId),
@@ -3496,10 +3509,18 @@ class TerminaApp {
         rendererTarget,
         beforeSpawn: (target) => {
           opts?.spawnGuard?.();
-          if (type === "shell" && this.externalHooks) {
-            env.TERMINA_EXTERNAL_HOOK_TOKEN = this.externalHooks.server.issue(target.id, target.generation);
+          // CLI control is a primary-terminal capability. Worldline candidates
+          // run sandboxed copies and must never reach the app's control socket.
+          if (!opts?.launch) {
             env.TERMINA_TERMINAL_ID = target.id;
             env.TERMINA_TERMINAL_GENERATION = String(target.generation);
+            if (this.cliServer) {
+              env.TERMINA_CLI_SOCK = this.cliServer.socketPath;
+              env.TERMINA_CLI_TOKEN = this.cliServer.token;
+            }
+          }
+          if (type === "shell" && this.externalHooks) {
+            env.TERMINA_EXTERNAL_HOOK_TOKEN = this.externalHooks.server.issue(target.id, target.generation);
           }
           if (this.disposed || (owner && this.projects.get(owner.id) !== owner)) throw new Error("project closed before terminal startup");
           if (!shellRoot) return;
@@ -3630,6 +3651,13 @@ class TerminaApp {
     this.lastActivityKey.delete(inst.id);
     this.autoVerifyTasks.delete(inst.id);
     this.autoVerifyFailures.delete(inst.id);
+    const verifyWaiters = this.verifyWaiters.get(inst.id);
+    if (verifyWaiters) {
+      this.verifyWaiters.delete(inst.id);
+      for (const resolve of verifyWaiters) {
+        resolve({ state: "cancelled", command: "", summary: "Terminal closed before verify completed" });
+      }
+    }
     exitOwner?.workspaces.get(inst.workspaceId)?.terminalIds.delete(inst.id);
     exitOwner?.terminalIds.delete(inst.id);
     if (persistOwner) this.saveTerminalRoster(persistOwner);
@@ -3706,6 +3734,15 @@ class TerminaApp {
   private setVerifyState(terminalId: string, verify: VerifyInfo, expected?: PtyRendererSendTarget | null): void {
     this.send("verify:state", { terminalId, verify }, expected);
     this.attentionNotifier.noteVerify(this.attentionSource(terminalId), verify);
+    if (verify.state !== "running") {
+      // Optional chaining: verify-completion.test.ts runs this method without
+      // the constructor fields.
+      const waiters = this.verifyWaiters?.get(terminalId);
+      if (waiters) {
+        this.verifyWaiters.delete(terminalId);
+        for (const resolve of waiters) resolve(verify);
+      }
+    }
   }
 
   private invalidateWorkspaceVerify(ws: WorkspaceState, reason: string, currentTree?: string): void {
@@ -10246,6 +10283,151 @@ class TerminaApp {
     return parseTargetCwdFromArgv(argv, fallbackCwd, app.isPackaged);
   }
 
+  // ---------------------------------------------------------- cli control ---
+
+  /**
+   * The project a CLI request belongs to: the requesting terminal's owner
+   * first, then the longest open root containing `cwd`, then the displayed
+   * project.
+   */
+  private async resolveCliProject(cwd: string, terminalId?: string): Promise<ProjectState | null> {
+    if (terminalId) {
+      const project = this.projectOfTerminal(terminalId);
+      if (project) return project;
+    }
+    const canonical = await this.canonicalPath(cwd).catch(() => cwd);
+    return matchLongestProjectRoot(this.projects.values(), canonical) ?? this.project();
+  }
+
+  /**
+   * Register a resolver for the next non-running verdict of one terminal's
+   * Verify run. Callers cancel when the run never starts.
+   */
+  private waitForVerifyCompletion(terminalId: string): { promise: Promise<VerifyInfo>; cancel: () => void } {
+    let resolve!: (verify: VerifyInfo) => void;
+    const promise = new Promise<VerifyInfo>((done) => { resolve = done; });
+    const waiters = this.verifyWaiters.get(terminalId) ?? new Set<(verify: VerifyInfo) => void>();
+    waiters.add(resolve);
+    this.verifyWaiters.set(terminalId, waiters);
+    const cancel = (): void => {
+      const current = this.verifyWaiters.get(terminalId);
+      if (!current?.delete(resolve)) return;
+      if (current.size === 0) this.verifyWaiters.delete(terminalId);
+    };
+    return { promise, cancel };
+  }
+
+  /** Open a file or folder requested through `termina open`. */
+  private async handleCliOpen(req: Extract<CliCommandRequest, { type: "open" }>): Promise<CliResponseEnvelope> {
+    if (this.initialRestorePromise) await this.initialRestorePromise;
+    const parsed = parseOpenTarget(req.target, req.cwd, existsSync);
+    // canonicalPath resolves the longest existing ancestor, so a symlinked
+    // parent (/tmp -> /private/tmp) is canonical even for a new file.
+    const canonicalTarget = await this.canonicalPath(parsed.path);
+    const isDir = await stat(parsed.path).then((info) => info.isDirectory(), () => false);
+    let project = matchLongestProjectRoot(this.projects.values(), canonicalTarget);
+    if (!project) {
+      const folderToOpen = isDir ? parsed.path : dirname(parsed.path);
+      const folderExists = await stat(folderToOpen).then((info) => info.isDirectory(), () => false);
+      if (!folderExists) return { ok: false, exitCode: 2, error: `Path not found: ${parsed.path}` };
+      try {
+        await this.openProjectAt(folderToOpen);
+      } catch (error) {
+        console.warn(`[main] could not open ${folderToOpen} for the CLI: ${(error as Error).message}`);
+      }
+      project = matchLongestProjectRoot(this.projects.values(), canonicalTarget);
+      if (!project) return { ok: false, exitCode: 2, error: `Could not open project for ${parsed.path}` };
+    }
+    if (project.id !== this.activeProjectId) await this.activateProject(project.id);
+    if (!req.noFocus) this.revealWindowForSheet();
+    if (isDir) {
+      return { ok: true, exitCode: 0, message: project.cwd, data: { projectId: project.id, path: project.cwd } };
+    }
+    const workspace = this.primaryWorkspace(project);
+    const workspaceRoot = await this.canonicalPath(workspace?.root ?? project.cwd);
+    const rel = relative(workspaceRoot, canonicalTarget);
+    const relPath = rel.startsWith("..") || isAbsolute(rel) ? canonicalTarget : rel;
+    this.send("editor:open-file", {
+      projectId: project.id,
+      workspaceId: workspace?.id ?? "",
+      path: relPath,
+      ...(parsed.line !== undefined ? { line: parsed.line } : {}),
+      ...(parsed.column !== undefined ? { column: parsed.column } : {}),
+      focus: !req.noFocus,
+    });
+    return {
+      ok: true,
+      exitCode: 0,
+      message: parsed.path,
+      data: { projectId: project.id, path: relPath, line: parsed.line, column: parsed.column },
+    };
+  }
+
+  /** Run (and optionally wait for) Verify for a project's agent terminal. */
+  private async handleCliVerify(req: Extract<CliCommandRequest, { type: "verify" }>): Promise<CliResponseEnvelope> {
+    if (this.initialRestorePromise) await this.initialRestorePromise;
+    let owner: AgentTerminalInstance | null = null;
+    if (req.terminalId) {
+      const inst = this.runtime.get(req.terminalId);
+      if (inst && !inst.closed && inst.type === "agent") owner = inst;
+    }
+    if (!owner) {
+      const project = await this.resolveCliProject(req.cwd, req.terminalId);
+      if (!project) return { ok: false, exitCode: 2, error: "No matching open project found" };
+      owner = [...this.runtime.values()].find((t) => !t.closed && t.type === "agent" && t.projectId === project.id) ?? null;
+      if (!owner) return { ok: false, exitCode: 2, error: "No agent terminal found in project to run Verify" };
+    }
+    if (!req.wait) {
+      const res = await this.runVerify(owner.id);
+      if (!res.ok) return { ok: false, exitCode: 2, error: res.error ?? "Verify could not start" };
+      return { ok: true, exitCode: 0, message: "Verify started", data: { terminalId: owner.id, state: "running" } };
+    }
+    // Attach before starting so a fast verdict cannot land unobserved.
+    const waiter = this.waitForVerifyCompletion(owner.id);
+    const res = await this.runVerify(owner.id);
+    if (!res.ok) {
+      waiter.cancel();
+      return { ok: false, exitCode: 2, error: res.error ?? "Verify could not start" };
+    }
+    const verify = await waiter.promise;
+    const exitCode = verifyStateToExitCode(verify.state);
+    return {
+      ok: verify.state === "pass",
+      exitCode,
+      message: verify.summary ?? verify.state,
+      ...(verify.state !== "pass" ? { error: verify.summary ?? verify.state } : {}),
+      data: { terminalId: owner.id, ...verify },
+    };
+  }
+
+  /** Open a localhost URL in the preview pane on behalf of `termina preview`. */
+  private async handleCliPreview(req: Extract<CliCommandRequest, { type: "preview" }>): Promise<CliResponseEnvelope> {
+    if (this.initialRestorePromise) await this.initialRestorePromise;
+    const normalized = normalizePreviewUrl(req.url);
+    if (!normalized.ok) return { ok: false, exitCode: 2, error: normalized.error };
+    const project = await this.resolveCliProject(req.cwd, req.terminalId);
+    if (!project) return { ok: false, exitCode: 2, error: "Open a project first" };
+    if (project.id !== this.activeProjectId) await this.activateProject(project.id);
+    this.revealWindowForSheet();
+    const preview = this.ensureWebPreview();
+    if (!preview) return { ok: false, exitCode: 2, error: "Web Preview is unavailable" };
+    const result = await preview.open(project.id, normalized.url);
+    if (!result.ok) return { ok: false, exitCode: 2, error: result.error };
+    this.send("preview:open-tab", { projectId: project.id, previewId: result.previewId, url: result.url });
+    return {
+      ok: true,
+      exitCode: 0,
+      message: result.url,
+      data: { projectId: project.id, previewId: result.previewId, url: result.url },
+    };
+  }
+
+  /** Work overview for `termina attention`. */
+  private async handleCliAttention(): Promise<CliResponseEnvelope> {
+    if (this.initialRestorePromise) await this.initialRestorePromise;
+    return { ok: true, exitCode: 0, data: this.workOverview() };
+  }
+
   // ---------------------------------------------------------------- boot ----
 
   async start(): Promise<void> {
@@ -10280,6 +10462,16 @@ class TerminaApp {
         },
       });
       this.registerIpc();
+      try {
+        this.cliServer = await CliControlServer.start(this.userDataDir, {
+          open: (req) => this.handleCliOpen(req),
+          verify: (req) => this.handleCliVerify(req),
+          preview: (req) => this.handleCliPreview(req),
+          attention: () => this.handleCliAttention(),
+        });
+      } catch (error) {
+        console.warn(`[main] cli control server could not start: ${(error as Error).message}`);
+      }
       this.registerMediaProtocol();
       this.startLoginHintWatch();
       void detectShells();
@@ -10522,6 +10714,15 @@ class TerminaApp {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    for (const resolve of [...this.verifyWaiters.values()].flatMap((waiters) => [...waiters])) {
+      resolve({ state: "cancelled", command: "", summary: "Termina is closing" });
+    }
+    this.verifyWaiters.clear();
+    const cli = this.cliServer;
+    this.cliServer = null;
+    await cli?.close().catch((error: unknown) => {
+      console.warn(`[main] cli control server teardown failed: ${(error as Error).message}`);
+    });
     const preview = this.webPreview;
     this.webPreview = null;
     try {

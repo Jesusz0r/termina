@@ -23,6 +23,8 @@ await Promise.all([
   build(terminaBuildOptions(TERMINA_BUNDLES.preload)),
   // The preview view runs untrusted localhost pages under its own preload.
   build(terminaBuildOptions(TERMINA_BUNDLES.webPreviewPreload)),
+  // Standalone CLI client for `termina open|verify|preview|attention`.
+  build(terminaBuildOptions(TERMINA_BUNDLES.cliClient)),
 ]);
 
 console.log("✓ main + preload built");

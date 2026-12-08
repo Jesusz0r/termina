@@ -2765,6 +2765,23 @@ window.termina.onFileDeleted((p) => {
   explorer.handleDiskChange(p.path);
 });
 
+// A CLI `termina open` (main resolved the project/workspace and path).
+window.termina.onEditorOpenFile((payload) => {
+  void (async () => {
+    // Wait for any deferred folder:opened apply queued behind the editor chunk
+    // before resolving the newly opened project view.
+    await ensureEditorModule();
+    await openFileSmart(
+      payload.path,
+      false,
+      { projectId: payload.projectId, workspaceId: payload.workspaceId },
+      payload.line,
+      payload.column,
+    );
+    if (payload.focus && activeProjectId === payload.projectId) activeEditor().focusEditor();
+  })();
+});
+
 /**
  * The explorer marks agent-changed files. Main owns the modified list, so the
  * dot is derived from the same pushes that drive the Modified panel and can
@@ -2781,6 +2798,25 @@ function syncExplorerChanged(): void {
 }
 
 // -------------------------------------------------------------- web preview --
+
+/** Show one preview tab from the newest known state, creating the entry when absent. */
+function showWebPreviewTab(view: ProjectView, previewId: string, url: string): void {
+  previewProjects.set(previewId, view.id);
+  // The manager pushes state before the open reply can land; share one map
+  // so the tab starts from the newest known state either way.
+  const state = previewStates.get(previewId) ?? {
+    previewId,
+    projectId: view.id,
+    url,
+    title: "",
+    loading: true,
+    errorCount: 0,
+    inspecting: false,
+    canSend: false,
+  };
+  previewStates.set(previewId, state);
+  (view.editorMgr ?? ensureProjectEditor(view)).openWebPreview(state);
+}
 
 /** Open a localhost preview for the active project's selected workspace. */
 function openWebPreview(rawUrl: string): void {
@@ -2801,21 +2837,7 @@ function openWebPreview(rawUrl: string): void {
       return;
     }
     if (projectViews.get(view.id) !== view) return;
-    previewProjects.set(result.previewId, view.id);
-    // The manager pushes state before the open reply can land; share one map
-    // so the tab starts from the newest known state either way.
-    const state = previewStates.get(result.previewId) ?? {
-      previewId: result.previewId,
-      projectId: view.id,
-      url: result.url,
-      title: "",
-      loading: true,
-      errorCount: 0,
-      inspecting: false,
-      canSend: false,
-    };
-    previewStates.set(result.previewId, state);
-    (view.editorMgr ?? ensureProjectEditor(view)).openWebPreview(state);
+    showWebPreviewTab(view, result.previewId, result.url);
     layout.revealEditor();
   }).catch((error) => toast(`could not open the web preview: ${(error as Error).message}`, "warning"));
 }
@@ -2837,6 +2859,17 @@ window.termina.onPreviewState((state) => {
   previewStates.set(state.previewId, state);
   previewProjects.set(state.previewId, state.projectId);
   projectViews.get(state.projectId)?.editorMgr?.updateWebPreviewState(state);
+});
+
+// A CLI `termina preview` opened a main-side preview: show its tab.
+window.termina.onPreviewOpenTab((payload) => {
+  void (async () => {
+    await ensureEditorModule();
+    const view = projectViews.get(payload.projectId);
+    if (!view) return;
+    showWebPreviewTab(view, payload.previewId, payload.url);
+    layout.revealEditor();
+  })();
 });
 
 window.termina.onPreviewPicked((picked) => {

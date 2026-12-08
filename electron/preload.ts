@@ -58,6 +58,7 @@ const bridge: TerminaBridge = {
   onToolTarget: (cb) => bindPushEvent("tool:target", cb),
   onFileChanged: (cb) => bindPushEvent("file:changed", cb),
   onFileDeleted: (cb) => bindPushEvent("file:deleted", cb),
+  onEditorOpenFile: (cb) => bindPushEvent("editor:open-file", cb),
   onModifiedList: (cb) => bindPushEvent("modified:list", cb),
   onBusy: (cb) => bindPushEvent("busy", cb),
   onAgentStatus: (cb) => bindPushEvent("agent:status", cb),
@@ -187,6 +188,7 @@ const bridge: TerminaBridge = {
   previewSetInspect: (previewId, enabled) => ipcRenderer.invoke("preview:set-inspect", previewId, enabled),
   previewSendSelection: (previewId, terminalId, note) => ipcRenderer.invoke("preview:send-selection", previewId, terminalId, note),
   onPreviewState: (cb) => bindPushEvent("preview:state", cb),
+  onPreviewOpenTab: (cb) => bindPushEvent("preview:open-tab", cb),
   onPreviewPicked: (cb) => bindPushEvent("preview:picked", cb),
 
   // ---- file explorer ----

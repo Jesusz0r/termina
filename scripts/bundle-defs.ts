@@ -18,7 +18,8 @@ export type TerminaBundleName =
   | "contentSearchWorker"
   | "agentCore"
   | "preload"
-  | "webPreviewPreload";
+  | "webPreviewPreload"
+  | "cliClient";
 
 export interface TerminaBundleDef {
   entryPoints: string[];
@@ -68,6 +69,12 @@ export const TERMINA_BUNDLES: Record<TerminaBundleName, TerminaBundleDef> = {
     entryPoints: ["electron/web-preview-preload.ts"],
     outfile: "dist-electron/web-preview-preload.cjs",
     format: "cjs",
+  },
+  // Standalone CLI client staged beside bin/termina; runs on the bundled node.
+  cliClient: {
+    entryPoints: ["electron/cli-client.ts"],
+    outfile: "dist-electron/termina-cli.mjs",
+    format: "esm",
   },
 };
 

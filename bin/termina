@@ -109,11 +109,18 @@ resolve_app_path() {
 
 print_help() {
   echo "Usage: termina [options] [path]"
+  echo "       termina <command> [options]"
   echo
-  echo "Open a directory or file in Termina."
+  echo "Open a directory or file in Termina, or run a Termina command."
   echo
   echo "Arguments:"
   echo "  path           Path to directory or file to open (e.g. 'termina .')"
+  echo
+  echo "Commands:"
+  echo "  open <file[:line[:col]]> [--no-focus]  Open a file at a line and column"
+  echo "  verify [--wait] [--json]               Run verification for this project"
+  echo "  preview <url>                          Open a URL in the preview pane"
+  echo "  attention [--json]                     Show work that needs attention"
   echo
   echo "Options:"
   echo "  -h, --help     Show this help message"
@@ -154,6 +161,44 @@ case "${1:-}" in
   -v|--version)
     print_version
     exit 0
+    ;;
+esac
+
+# Subcommands run the standalone CLI client with Termina's bundled node so
+# they get real stdout/stderr and exit codes. Help/version above stay
+# top-level only, so `termina open --help` reaches the client.
+case "${1:-}" in
+  open|verify|preview|attention)
+    SELF="$0"
+    case "$SELF" in
+      */*) ;;
+      *) SELF="$(command -v "$SELF" 2>/dev/null | head -n 1 || true)" ;;
+    esac
+    REAL_DIR="$(dirname "$(canonical_path "$SELF")")"
+
+    CLI_SCRIPT=""
+    for candidate in "$REAL_DIR/termina-cli.mjs" "$REAL_DIR/../dist-electron/termina-cli.mjs"; do
+      if [ -f "$candidate" ]; then CLI_SCRIPT="$candidate"; break; fi
+    done
+    if [ -z "$CLI_SCRIPT" ] && [[ "$OSTYPE" == "darwin"* ]]; then
+      candidate="$(resolve_app_path)/Contents/Resources/bin/termina-cli.mjs"
+      if [ -f "$candidate" ]; then CLI_SCRIPT="$candidate"; fi
+    fi
+
+    NODE_BIN=""
+    if [ -x "$REAL_DIR/../node/bin/node" ]; then
+      NODE_BIN="$REAL_DIR/../node/bin/node"
+    elif [[ "$OSTYPE" == "darwin"* ]] && [ -x "$(resolve_app_path)/Contents/Resources/node/bin/node" ]; then
+      NODE_BIN="$(resolve_app_path)/Contents/Resources/node/bin/node"
+    else
+      NODE_BIN="$(command -v node 2>/dev/null || true)"
+    fi
+
+    if [ -z "$CLI_SCRIPT" ] || [ -z "$NODE_BIN" ]; then
+      echo "Error: Termina CLI client not found (expected termina-cli.mjs next to the launcher)." >&2
+      exit 2
+    fi
+    exec "$NODE_BIN" "$CLI_SCRIPT" "$@"
     ;;
 esac
 
