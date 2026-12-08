@@ -68,6 +68,18 @@ describe("intervention sidecar validation", () => {
   const record = { bridgeId: "bridge", generation: "producer-1", seq: 1, t: "intervention_requested", ...pending };
   it("decodes only bounded, explicit permission signals without prompt content", () => {
     expect(sidecarEventFromRecord({ ...record, text: "secret command" })).toEqual(record);
+    const enriched = sidecarEventFromRecord({
+      ...record,
+      promptSummary: "Approve\nbash?\x1b[31m",
+      choices: [{ id: "0", label: "Approve once", command: "/approve once" }],
+      resolvableRemotely: true,
+    });
+    expect(enriched).toMatchObject({
+      ...record,
+      promptSummary: "Approve bash? [31m",
+      choices: [{ id: "0", label: "Approve once", command: "/approve once" }],
+      resolvableRemotely: true,
+    });
     expect(sidecarEventFromRecord({ ...record, t: "intervention_resolved" })).toEqual({
       bridgeId: record.bridgeId, generation: record.generation, seq: 1, t: "intervention_resolved", requestId: pending.requestId,
     });

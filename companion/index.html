@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Termina Companion</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="bar">
+    <strong>Termina</strong>
+    <span id="conn" class="muted">Connecting…</span>
+    <button id="logout" type="button" hidden>Sign out</button>
+  </header>
+  <main id="pair-view" class="card" hidden>
+    <h1>Pair device</h1>
+    <p class="muted">Enter the 8-character pairing code shown in Termina Settings.</p>
+    <form id="pair-form" class="row">
+      <input id="pair-code" type="text" autocomplete="one-time-code" maxlength="16" placeholder="ABCD2345" required>
+      <button type="submit" class="primary">Pair</button>
+    </form>
+    <p id="pair-error" class="err" hidden></p>
+  </main>
+  <main id="app-view" hidden>
+    <section id="projects" class="stack"></section>
+    <section id="detail" class="card" hidden></section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -115,12 +115,24 @@ export type AgentActivityReason = (typeof AGENT_ACTIVITY_REASONS)[number];
 export const EXTERNAL_CLIS = ["codex", "claude", "grok", "gemini", "muse"] as const;
 export type ExternalCli = (typeof EXTERNAL_CLIS)[number];
 
+export interface AgentInterventionChoice {
+  id: string;
+  label: string;
+  command: string;
+}
+
 /** A currently displayed human permission picker, not inferred from output or idle. */
 export interface AgentIntervention {
   requestId: string;
   kind: "permission";
   /** Producer epoch milliseconds when this picker became available to answer. */
   since: number;
+  /** Sanitized one-line prompt shown on remote clients when available. */
+  promptSummary?: string;
+  /** Exact offered `/approve ...` choices for programmatic remote resolution. */
+  choices?: AgentInterventionChoice[];
+  /** False for external CLIs whose prompts must be answered inside the PTY. */
+  resolvableRemotely?: boolean;
 }
 
 export interface AgentActivityView {
@@ -595,6 +607,31 @@ export interface AppPreferences {
   notifyOnTaskDone: boolean;
   /** Only notify while the Termina window is not focused. */
   notifyOnlyWhenUnfocused: boolean;
+  /** Enable the opt-in Lightweight Remote Companion HTTP/SSE server. */
+  companionEnabled: boolean;
+  /** Listen on loopback (127.0.0.1 for tailscale serve) or Tailscale IPv4 when available. */
+  companionBindMode: CompanionBindMode;
+  /** Optional TCP port for Remote Companion (0 chooses an ephemeral port). */
+  companionPort: number;
+}
+
+export type CompanionBindMode = "loopback" | "tailscale";
+
+export interface CompanionPairingInfo {
+  code: string;
+  expiresAt: number;
+  url: string;
+}
+
+export interface CompanionStatus {
+  enabled: boolean;
+  running: boolean;
+  bindMode: CompanionBindMode;
+  port: number;
+  url: string | null;
+  activeSessions: number;
+  activePairing: CompanionPairingInfo | null;
+  note?: string;
 }
 
 /** One remembered model: provider id plus the provider-local model id. */
@@ -632,6 +669,9 @@ export function defaultAppPreferences(): AppPreferences {
     notifyOnVerify: true,
     notifyOnTaskDone: false,
     notifyOnlyWhenUnfocused: true,
+    companionEnabled: false,
+    companionBindMode: "loopback",
+    companionPort: 0,
   };
 }
 
@@ -1159,4 +1199,7 @@ export interface TerminaBridge {
   getUpdateState(): Promise<AppUpdateState>;
   checkUpdate(): Promise<AppUpdateState>;
   installUpdate(): Promise<{ ok: boolean; error?: string }>;
+  companionStatus(): Promise<CompanionStatus>;
+  companionStartPairing(): Promise<{ ok: true; pairing: CompanionPairingInfo } | { ok: false; error: string }>;
+  companionRevokeAll(): Promise<{ ok: true; revoked: number }>;
 }

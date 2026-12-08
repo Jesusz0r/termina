@@ -3907,6 +3907,88 @@ html[data-theme="light"] #statusbar .muted {
   outline: none;
 }
 
+.settings-companion {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-companion-row {
+  grid-template-columns: 130px 1fr;
+  padding: 8px 0;
+}
+
+.settings-companion-row input[type="number"] {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.settings-companion-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.settings-companion-status-line {
+  color: var(--text);
+}
+
+.settings-companion-note {
+  color: var(--yellow);
+}
+
+.settings-companion-pairing {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-companion-pairing strong {
+  color: var(--accent);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.settings-companion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-companion-btn {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.settings-companion-btn:hover,
+.settings-companion-btn:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg-hover);
+  outline: none;
+}
+
 /* ------------------------------------------------------------------ modals */
 
 #modal-root {

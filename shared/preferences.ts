@@ -209,7 +209,18 @@ export function normalizeAppPreferences(raw: unknown): AppPreferences {
     notifyOnTaskDone: typeof input.notifyOnTaskDone === "boolean" ? input.notifyOnTaskDone : defaults.notifyOnTaskDone,
     notifyOnlyWhenUnfocused: typeof input.notifyOnlyWhenUnfocused === "boolean"
       ? input.notifyOnlyWhenUnfocused : defaults.notifyOnlyWhenUnfocused,
+    companionEnabled: typeof input.companionEnabled === "boolean"
+      ? input.companionEnabled : defaults.companionEnabled,
+    companionBindMode: input.companionBindMode === "loopback" || input.companionBindMode === "tailscale"
+      ? input.companionBindMode : defaults.companionBindMode,
+    companionPort: sanitizeCompanionPort(input.companionPort, defaults.companionPort),
   };
+}
+
+function sanitizeCompanionPort(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) return fallback;
+  if (value === 0) return 0;
+  return value >= 1024 && value <= 65535 ? value : fallback;
 }
 
 const USER_PATCH_KEYS = [
@@ -226,6 +237,9 @@ const USER_PATCH_KEYS = [
   "notifyOnVerify",
   "notifyOnTaskDone",
   "notifyOnlyWhenUnfocused",
+  "companionEnabled",
+  "companionBindMode",
+  "companionPort",
 ] as const satisfies ReadonlyArray<keyof UserPreferencePatch>;
 
 export function normalizeUserPreferencePatch(raw: unknown): UserPreferencePatch {

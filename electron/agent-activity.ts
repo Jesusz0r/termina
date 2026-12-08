@@ -176,7 +176,14 @@ export function applyActivityEvent(input: AgentActivityInput, event: ActivitySig
       break;
     case "intervention_requested":
       if (next.intervention?.requestId !== event.requestId) {
-        next.intervention = { requestId: event.requestId, kind: event.kind, since: event.since };
+        next.intervention = {
+          requestId: event.requestId,
+          kind: event.kind,
+          since: event.since,
+          ...(event.promptSummary !== undefined ? { promptSummary: event.promptSummary } : {}),
+          ...(event.choices !== undefined ? { choices: event.choices } : {}),
+          ...(event.resolvableRemotely !== undefined ? { resolvableRemotely: event.resolvableRemotely } : {}),
+        };
       }
       break;
     case "intervention_resolved":

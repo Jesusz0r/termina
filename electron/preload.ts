@@ -203,6 +203,9 @@ const bridge: TerminaBridge = {
   getUpdateState: (): Promise<AppUpdateState> => ipcRenderer.invoke("update:get"),
   checkUpdate: (): Promise<AppUpdateState> => ipcRenderer.invoke("update:check"),
   installUpdate: () => ipcRenderer.invoke("update:install"),
+  companionStatus: () => ipcRenderer.invoke("companion:status"),
+  companionStartPairing: () => ipcRenderer.invoke("companion:pair-start"),
+  companionRevokeAll: () => ipcRenderer.invoke("companion:revoke-all"),
 };
 
 // A foreign or stale document may still execute this preload during a

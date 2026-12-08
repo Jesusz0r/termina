@@ -46,6 +46,46 @@ describe("attention notification preferences", () => {
   });
 });
 
+describe("companion preferences", () => {
+  it("defaults disabled on loopback ephemeral port and validates bindMode and port", () => {
+    const defaults = normalizeAppPreferences({});
+    expect(defaults.companionEnabled).toBe(false);
+    expect(defaults.companionBindMode).toBe("loopback");
+    expect(defaults.companionPort).toBe(0);
+
+    const custom = normalizeAppPreferences({
+      companionEnabled: true,
+      companionBindMode: "tailscale",
+      companionPort: 7474,
+    });
+    expect(custom.companionEnabled).toBe(true);
+    expect(custom.companionBindMode).toBe("tailscale");
+    expect(custom.companionPort).toBe(7474);
+
+    const invalid = normalizeAppPreferences({
+      companionEnabled: "yes",
+      companionBindMode: "0.0.0.0",
+      companionPort: 80,
+    });
+    expect(invalid.companionEnabled).toBe(false);
+    expect(invalid.companionBindMode).toBe("loopback");
+    expect(invalid.companionPort).toBe(0);
+  });
+
+  it("is user-patchable", () => {
+    const patch = normalizeUserPreferencePatch({
+      companionEnabled: true,
+      companionBindMode: "tailscale",
+      companionPort: 8443,
+    });
+    expect(patch).toEqual({
+      companionEnabled: true,
+      companionBindMode: "tailscale",
+      companionPort: 8443,
+    });
+  });
+});
+
 describe("recentModels preferences", () => {
   it("defaults to an empty list", () => {
     expect(normalizeAppPreferences({}).recentModels).toEqual([]);

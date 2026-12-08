@@ -217,6 +217,11 @@ export class TerminalRuntime {
       && this.rendererAttached;
   }
 
+  /** True while the desktop window is open to authorize primary mutations. */
+  hasMutationViewer(owner: AgentTerminalInstance): boolean {
+    return this.mutationViewerPresent(owner);
+  }
+
   /** Main supplies the canonical workspace lease. Other subscribers cannot approve writes. */
   async admitMutation(
     owner: AgentTerminalInstance,

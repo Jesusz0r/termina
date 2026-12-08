@@ -5,6 +5,8 @@ import {
   defaultAppPreferences,
   type AppPreferences,
   type CodeFontFamily,
+  type CompanionBindMode,
+  type CompanionStatus,
   type ShortcutCommand,
   type ThemeId,
 } from "../shared/types";
@@ -41,6 +43,11 @@ export class SettingsView {
   private captureError: string | null = null;
   /** True when the boot prefs read has not succeeded. Do not treat defaults as saved. */
   private unavailable = false;
+  private companionStatus: CompanionStatus | null = null;
+  private companionNotice: string | null = null;
+  private companionStatusEl: HTMLElement | null = null;
+  private companionToken = 0;
+  private companionTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly callbacks: SettingsCallbacks) {
     this.preferences = defaultAppPreferences();
@@ -61,7 +68,11 @@ export class SettingsView {
     this.recording = null;
     this.captureError = null;
     this.activeSection = "general";
-    if (!this.unavailable) this.callbacks.onOpen();
+    this.companionNotice = null;
+    if (!this.unavailable) {
+      this.callbacks.onOpen();
+      this.refreshCompanionStatus(0);
+    }
 
     const backdrop = document.createElement("div");
     backdrop.className = "settings-backdrop";
@@ -96,6 +107,12 @@ export class SettingsView {
     this.backdrop.remove();
     this.backdrop = null;
     this.recording = null;
+    this.companionStatusEl = null;
+    this.companionToken++;
+    if (this.companionTimer) {
+      clearTimeout(this.companionTimer);
+      this.companionTimer = null;
+    }
     // An unread session must not persist the constructor defaults as a patch.
     if (!unavailable) this.callbacks.onClose(current);
   }
@@ -106,6 +123,7 @@ export class SettingsView {
     this.preferences = normalizeAppPreferences(preferences);
     if (!this.backdrop) return;
     this.callbacks.onOpen();
+    this.refreshCompanionStatus(0);
     const modal = this.backdrop.querySelector(".settings-modal");
     if (modal instanceof HTMLElement) this.render(modal);
   }
@@ -124,6 +142,7 @@ export class SettingsView {
 
   private render(modal: HTMLElement): void {
     modal.replaceChildren();
+    this.companionStatusEl = null;
 
     const header = document.createElement("header");
     header.className = "settings-header";
@@ -183,6 +202,8 @@ export class SettingsView {
       this.recording = null;
       this.captureError = null;
       this.callbacks.onReset(normalizeAppPreferences(this.preferences));
+      this.companionNotice = null;
+      this.refreshCompanionStatus(150);
       this.render(modal);
     });
     footer.append(hint, reset);
@@ -235,6 +256,196 @@ export class SettingsView {
         "Skip notifications while the Termina window is in front.",
       ),
     )));
+    content.appendChild(this.settingGroup("Remote Companion", this.renderCompanionSection()));
+  }
+
+  private renderCompanionSection(): HTMLElement {
+    const wrap = document.createElement("div");
+    wrap.className = "settings-companion";
+
+    const list = this.checkList(
+      this.checkRow(
+        "companionEnabled",
+        "Enable Remote Companion",
+        "Start an opt-in local web companion for monitoring status, resolving approvals, sending prompts, and running Verify from another device.",
+        () => {
+          this.companionNotice = null;
+          this.refreshCompanionStatus(150);
+        },
+      ),
+    );
+    wrap.appendChild(list);
+
+    const bindRow = document.createElement("div");
+    bindRow.className = "settings-inline-control settings-companion-row";
+    const bindLabel = document.createElement("label");
+    bindLabel.htmlFor = "settings-companion-bind";
+    bindLabel.textContent = "Bind interface";
+    const bindSelect = document.createElement("select");
+    bindSelect.id = "settings-companion-bind";
+    for (const opt of [
+      { value: "loopback", label: "Loopback only (127.0.0.1)" },
+      { value: "tailscale", label: "Tailscale IPv4 (fallback 127.0.0.1)" },
+    ] as const) {
+      const option = document.createElement("option");
+      option.value = opt.value;
+      option.textContent = opt.label;
+      option.selected = this.preferences.companionBindMode === opt.value;
+      bindSelect.appendChild(option);
+    }
+    bindSelect.addEventListener("change", () => {
+      this.preferences.companionBindMode = bindSelect.value === "tailscale" ? "tailscale" : "loopback" as CompanionBindMode;
+      this.companionNotice = null;
+      this.notify();
+      this.refreshCompanionStatus(150);
+    });
+    bindRow.append(bindLabel, bindSelect);
+    wrap.appendChild(bindRow);
+
+    const portRow = document.createElement("div");
+    portRow.className = "settings-inline-control settings-companion-row";
+    const portLabel = document.createElement("label");
+    portLabel.htmlFor = "settings-companion-port";
+    portLabel.textContent = "Port (0 = auto)";
+    const portInput = document.createElement("input");
+    portInput.id = "settings-companion-port";
+    portInput.type = "number";
+    portInput.min = "0";
+    portInput.max = "65535";
+    portInput.step = "1";
+    portInput.value = String(this.preferences.companionPort);
+    portInput.addEventListener("change", () => {
+      const parsed = Number.parseInt(portInput.value, 10);
+      const normalized = normalizeAppPreferences({
+        ...this.preferences,
+        companionPort: Number.isFinite(parsed) ? parsed : 0,
+      }).companionPort;
+      this.preferences.companionPort = normalized;
+      portInput.value = String(normalized);
+      this.companionNotice = null;
+      this.notify();
+      this.refreshCompanionStatus(150);
+    });
+    portRow.append(portLabel, portInput);
+    wrap.appendChild(portRow);
+
+    const statusBox = document.createElement("div");
+    statusBox.className = "settings-companion-status";
+    statusBox.setAttribute("role", "status");
+    this.companionStatusEl = statusBox;
+    wrap.appendChild(statusBox);
+    this.updateCompanionStatusDom();
+
+    const actions = document.createElement("div");
+    actions.className = "settings-companion-actions";
+
+    const pairBtn = document.createElement("button");
+    pairBtn.type = "button";
+    pairBtn.className = "settings-companion-btn";
+    pairBtn.textContent = "Start pairing (2 min)";
+    pairBtn.addEventListener("click", () => {
+      const api = typeof window !== "undefined" ? window.termina : undefined;
+      if (!api?.companionStartPairing) return;
+      void api.companionStartPairing().then((res) => {
+        if (!this.backdrop) return;
+        if (!res.ok) {
+          this.companionNotice = res.error;
+          this.updateCompanionStatusDom();
+          return;
+        }
+        this.companionNotice = null;
+        this.refreshCompanionStatus(0);
+      }).catch((err: unknown) => {
+        this.companionNotice = err instanceof Error ? err.message : "Could not start pairing.";
+        this.updateCompanionStatusDom();
+      });
+    });
+
+    const revokeBtn = document.createElement("button");
+    revokeBtn.type = "button";
+    revokeBtn.className = "settings-companion-btn";
+    revokeBtn.textContent = "Revoke all remote devices";
+    revokeBtn.addEventListener("click", () => {
+      const api = typeof window !== "undefined" ? window.termina : undefined;
+      if (!api?.companionRevokeAll) return;
+      void api.companionRevokeAll().then((res) => {
+        if (!this.backdrop) return;
+        this.companionNotice = `Revoked ${res.revoked} active session${res.revoked === 1 ? "" : "s"}.`;
+        this.refreshCompanionStatus(0);
+      }).catch((err: unknown) => {
+        this.companionNotice = err instanceof Error ? err.message : "Could not revoke remote sessions.";
+        this.updateCompanionStatusDom();
+      });
+    });
+
+    actions.append(pairBtn, revokeBtn);
+    wrap.appendChild(actions);
+    return wrap;
+  }
+
+  private refreshCompanionStatus(delayMs: number): void {
+    const token = ++this.companionToken;
+    if (this.companionTimer) {
+      clearTimeout(this.companionTimer);
+      this.companionTimer = null;
+    }
+    const fetchStatus = (): void => {
+      const api = typeof window !== "undefined" ? window.termina : undefined;
+      if (!api?.companionStatus || !this.backdrop) return;
+      void api.companionStatus().then((status) => {
+        if (token !== this.companionToken || !this.backdrop) return;
+        this.companionStatus = status;
+        this.updateCompanionStatusDom();
+      }).catch(() => undefined);
+    };
+    if (delayMs <= 0) fetchStatus();
+    else this.companionTimer = setTimeout(fetchStatus, delayMs);
+  }
+
+  private updateCompanionStatusDom(): void {
+    const el = this.companionStatusEl;
+    if (!el) return;
+    el.replaceChildren();
+    const status = this.companionStatus;
+
+    const line = document.createElement("div");
+    line.className = "settings-companion-status-line";
+    if (!this.preferences.companionEnabled) {
+      line.textContent = "Status: Disabled (opt-in; off by default).";
+    } else if (!status) {
+      line.textContent = "Status: Checking server status...";
+    } else if (!status.running) {
+      line.textContent = "Status: Not running.";
+    } else {
+      line.textContent = `Listening at ${status.url ?? ""} · ${status.activeSessions} active device${status.activeSessions === 1 ? "" : "s"}`;
+    }
+    el.appendChild(line);
+
+    if (status?.note) {
+      const note = document.createElement("div");
+      note.className = "settings-companion-note";
+      note.textContent = status.note;
+      el.appendChild(note);
+    }
+
+    if (status?.activePairing && status.activePairing.expiresAt > Date.now()) {
+      const pairing = document.createElement("div");
+      pairing.className = "settings-companion-pairing";
+      const code = document.createElement("strong");
+      code.textContent = `Pairing code: ${status.activePairing.code}`;
+      const detail = document.createElement("span");
+      const remainingSec = Math.max(1, Math.ceil((status.activePairing.expiresAt - Date.now()) / 1000));
+      detail.textContent = `Open ${status.activePairing.url} and enter this single-use code (expires in ~${remainingSec}s).`;
+      pairing.append(code, detail);
+      el.appendChild(pairing);
+    }
+
+    if (this.companionNotice) {
+      const notice = document.createElement("div");
+      notice.className = "settings-companion-note";
+      notice.textContent = this.companionNotice;
+      el.appendChild(notice);
+    }
   }
 
   private checkList(...rows: HTMLElement[]): HTMLElement {
@@ -244,7 +455,7 @@ export class SettingsView {
     return list;
   }
 
-  private checkRow(key: BooleanPreferenceKey, title: string, description: string): HTMLElement {
+  private checkRow(key: BooleanPreferenceKey, title: string, description: string, onAfterChange?: () => void): HTMLElement {
     const row = document.createElement("label");
     row.className = "settings-check-row";
     const box = document.createElement("input");
@@ -253,6 +464,7 @@ export class SettingsView {
     box.addEventListener("change", () => {
       this.preferences[key] = box.checked;
       this.notify();
+      onAfterChange?.();
     });
     const text = document.createElement("span");
     const strong = document.createElement("strong");

@@ -1384,7 +1384,23 @@ export async function fetchUrl(
 
 /** Bash approval policy for this terminal process. `/clear`/`/new` rotate the conversation, not this policy. */
 let permissionMode: PermissionMode = process.env.TERMINA_CORE_APPROVE === "all" ? "always" : "ask";
-const approvalPicker = new ApprovalPicker(() => surface, (event) => sidecar.logEvent({ ...event }));
+const approvalPicker = new ApprovalPicker(
+  () => surface,
+  (event) => sidecar.logEvent({ ...event }),
+  eventsDir && terminalId
+    ? (requestId, onAnswer) => {
+        let stopped = false;
+        void waitForAck(eventsDir, terminalId, requestId, 24 * 60 * 60_000, bridgeId, {
+          shouldStop: () => stopped || shutdownRequested,
+        }).then((ack) => {
+          if (!stopped && ack?.ok === true && ack.requestId === requestId && typeof ack.command === "string") {
+            onAnswer(ack.command);
+          }
+        }).catch(() => undefined);
+        return () => { stopped = true; };
+      }
+    : undefined,
+);
 let approvalGeneration = 0;
 let approvalQueue = Promise.resolve();
 const protectedTaskApprovals = new Set<string>();

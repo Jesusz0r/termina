@@ -88,6 +88,14 @@ import { hookCommand, resolveHookNode, writeHookScript } from "./external-cli/ho
 import { externalCliLaunch, prepareExternalCli, prepareInstalledExternalClis } from "./external-cli/prepare.js";
 import { SubagentHost } from "./subagents.js";
 import { CliControlServer } from "./cli-server.js";
+import {
+  CompanionServer,
+  type CompanionActionResult,
+  type CompanionAttentionPayload,
+  type CompanionTerminalBrief,
+  type CompanionTerminalSummary,
+  type CompanionTimelineStep,
+} from "./companion-server.js";
 import { anchorClaimPath, isSubagentManagedFile } from "../agent-core/subagents.js";
 import { MAX_SESSION_SEARCH_QUERY } from "./session-search.js";
 import { DiagnosticsRunner } from "./diagnostics.js";
@@ -101,7 +109,7 @@ import { formatVerifyContext, invalidateVerify, isVerifySourceCurrent, verifyOut
 import { closeConfirmation, closeTaskText, type CandidateCloseImpact, type TerminalCloseImpact } from "./main/close-confirm.js";
 import { SourceAdmissions, sourceTreesOverlap, type SourceClaim } from "./main/source-admission.js";
 import { searchProjectContent } from "./content-search.js";
-import { appendPendingImages, MAX_PENDING_IMAGES, pendingImageState } from "../agent-core/host.js";
+import { ackPath, appendPendingImages, MAX_PENDING_IMAGES, pendingImageState } from "../agent-core/host.js";
 import {
   coreSessionFile as bundleSessionFile,
   isCoreSessionId,
@@ -174,7 +182,7 @@ import { evictOldest } from "../shared/evict-oldest.js";
 import { orderByStrip, reorderPermutation } from "../shared/tab-order.js";
 import { validateGrepPattern } from "../shared/grep-pattern.js";
 import { syncParentDir } from "../shared/fsync.js";
-import { reapWriteTemps } from "../shared/durable-write.js";
+import { durableAtomicWrite, reapWriteTemps } from "../shared/durable-write.js";
 import { isErrno, isRecord } from "../shared/guards.js";
 import {
   matchLongestProjectRoot,
@@ -189,6 +197,8 @@ import {
   isTuiOwnedShortcut,
   type AppPreferences,
   type CommandId,
+  type CompanionPairingInfo,
+  type CompanionStatus,
   type ContentHit,
   type ExplorerEntry,
   type EditorFileResult,
@@ -553,6 +563,9 @@ class TerminaApp {
   private webPreview: WebPreviewManager | null = null;
   /** Authenticated local control server for `termina` CLI subcommands, or null. */
   private cliServer: CliControlServer | null = null;
+  /** Opt-in loopback/Tailscale Remote Companion HTTP + SSE server, or null. */
+  private companionServer: CompanionServer | null = null;
+  private companionStartError: string | null = null;
   private rosterSaveNotice: Promise<void> | null = null;
 
   private noteRosterSaveFailure(message: string): void {
@@ -1830,6 +1843,9 @@ class TerminaApp {
       }
       await this.preferencesStore.save(candidate, confirmReset ? { confirmReset: true } : undefined);
       const thinkingChanged = this.preferences.showThinking !== candidate.showThinking;
+      const companionChanged = this.preferences.companionEnabled !== candidate.companionEnabled
+        || this.preferences.companionBindMode !== candidate.companionBindMode
+        || this.preferences.companionPort !== candidate.companionPort;
       // The menu reads the active shortcut map and the thinking flag only:
       // recent files, open projects, and theme-only patches skip the rebuild.
       const shortcutsChanged = activateShortcuts
@@ -1846,6 +1862,9 @@ class TerminaApp {
         for (const inst of this.runtime.values()) {
           if (inst.type === "agent") inst.pty.write(seq);
         }
+      }
+      if (companionChanged) {
+        await this.syncCompanionServer();
       }
       return { ...candidate, shortcuts: { ...candidate.shortcuts } };
     });
@@ -3749,6 +3768,7 @@ class TerminaApp {
   private setVerifyState(terminalId: string, verify: VerifyInfo, expected?: PtyRendererSendTarget | null): void {
     this.send("verify:state", { terminalId, verify }, expected);
     this.attentionNotifier.noteVerify(this.attentionSource(terminalId), verify);
+    this.companionServer?.notifyChange();
     if (verify.state !== "running") {
       // Optional chaining: verify-completion.test.ts runs this method without
       // the constructor fields.
@@ -5042,6 +5062,7 @@ class TerminaApp {
     if (worker.closed || this.disposed) return;
     const target = owner ?? worker;
     this.attentionNotifier.noteTaskDone(this.attentionSource(target.id), task?.text ?? taskText, outcome);
+    this.companionServer?.notifyChange();
   }
 
   /** Copy a finished worker's files and baselines into the owner's review. */
@@ -7277,7 +7298,17 @@ class TerminaApp {
         break;
       case "intervention_requested":
         if (!inst.closed && !inst.pty.hasExited) {
-          this.foldActivity(inst, { t: event.t, seq, at, requestId: event.requestId, kind: event.kind, since: event.since }, expected);
+          this.foldActivity(inst, {
+            t: event.t,
+            seq,
+            at,
+            requestId: event.requestId,
+            kind: event.kind,
+            since: event.since,
+            ...(event.promptSummary !== undefined ? { promptSummary: event.promptSummary } : {}),
+            ...(event.choices !== undefined ? { choices: event.choices } : {}),
+            ...(event.resolvableRemotely !== undefined ? { resolvableRemotely: event.resolvableRemotely } : {}),
+          }, expected);
         }
         break;
       case "intervention_resolved":
@@ -7361,6 +7392,7 @@ class TerminaApp {
     this.lastActivityKey.set(inst.id, key);
     // A deliberate close is not an attention moment; an unexpected exit is.
     if (!inst.closed && !this.disposed) this.attentionNotifier.noteActivity(this.attentionSource(inst.id), view);
+    this.companionServer?.notifyChange();
     this.sendTimelinePrefix(inst, expected);
     this.sendInstances(expected);
   }
@@ -9965,6 +9997,11 @@ class TerminaApp {
         return { ok: true, name: basename(dest) };
       }).catch((err) => ({ ok: false, error: (err as Error).message }));
     });
+
+    // ---- Remote Companion ----
+    ipcMain.handle("companion:status", () => this.companionStatus());
+    ipcMain.handle("companion:pair-start", () => this.companionStartPairing());
+    ipcMain.handle("companion:revoke-all", () => this.companionRevokeAll());
   }
 
   private async listEditorDrafts(projectId: unknown): Promise<{ ok: boolean; files: { path: string; owner: ProjectWorkspaceRef }[]; error?: string }> {
@@ -10565,6 +10602,242 @@ class TerminaApp {
     return { ok: true, exitCode: 0, data: this.workOverview() };
   }
 
+  // ------------------------------------------------------- remote companion --
+
+  private companionAssetsDir(): string {
+    return app.isPackaged
+      ? join(process.resourcesPath, "companion")
+      : join(__dirname, "..", "companion");
+  }
+
+  private ensureCompanionServer(): CompanionServer {
+    if (this.companionServer) return this.companionServer;
+    this.companionServer = new CompanionServer({
+      assetsDir: this.companionAssetsDir(),
+      handlers: {
+        getAttention: () => this.companionAttention(),
+        getTerminalSummary: (terminalId) => this.companionTerminalSummary(terminalId),
+        resolveIntervention: (input) => this.companionResolveIntervention(input),
+        sendPrompt: (input) => this.companionSendPrompt(input),
+        runVerify: (input) => this.companionRunVerify(input),
+      },
+    });
+    return this.companionServer;
+  }
+
+  private async syncCompanionServer(): Promise<void> {
+    if (!this.preferences.companionEnabled || this.disposed) {
+      this.companionStartError = null;
+      const existing = this.companionServer;
+      if (existing) await existing.stop().catch(() => undefined);
+      return;
+    }
+    const server = this.ensureCompanionServer();
+    try {
+      await server.start({
+        bindMode: this.preferences.companionBindMode,
+        port: this.preferences.companionPort,
+      });
+      this.companionStartError = null;
+    } catch (error) {
+      await server.stop().catch(() => undefined);
+      this.companionStartError = (error as Error).message;
+      console.warn(`[main] companion server could not start: ${this.companionStartError}`);
+    }
+  }
+
+  private companionStatus(): CompanionStatus {
+    const base: CompanionStatus = this.companionServer?.status(this.preferences.companionEnabled) ?? {
+      enabled: this.preferences.companionEnabled,
+      running: false,
+      bindMode: this.preferences.companionBindMode,
+      port: this.preferences.companionPort,
+      url: null,
+      activeSessions: 0,
+      activePairing: null,
+    };
+    if (this.companionStartError && !base.running && this.preferences.companionEnabled) {
+      return { ...base, note: this.companionStartError };
+    }
+    return base;
+  }
+
+  private companionStartPairing(): { ok: true; pairing: CompanionPairingInfo } | { ok: false; error: string } {
+    if (!this.preferences.companionEnabled || !this.companionServer) {
+      return { ok: false, error: "Enable Remote Companion before pairing." };
+    }
+    return this.companionServer.startPairing();
+  }
+
+  private companionRevokeAll(): { ok: true; revoked: number } {
+    return { ok: true, revoked: this.companionServer?.revokeAllSessions() ?? 0 };
+  }
+
+  private companionAttention(): CompanionAttentionPayload {
+    const terminals: CompanionTerminalBrief[] = [];
+    const projectStats = new Map<string, { projectId: string; name: string; working: number; attentionCount: number }>();
+    for (const project of this.projects.values()) {
+      projectStats.set(project.id, {
+        projectId: project.id,
+        name: basename(project.cwd),
+        working: 0,
+        attentionCount: 0,
+      });
+    }
+    for (const inst of this.runtime.values()) {
+      if (inst.closed || inst.pty.hasExited) continue;
+      if (inst.type !== "agent" && !inst.observesExternalHooks) continue;
+      const project = this.projectOfTerminal(inst.id);
+      if (!project) continue;
+      const view = activityView(activityFor(this.activityInputs.get(inst.id) ?? emptyActivityInput()));
+      const verifyState = inst.type === "agent" ? inst.verify.state : "untested";
+      const stats = projectStats.get(project.id);
+      if (stats) {
+        if (view.state === "working") stats.working++;
+        if (view.state === "blocked" || verifyState === "fail" || verifyState === "timeout") {
+          stats.attentionCount++;
+        }
+      }
+      terminals.push({
+        terminalId: inst.id,
+        generation: inst.generation,
+        projectId: project.id,
+        projectName: basename(project.cwd),
+        type: inst.type,
+        ...(inst.externalCli ? { externalCli: inst.externalCli } : {}),
+        model: inst.model,
+        state: view.state,
+        reason: view.reason,
+        verifyState,
+        intervention: view.intervention,
+      });
+    }
+    return {
+      generatedAt: Date.now(),
+      projects: [...projectStats.values()],
+      terminals,
+    };
+  }
+
+  private companionTerminalSummary(terminalId: string): CompanionTerminalSummary | null {
+    const inst = this.runtime.get(terminalId);
+    if (!inst || inst.closed || inst.pty.hasExited) return null;
+    if (inst.type !== "agent" && !inst.observesExternalHooks) return null;
+    const project = this.projectOfTerminal(terminalId);
+    if (!project) return null;
+    const view = activityView(activityFor(this.activityInputs.get(inst.id) ?? emptyActivityInput()));
+    const modifiedFiles = [...inst.modified.values()]
+      .filter((f): f is typeof f & { status: "created" | "modified" } => f.status === "created" || f.status === "modified")
+      .slice(0, 64)
+      .map((f) => ({ relPath: f.relPath, status: f.status }));
+    const recentTimeline: CompanionTimelineStep[] = inst.timeline.slice(-12).map((ev) => ({
+      seq: ev.seq,
+      t: ev.t,
+      ts: ev.ts,
+      ...(ev.toolName ? { toolName: ev.toolName } : {}),
+      ...(ev.relPath ? { relPath: ev.relPath } : {}),
+      ...(ev.status ? { status: ev.status } : {}),
+    }));
+    return {
+      terminalId: inst.id,
+      generation: inst.generation,
+      projectId: project.id,
+      projectName: basename(project.cwd),
+      type: inst.type,
+      ...(inst.externalCli ? { externalCli: inst.externalCli } : {}),
+      model: inst.model,
+      state: view.state,
+      reason: view.reason,
+      intervention: view.intervention,
+      verify: {
+        state: inst.type === "agent" ? inst.verify.state : "untested",
+        command: inst.type === "agent" ? inst.verify.command : null,
+        summary: inst.type === "agent" ? inst.verify.summary : null,
+      },
+      modifiedFiles,
+      recentTimeline,
+    };
+  }
+
+  private async companionResolveIntervention(input: {
+    requestId: string;
+    terminalId: string;
+    generation: number;
+    command: string;
+  }): Promise<CompanionActionResult> {
+    if (this.disposed) return { ok: false, status: 409, error: "Termina is closing" };
+    const inst = this.runtime.get(input.terminalId);
+    if (!inst || inst.closed || inst.pty.hasExited || inst.type !== "agent") {
+      return { ok: false, status: 404, error: "terminal not found" };
+    }
+    if (inst.generation !== input.generation) {
+      return { ok: false, status: 409, error: "terminal generation changed" };
+    }
+    if (!this.runtime.hasMutationViewer(inst)) {
+      return { ok: false, status: 403, error: "terminal has no active mutation viewer" };
+    }
+    const view = activityView(activityFor(this.activityInputs.get(inst.id) ?? emptyActivityInput()));
+    const iv = view.intervention;
+    if (!iv || iv.requestId !== input.requestId || iv.resolvableRemotely !== true
+      || !iv.choices?.some((choice) => choice.command === input.command)) {
+      return { ok: false, status: 409, error: "intervention is no longer active or cannot be resolved remotely" };
+    }
+    try {
+      await durableAtomicWrite(
+        ackPath(this.eventsDirOf(inst), inst.id, input.requestId),
+        JSON.stringify({ ok: true, requestId: input.requestId, command: input.command }),
+      );
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, status: 409, error: (error as Error).message };
+    }
+  }
+
+  private async companionSendPrompt(input: {
+    terminalId: string;
+    generation: number;
+    text: string;
+  }): Promise<CompanionActionResult> {
+    if (this.disposed) return { ok: false, status: 409, error: "Termina is closing" };
+    const inst = this.runtime.get(input.terminalId);
+    if (!inst || inst.closed || inst.pty.hasExited || inst.type !== "agent") {
+      return { ok: false, status: 404, error: "terminal not found" };
+    }
+    if (this.workspaceOfTerminal(inst)?.primary !== true) {
+      return { ok: false, status: 403, error: "only primary agent terminals accept remote prompts" };
+    }
+    if (inst.generation !== input.generation) {
+      return { ok: false, status: 409, error: "terminal generation changed" };
+    }
+    if (!this.runtime.hasMutationViewer(inst)) {
+      return { ok: false, status: 403, error: "terminal has no active mutation viewer" };
+    }
+    const view = activityView(activityFor(this.activityInputs.get(inst.id) ?? emptyActivityInput()));
+    if (view.state !== "idle" || inst.busy) {
+      return { ok: false, status: 409, error: "terminal is busy or waiting for attention" };
+    }
+    const cleaned = input.text.replace(/\0/g, "").replace(/\x1b\[201~/g, "");
+    if (!cleaned.trim()) return { ok: false, status: 400, error: "prompt text cannot be empty" };
+    const written = this.writeTerminalInput(inst.id, `\x1b[200~${cleaned}\x1b[201~\r`);
+    return written.ok ? { ok: true } : { ok: false, status: 409, error: written.error ?? "could not write to terminal" };
+  }
+
+  private async companionRunVerify(input: { terminalId: string }): Promise<CompanionActionResult> {
+    if (this.disposed) return { ok: false, status: 409, error: "Termina is closing" };
+    const inst = this.runtime.get(input.terminalId);
+    if (!inst || inst.closed || inst.type !== "agent") {
+      return { ok: false, status: 404, error: "terminal not found" };
+    }
+    if (this.workspaceOfTerminal(inst)?.primary !== true) {
+      return { ok: false, status: 403, error: "only primary agent terminals can run Verify remotely" };
+    }
+    if (!this.runtime.hasMutationViewer(inst)) {
+      return { ok: false, status: 403, error: "terminal has no active mutation viewer" };
+    }
+    const res = await this.runVerify(inst.id);
+    return res.ok ? { ok: true } : { ok: false, status: 409, error: res.error ?? "Verify could not start" };
+  }
+
   // ---------------------------------------------------------------- boot ----
 
   async start(): Promise<void> {
@@ -10609,6 +10882,7 @@ class TerminaApp {
       } catch (error) {
         console.warn(`[main] cli control server could not start: ${(error as Error).message}`);
       }
+      await this.syncCompanionServer();
       this.registerMediaProtocol();
       this.startLoginHintWatch();
       void detectShells();
@@ -10860,6 +11134,11 @@ class TerminaApp {
     this.cliServer = null;
     await cli?.close().catch((error: unknown) => {
       console.warn(`[main] cli control server teardown failed: ${(error as Error).message}`);
+    });
+    const companion = this.companionServer;
+    this.companionServer = null;
+    await companion?.stop().catch((error: unknown) => {
+      console.warn(`[main] companion server teardown failed: ${(error as Error).message}`);
     });
     const preview = this.webPreview;
     this.webPreview = null;

@@ -5,6 +5,7 @@
  * Split from electron/sidecar.ts (issue #38).
  */
 import type { SidecarEvent, SidecarMeta, ToolEdits } from "./events.js";
+import type { AgentInterventionChoice } from "../../shared/types.js";
 import { SIDECAR_TOOL_EDIT_ELEMENTS, SIDECAR_TOOL_EDIT_FIELD_BYTES, SIDECAR_TOOL_EDIT_TOTAL_BYTES } from "./events.js";
 
 
@@ -171,7 +172,19 @@ export function sidecarEventBody(meta: SidecarMeta, rec: Record<string, unknown>
       const requestId = interventionRequestId(rec.requestId);
       const since = optionalSafeInteger(rec.since);
       if (!requestId || rec.kind !== "permission" || since === undefined || since === 0) return null;
-      return { ...meta, t, requestId, kind: "permission", since };
+      const promptSummary = optionalInterventionSummary(rec.promptSummary);
+      const choices = optionalInterventionChoices(rec.choices);
+      const resolvableRemotely = optionalBoolean(rec.resolvableRemotely);
+      return {
+        ...meta,
+        t,
+        requestId,
+        kind: "permission",
+        since,
+        ...(promptSummary !== undefined ? { promptSummary } : {}),
+        ...(choices !== undefined ? { choices } : {}),
+        ...(resolvableRemotely !== undefined ? { resolvableRemotely } : {}),
+      };
     }
     case "intervention_resolved": {
       const requestId = interventionRequestId(rec.requestId);
@@ -187,6 +200,33 @@ export function sidecarEventBody(meta: SidecarMeta, rec: Record<string, unknown>
 
 function interventionRequestId(value: unknown): string | undefined {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value) ? value : undefined;
+}
+
+function stripControlChars(value: string, maxChars: number): string {
+  return value.replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, maxChars);
+}
+
+function optionalInterventionSummary(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const clean = stripControlChars(value, 512);
+  return clean || undefined;
+}
+
+function optionalInterventionChoices(value: unknown): AgentInterventionChoice[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: AgentInterventionChoice[] = [];
+  for (const item of value) {
+    if (out.length >= 8) break;
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.id !== "string" || typeof rec.label !== "string" || typeof rec.command !== "string") continue;
+    const id = stripControlChars(rec.id, 32);
+    const label = stripControlChars(rec.label, 80);
+    const command = stripControlChars(rec.command, 160);
+    if (!id || !label || !command) continue;
+    out.push({ id, label, command });
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 function optionalString(value: unknown): string | undefined {

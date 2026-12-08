@@ -24,6 +24,8 @@ extraResources:
   # CLI launcher plus checksum-pinned ripgrep and its licenses.
   - from: resources/bin
     to: bin
+  - from: companion
+    to: companion
 mac:
   target:
     - dmg

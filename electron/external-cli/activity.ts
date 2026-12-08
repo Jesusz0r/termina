@@ -249,6 +249,7 @@ export function hookActivitySignals(cli: ExternalCli, payload: unknown, seq: num
         requestId: fact.requestId,
         kind: "permission",
         since: at,
+        resolvableRemotely: false,
       });
       continue;
     }
