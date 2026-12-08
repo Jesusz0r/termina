@@ -169,6 +169,16 @@ describe("Terminal file link detection", () => {
     ]);
   });
 
+  it("detects wildcard and IPv6 loopback dev servers", () => {
+    expect(parseTerminalWebLinks("bound to 0.0.0.0:3000").map((link) => link.url)).toEqual([
+      "http://0.0.0.0:3000/",
+    ]);
+    expect(parseTerminalWebLinks("bound to [::1]:8080").map((link) => link.url)).toEqual([
+      "http://[::1]:8080/",
+    ]);
+    expect(parseTerminalFileLinks("serving 0.0.0.0:3000 and [::1]:8080")).toHaveLength(0);
+  });
+
   it("ignores plain words and numbers that are not files", () => {
     const text = "This is version 1.2.3 running in 5.4 seconds.";
     const links = parseTerminalFileLinks(text);

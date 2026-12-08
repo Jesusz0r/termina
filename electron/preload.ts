@@ -178,6 +178,17 @@ const bridge: TerminaBridge = {
   saveFile: (path, content, owner: ProjectWorkspaceRef, restore) =>
     ipcRenderer.invoke("file:save", path, content, owner, restore === true),
 
+  // ---- live web preview & visual inspector ----
+  previewOpen: (owner, url) => ipcRenderer.invoke("preview:open", owner, url),
+  previewSetBounds: (previewId, bounds) => ipcRenderer.invoke("preview:set-bounds", previewId, bounds),
+  previewNavigate: (previewId, url) => ipcRenderer.invoke("preview:navigate", previewId, url),
+  previewReload: (previewId) => ipcRenderer.invoke("preview:reload", previewId),
+  previewClose: (previewId) => ipcRenderer.invoke("preview:close", previewId),
+  previewSetInspect: (previewId, enabled) => ipcRenderer.invoke("preview:set-inspect", previewId, enabled),
+  previewSendSelection: (previewId, terminalId, note) => ipcRenderer.invoke("preview:send-selection", previewId, terminalId, note),
+  onPreviewState: (cb) => bindPushEvent("preview:state", cb),
+  onPreviewPicked: (cb) => bindPushEvent("preview:picked", cb),
+
   // ---- file explorer ----
   listDir: (owner, absPath): Promise<{ entries: ExplorerEntry[]; error?: string; truncated?: boolean }> => ipcRenderer.invoke("explorer:list-dir", owner, absPath),
   createEntry: (owner, relPath, kind) => ipcRenderer.invoke("explorer:create", owner, relPath, kind),

@@ -10,7 +10,8 @@ import * as monaco from "./monaco";
 import { canonicalizePath } from "../shared/canonical-path";
 import { previewMediaUrl, type PreviewKind } from "../shared/preview-media";
 import { ImagePreview, type ImagePreviewState } from "./image-preview";
-import { cssFontFamily, pathBasename, type ProjectWorkspaceRef, type ThemeId, type EditorFileResult } from "../shared/types";
+import { WebPreviewPane } from "./web-preview";
+import { cssFontFamily, pathBasename, type ProjectWorkspaceRef, type ThemeId, type EditorFileResult, type WebPreviewPickedElement, type WebPreviewSendResult, type WebPreviewState } from "../shared/types";
 import { decideUnsavedClose, unsavedCloseMessage } from "../shared/unsaved-close";
 import { languageForPath } from "./editor-language";
 import { EditorDraftCheckpoint } from "./editor-draft";
@@ -175,10 +176,38 @@ interface MediaTab {
   dirtyDot: HTMLElement;
 }
 
-type OpenTab = TextTab | MediaTab;
+/** A live localhost preview: the native page lives in main, this tab only
+ *  tracks its identity and owns the toolbar/measurement surface. */
+interface WebPreviewTab {
+  key: string;
+  media: null;
+  webPreview: { previewId: string; url: string; title: string };
+  owner: ProjectWorkspaceRef | null;
+  dom: HTMLElement;
+  dirtyDot: HTMLElement;
+}
+
+type OpenTab = TextTab | MediaTab | WebPreviewTab;
 
 function isTextTab(tab: OpenTab): tab is TextTab {
-  return tab.media === null;
+  return "model" in tab;
+}
+
+function isMediaTab(tab: OpenTab): tab is MediaTab {
+  return tab.media !== null;
+}
+
+function isWebPreviewTab(tab: OpenTab): tab is WebPreviewTab {
+  return "webPreview" in tab;
+}
+
+/** Compact tab label for a preview without a page title yet. */
+function webPreviewLabel(url: string): string {
+  try {
+    return new URL(url).host || "web preview";
+  } catch {
+    return "web preview";
+  }
 }
 
 const AGENT_CHANGE_DECO: monaco.editor.IModelDecorationOptions = {
@@ -209,6 +238,12 @@ export class EditorManager {
   private creating = new Map<string, Promise<string>>();
   private editorContainer: HTMLElement;
   private previewEl: HTMLElement;
+  private webPreviewEl: HTMLElement;
+  private readonly webPreviewPane: WebPreviewPane;
+  /** Last main-owned state per preview, so switching tabs restores it. */
+  private readonly webPreviewStates = new Map<string, WebPreviewState>();
+  /** Staged inspector picks per preview, shown when their tab is active. */
+  private readonly webPreviewPicked = new Map<string, WebPreviewPickedElement>();
   private imagePreview: ImagePreview | null = null;
   /** Tab keys with unsaved user edits. */
   private userDirty = new Set<string>();
@@ -222,6 +257,16 @@ export class EditorManager {
   onFileOpened: () => void = () => {};
   /** Fired when the last tab closes. */
   onBecameEmpty: () => void = () => {};
+  /** Tear down the native view when its preview tab closes. */
+  onCloseWebPreview: (previewId: string) => void = (previewId) => {
+    void window.termina.previewClose(previewId).catch(() => undefined);
+  };
+  /** Deliver a staged inspector selection to the active terminal. */
+  onSendWebPreviewSelection: (previewId: string, note: string) => Promise<WebPreviewSendResult> = async () => ({
+    ok: false,
+    attachedImage: false,
+    error: "No active terminal is available",
+  });
   /** The candidate label of a path ("A"/"B"), or null (worldline badge). */
   tabBadge: (path: string) => "A" | "B" | null = () => null;
   /** The opened project root, for Copy Relative Path (null when unknown). */
@@ -243,6 +288,33 @@ export class EditorManager {
     this.previewEl.className = "editor-preview";
     this.previewEl.hidden = true;
     container.insertAdjacentElement("afterend", this.previewEl);
+
+    this.webPreviewEl = document.createElement("div");
+    this.webPreviewEl.className = "editor-web-preview";
+    this.webPreviewEl.hidden = true;
+    this.previewEl.insertAdjacentElement("afterend", this.webPreviewEl);
+    this.webPreviewPane = new WebPreviewPane({
+      onNavigate: (previewId, url) => {
+        void window.termina.previewNavigate(previewId, url).then((result) => {
+          if (!result.ok) toast(result.error ?? "could not load the preview", "warning");
+        }).catch((error) => toast(`could not load the preview: ${(error as Error).message}`, "warning"));
+      },
+      onReload: (previewId) => {
+        void window.termina.previewReload(previewId).then((result) => {
+          if (!result.ok) toast(result.error ?? "could not reload the preview", "warning");
+        }).catch(() => undefined);
+      },
+      onSetInspect: (previewId, enabled) => {
+        void window.termina.previewSetInspect(previewId, enabled).then((result) => {
+          if (!result.ok) toast(result.error ?? "could not toggle the inspector", "warning");
+        }).catch(() => undefined);
+      },
+      onSetBounds: (previewId, bounds) => {
+        void window.termina.previewSetBounds(previewId, bounds).catch(() => undefined);
+      },
+      onSendSelection: (previewId, note) => this.onSendWebPreviewSelection(previewId, note),
+    });
+    this.webPreviewEl.append(this.webPreviewPane.element);
 
     this.editor = monaco.editor.create(container, {
       theme: "termina-dark",
@@ -831,7 +903,7 @@ export class EditorManager {
     if (isTextTab(tab)) this.editor.setModel(tab.model);
     else this.editor.setModel(null);
     for (const t of this.tabs.values()) t.dom.classList.toggle("active", t.key === key);
-    this.showMedia(tab);
+    this.showTabContent(tab);
     this.syncEmptyState();
     this.layout();
     // No focus here: opening or switching tabs must not steal terminal
@@ -853,8 +925,22 @@ export class EditorManager {
     this.previewEl.replaceChildren();
   }
 
-  private showMedia(tab: OpenTab): void {
+  private showTabContent(tab: OpenTab): void {
     this.clearMedia();
+    if (isWebPreviewTab(tab)) {
+      this.editorContainer.hidden = true;
+      this.previewEl.hidden = true;
+      this.webPreviewEl.hidden = false;
+      const state = this.webPreviewStates.get(tab.webPreview.previewId);
+      if (state) this.webPreviewPane.showPreview(state);
+      const picked = this.webPreviewPicked.get(tab.webPreview.previewId);
+      if (picked) this.webPreviewPane.showPicked(picked);
+      return;
+    }
+    // A native preview composites above the DOM: switching to any other tab
+    // hides it without closing the page (the tab keeps running).
+    this.webPreviewEl.hidden = true;
+    this.webPreviewPane.hideView();
     if (!tab.media) {
       this.previewEl.hidden = true;
       this.editorContainer.hidden = false;
@@ -880,13 +966,116 @@ export class EditorManager {
     const resolved = this.resolveKey(path);
     if (resolved === null) return;
     const tab = this.tabs.get(resolved);
-    if (!tab?.media) return;
+    if (!tab || !isMediaTab(tab)) return;
     tab.media = { kind, version };
     if (this.activeKey === resolved) {
       const focusedControl = this.imagePreview?.focusedControl ?? -1;
-      this.showMedia(tab);
+      this.showTabContent(tab);
       if (focusedControl >= 0) this.imagePreview?.restoreFocus(focusedControl);
     }
+  }
+
+  // ------------------------------------------------------- web preview tabs --
+
+  /** Open or focus one live preview tab. Later state pushes update it in place. */
+  openWebPreview(state: WebPreviewState): void {
+    if (this.disposed) return;
+    this.webPreviewStates.set(state.previewId, state);
+    const key = `preview:${state.previewId}`;
+    const existing = this.tabs.get(key);
+    if (existing && isWebPreviewTab(existing)) {
+      existing.webPreview = { previewId: state.previewId, url: state.url, title: state.title };
+      this.updateWebPreviewTabChrome(existing);
+      this.activate(key);
+      return;
+    }
+    const dom = document.createElement("div");
+    dom.className = "editor-tab web-preview-tab";
+    const name = document.createElement("span");
+    name.className = "tab-name";
+    const dirty = document.createElement("span");
+    dirty.className = "tab-dirty";
+    dirty.style.display = "none";
+    const close = document.createElement("span");
+    close.className = "tab-close";
+    close.textContent = "×";
+    dom.append(dirty, name, close);
+    const tab: WebPreviewTab = {
+      key,
+      media: null,
+      webPreview: { previewId: state.previewId, url: state.url, title: state.title },
+      owner: null,
+      dom,
+      dirtyDot: dirty,
+    };
+    close.addEventListener("click", (event) => {
+      event.stopPropagation();
+      void this.requestCloseTab(key);
+    });
+    dom.addEventListener("click", () => this.activate(key));
+    dom.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.openTabMenu(key, event.clientX, event.clientY);
+    });
+    dom.addEventListener("mousedown", (event) => {
+      if (event.button === 1) {
+        event.preventDefault();
+        void this.requestCloseTab(key);
+      }
+    });
+    this.updateWebPreviewTabChrome(tab);
+    this.tabs.set(key, tab);
+    this.order.push(key);
+    this.renderTabs();
+    this.syncEmptyState();
+    this.activate(key);
+    this.onFileOpened();
+  }
+
+  /** Apply one main-owned preview state push to its tab. */
+  updateWebPreviewState(state: WebPreviewState): void {
+    this.webPreviewStates.set(state.previewId, state);
+    const key = `preview:${state.previewId}`;
+    const tab = this.tabs.get(key);
+    if (!tab || !isWebPreviewTab(tab)) return;
+    tab.webPreview = { previewId: state.previewId, url: state.url, title: state.title };
+    this.updateWebPreviewTabChrome(tab);
+    if (this.activeKey === key) this.webPreviewPane.updateState(state);
+  }
+
+  /** Show a staged inspector pick when its preview is the active tab. */
+  showWebPreviewPicked(picked: WebPreviewPickedElement): void {
+    this.webPreviewPicked.set(picked.previewId, picked);
+    if (this.activeKey === `preview:${picked.previewId}`) this.webPreviewPane.showPicked(picked);
+  }
+
+  /** Hide the native view while an overlay covers it; never closes it. */
+  setWebPreviewSuspended(suspended: boolean): void {
+    this.webPreviewPane.setSuspended(suspended);
+  }
+
+  /** Re-measure the active preview after layout or project changes. */
+  syncWebPreviewBounds(): void {
+    this.webPreviewPane.syncBounds();
+  }
+
+  /** Report the native view invisible without touching its page. */
+  hideWebPreviewView(): void {
+    this.webPreviewPane.hideView();
+  }
+
+  private updateWebPreviewTabChrome(tab: WebPreviewTab): void {
+    const state = this.webPreviewStates.get(tab.webPreview.previewId);
+    const title = state?.title || tab.webPreview.title;
+    const url = state?.url ?? tab.webPreview.url;
+    const name = tab.dom.querySelector(".tab-name") as HTMLElement | null;
+    if (name) {
+      const label = title || webPreviewLabel(url);
+      name.textContent = label.length > 42 ? `${label.slice(0, 41)}…` : label;
+      name.title = url;
+    }
+    tab.dom.title = url;
   }
 
   /** Move cursor to line/column and scroll it into center. Never focuses:
@@ -915,7 +1104,12 @@ export class EditorManager {
   private detachTab(key: string): void {
     const tab = this.tabs.get(key);
     if (!tab) return;
-    if (isTextTab(tab)) {
+    if (isWebPreviewTab(tab)) {
+      this.webPreviewStates.delete(tab.webPreview.previewId);
+      this.webPreviewPicked.delete(tab.webPreview.previewId);
+      if (this.activeKey === key) this.webPreviewPane.hideView();
+      this.onCloseWebPreview(tab.webPreview.previewId);
+    } else if (isTextTab(tab)) {
       if (tab.draftRecovery && tab.owner) {
         const token = tab.draftRecovery.token;
         const owner = tab.owner;
@@ -940,6 +1134,8 @@ export class EditorManager {
       else {
         this.editor.setModel(null);
         this.previewEl.hidden = true;
+        this.webPreviewEl.hidden = true;
+        this.webPreviewPane.hideView();
         this.clearMedia();
         this.editorContainer.hidden = false;
         this.syncEmptyState();
@@ -1255,6 +1451,18 @@ export class EditorManager {
   private openTabMenu(key: string, x: number, y: number): void {
     const tab = this.tabs.get(key);
     if (!tab) return;
+    if (isWebPreviewTab(tab)) {
+      // A preview is not a filesystem path: only lifecycle actions apply.
+      showContextMenu(
+        [
+          { label: "Close", action: () => void this.requestCloseTab(key) },
+          { label: "Close Others", action: () => this.closeOthers(key) },
+        ],
+        x,
+        y,
+      );
+      return;
+    }
     const idx = this.order.indexOf(key);
     const isTimeline = key.startsWith("timeline:");
     const relPath = isTimeline ? null : this.relativePath(key);
@@ -1440,7 +1648,9 @@ export class EditorManager {
     this.layoutObserver = null;
     closeContextMenu();
     this.clearMedia();
+    this.webPreviewPane.dispose();
     this.previewEl.remove();
+    this.webPreviewEl.remove();
     this.editor.dispose();
     for (const tab of this.tabs.values()) {
       if (!isTextTab(tab)) continue;

@@ -21,6 +21,8 @@ await Promise.all([
   build(terminaBuildOptions(TERMINA_BUNDLES.agentCore)),
   // Preload must be CommonJS: sandboxed preloads cannot load ESM.
   build(terminaBuildOptions(TERMINA_BUNDLES.preload)),
+  // The preview view runs untrusted localhost pages under its own preload.
+  build(terminaBuildOptions(TERMINA_BUNDLES.webPreviewPreload)),
 ]);
 
 console.log("✓ main + preload built");

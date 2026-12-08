@@ -109,7 +109,7 @@ export function parseTerminalFileLinks(lineText: string): ParsedTerminalFileLink
 
   // 1. Locate all web URLs (http:// and https://) so they are never treated as file links
   const webUrls: { start: number; end: number }[] = [];
-  const webRegex = /(?:https?:\/\/|(?:localhost|127\.0\.0\.1):)\S+/gi;
+  const webRegex = /(?:https?:\/\/|(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):)\S+/gi;
   let m: RegExpExecArray | null;
   while ((m = webRegex.exec(lineText)) !== null) {
     webUrls.push({ start: m.index, end: m.index + m[0].length });
@@ -240,7 +240,7 @@ export interface ParsedTerminalWebLink {
 export function parseTerminalWebLinks(lineText: string): ParsedTerminalWebLink[] {
   const links: ParsedTerminalWebLink[] = [];
   if (!lineText) return links;
-  const webRegex = /(?:https?:\/\/|(?:localhost|127\.0\.0\.1):)\S+/gi;
+  const webRegex = /(?:https?:\/\/|(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):)\S+/gi;
   let match: RegExpExecArray | null;
   while ((match = webRegex.exec(lineText)) !== null) {
     let text = match[0];

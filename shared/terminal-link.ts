@@ -5,7 +5,7 @@
  */
 
 const WEB_URL = /^https?:\/\/\S+$/i;
-const HOST_PORT = /^(?:localhost|127\.0\.0\.1):\d{2,5}(?:\/\S*)?$/i;
+const HOST_PORT = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d{2,5}(?:\/\S*)?$/i;
 
 export function isTerminalTranscriptEntryId(entryId: number): boolean {
   return Number.isSafeInteger(entryId) && entryId > 0;

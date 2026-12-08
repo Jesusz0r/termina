@@ -153,6 +153,14 @@ describe("main hardening batch (refs #219)", () => {
   });
 
   it("item 4: write and resize ignore closed terminals", async () => {
+    // terminals:write delegates to the one PTY-input owner (shared with web
+    // preview delivery), so load that method and hand it to the handler.
+    const writeInput = loadMethod(
+      "writeTerminalInput",
+      "private writeTerminalInput(",
+      ["MAX_CLIPBOARD_BYTES", "capUtf8"],
+      [4 * 1024 * 1024, (text: string) => text],
+    ) as (this: unknown, id: string, data: string) => { ok: boolean; error?: string };
     const write = loadHandler("terminals:write", "_e, id, data", [], []) as (
       event: unknown,
       id: unknown,
@@ -169,7 +177,14 @@ describe("main hardening batch (refs #219)", () => {
       ["open", { id: "open", type: "shell", closed: false, pty: { write: (d: string) => calls.push(`write:${d}`), interrupt: () => calls.push("interrupt"), resize: (c: number, r: number) => calls.push(`resize:${c}x${r}`) } }],
       ["shut", { id: "shut", type: "shell", closed: true, pty: { write: (d: string) => calls.push(`write:${d}`), interrupt: () => calls.push("interrupt"), resize: (c: number, r: number) => calls.push(`resize:${c}x${r}`) } }],
     ]);
-    const app = { terminals, runtime: { get: (id: string) => terminals.get(id) }, trackNewCommandInput: () => undefined };
+    const app = {
+      terminals,
+      runtime: { get: (id: string) => terminals.get(id) },
+      trackNewCommandInput: () => undefined,
+      writeTerminalInput(id: string, data: string) {
+        return writeInput.call(this, id, data);
+      },
+    };
     await write.call(app, {}, "open", "hello");
     await write.call(app, {}, "open", "\x03");
     await write.call(app, {}, "shut", "hello");

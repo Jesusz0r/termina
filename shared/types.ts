@@ -817,6 +817,54 @@ export type SuggestCommitResult =
   | { ok: true; subject: string; body: string }
   | { ok: false; error: string };
 
+// ---- live web preview & visual inspector ----
+
+/** Native view bounds in device-independent pixels, scaled by the window zoom. */
+export interface WebPreviewBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  visible: boolean;
+}
+
+export type WebPreviewViewport = "desktop" | "mobile";
+
+/** One preview tab's main-owned state, pushed on every change. */
+export interface WebPreviewState {
+  previewId: string;
+  projectId: string;
+  url: string;
+  title: string;
+  loading: boolean;
+  errorCount: number;
+  inspecting: boolean;
+  canSend: boolean;
+  sendHint?: string;
+}
+
+/** An element picked by the inspector, staged for confirmation. */
+export interface WebPreviewPickedElement {
+  previewId: string;
+  selector: string;
+  tag: string;
+  text: string;
+  rect: { x: number; y: number; width: number; height: number };
+  url: string;
+  hasScreenshot: boolean;
+}
+
+export type WebPreviewOpenResult =
+  | { ok: true; previewId: string; url: string }
+  | { ok: false; error: string };
+
+export interface WebPreviewSendResult {
+  ok: boolean;
+  /** True only when the PNG was attached as pending agent media. */
+  attachedImage: boolean;
+  error?: string;
+}
+
 export interface TerminaBridge {
   // push events (main → renderer)
   onPtyData(cb: (e: PtyDataPayload) => void): () => void;
@@ -1011,6 +1059,17 @@ export interface TerminaBridge {
    *  file (and parents) under the same write lease; ordinary save still
    *  refuses a missing path. */
   saveFile(path: string, content: string, owner: ProjectWorkspaceRef, restore?: boolean): Promise<{ ok: boolean; error?: string }>;
+
+  // live web preview & visual inspector
+  previewOpen(owner: ProjectWorkspaceRef, url: string): Promise<WebPreviewOpenResult>;
+  previewSetBounds(previewId: string, bounds: WebPreviewBounds): Promise<void>;
+  previewNavigate(previewId: string, url: string): Promise<{ ok: boolean; url?: string; error?: string }>;
+  previewReload(previewId: string): Promise<{ ok: boolean; error?: string }>;
+  previewClose(previewId: string): Promise<void>;
+  previewSetInspect(previewId: string, enabled: boolean): Promise<{ ok: boolean; error?: string }>;
+  previewSendSelection(previewId: string, terminalId: string, note?: string): Promise<WebPreviewSendResult>;
+  onPreviewState(cb: (state: WebPreviewState) => void): () => void;
+  onPreviewPicked(cb: (picked: WebPreviewPickedElement) => void): () => void;
 
   // file explorer
   listDir(owner: ProjectWorkspaceRef, absPath: string): Promise<{ entries: ExplorerEntry[]; error?: string; truncated?: boolean }>;

@@ -12,7 +12,13 @@
  */
 import type { BuildOptions } from "esbuild";
 
-export type TerminaBundleName = "main" | "sessionWorker" | "contentSearchWorker" | "agentCore" | "preload";
+export type TerminaBundleName =
+  | "main"
+  | "sessionWorker"
+  | "contentSearchWorker"
+  | "agentCore"
+  | "preload"
+  | "webPreviewPreload";
 
 export interface TerminaBundleDef {
   entryPoints: string[];
@@ -54,6 +60,13 @@ export const TERMINA_BUNDLES: Record<TerminaBundleName, TerminaBundleDef> = {
   preload: {
     entryPoints: ["electron/preload.ts"],
     outfile: "dist-electron/preload.cjs",
+    format: "cjs",
+  },
+  // Isolated preload for localhost preview pages: no app bridge, CommonJS
+  // because sandboxed preloads cannot load ESM.
+  webPreviewPreload: {
+    entryPoints: ["electron/web-preview-preload.ts"],
+    outfile: "dist-electron/web-preview-preload.cjs",
     format: "cjs",
   },
 };

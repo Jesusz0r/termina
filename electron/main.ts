@@ -10,7 +10,7 @@
 // First import: installs on evaluation, before any other module can stat into asar.
 import "./asar-stats-deprecation.ts";
 import { renameBoundEntry } from "./worldline-git.js";
-import { app, BrowserWindow, clipboard, dialog, ipcMain as electronIpcMain, Menu, nativeTheme, Notification, protocol, shell, type MessageBoxOptions } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain as electronIpcMain, Menu, nativeTheme, Notification, protocol, session, shell, WebContentsView, type MessageBoxOptions, type Session } from "electron";
 
 // Name the app for the macOS menu bar and user-data paths. Unpackaged runs default to "Electron".
 app.setName("Termina");
@@ -123,6 +123,7 @@ import { ProjectKeyRegistry } from "./project-keys.js";
 import { processCwd } from "./process-cwd.js";
 import { terminalWebUrl } from "../shared/terminal-link.js";
 import { AgentTerminalInstance } from "./terminal-instance.js";
+import { WebPreviewManager, type WebPreviewSession, type WebPreviewTerminalTarget, type WebPreviewView, type WebPreviewWindow } from "./web-preview.js";
 import { TerminalRuntime, dispatchViewerId, worldlineViewerId } from "./terminal-runtime.js";
 import {
   activityFor,
@@ -204,6 +205,7 @@ import {
   type VerifyInfo,
   type VerifyResultState,
   type VerifySource,
+  type WebPreviewBounds,
 } from "../shared/types.js";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
@@ -536,6 +538,8 @@ let rendererLoadGenerationSeq = 0;
 
 class TerminaApp {
   private win: BrowserWindow | null = null;
+  /** Live localhost previews for this window, created lazily on first open. */
+  private webPreview: WebPreviewManager | null = null;
   private rosterSaveNotice: Promise<void> | null = null;
 
   private noteRosterSaveFailure(message: string): void {
@@ -1396,6 +1400,7 @@ class TerminaApp {
       this.rendererCrashedFrame = null;
       this.rendererPendingLoad = null;
       this.runtime.detachViewer(windowGeneration, this.rendererGeneration);
+      this.disposeWebPreview();
       this.win = null;
       this.stopPaintWatchdog();
     });
@@ -1436,6 +1441,9 @@ class TerminaApp {
     win.webContents.on("did-start-navigation", (details, _url, _isInPlace, _isMainFrame, frameProcessId, frameRoutingId) => {
       if (this.disposed || this.win !== win || this.rendererWindowGeneration !== windowGeneration || win.isDestroyed()) return;
       if (!details.isMainFrame || details.isSameDocument) return;
+      // A new renderer document loses every preview tab. Close the native
+      // views with it instead of leaving them composited over the fresh UI.
+      this.disposeWebPreview();
       if (!this.isTrustedRendererUrl(details.url)) {
         // will-navigate/will-redirect normally prevent this path. Keep the
         // second guard for programmatic/redirect edge cases: once a foreign
@@ -8356,6 +8364,9 @@ class TerminaApp {
       );
       const projectIds = [...this.projects.keys()];
       const closingIndex = projectIds.indexOf(projectId);
+      // Every failure path above has returned; the project is going away, so
+      // its native preview views and isolated sessions close with it.
+      this.webPreview?.closeProject(projectId);
       this.projects.delete(projectId);
       let nextSelectionAction = closeSelectionAction;
       let nextActivationGeneration = closeActivationGeneration;
@@ -9053,6 +9064,125 @@ class TerminaApp {
     });
   }
 
+  /** The one preview manager for this window, created on first use. */
+  private ensureWebPreview(): WebPreviewManager | null {
+    if (this.webPreview) return this.webPreview;
+    const win = this.win;
+    if (!win || win.isDestroyed()) return null;
+    this.webPreview = new WebPreviewManager({
+      // BrowserWindow stays the app window; the preview only mounts a child
+      // WebContentsView on its contentView.
+      window: win as unknown as WebPreviewWindow,
+      // Same dist-electron directory as preload.cjs, in dev and inside the
+      // packaged ASAR.
+      preloadPath: join(__dirname, "web-preview-preload.cjs"),
+      deps: {
+        sessionForPartition: (partition) => session.fromPartition(partition) as unknown as WebPreviewSession,
+        createView: ({ preload, session: part }) => new WebContentsView({
+          webPreferences: {
+            preload,
+            session: part as unknown as Session,
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+          },
+        }) as unknown as WebPreviewView,
+        // The manager only needs one-way listeners; every invoke stays on the
+        // capability-gated registrar.
+        ipcMain: {
+          on: (channel, listener) => {
+            electronIpcMain.on(channel, listener as unknown as Parameters<typeof electronIpcMain.on>[1]);
+          },
+          removeListener: (channel, listener) => {
+            electronIpcMain.removeListener(channel, listener as unknown as Parameters<typeof electronIpcMain.removeListener>[1]);
+          },
+        },
+        emitState: (state) => {
+          this.send("preview:state", state);
+        },
+        emitPicked: (picked) => {
+          this.send("preview:picked", picked);
+        },
+        getTerminalDeliveryTarget: (terminalId) => this.webPreviewTerminalTarget(terminalId),
+        attachAgentImage: async (terminalId, png, mediaType) => {
+          const inst = this.runtime.get(terminalId);
+          if (!inst || inst.closed || inst.type !== "agent") return { ok: false, error: "terminal closed" };
+          try {
+            const attached = await appendPendingImages(
+              this.eventsDirOf(inst),
+              inst.id,
+              [{ bytes: png, mediaType, id: randomUUID() }],
+              { canCommit: () => this.runtime.get(terminalId) === inst },
+            );
+            return attached.ok ? { ok: true } : { ok: false, error: attached.error };
+          } catch (error) {
+            return { ok: false, error: (error as Error).message };
+          }
+        },
+        writeTerminal: (terminalId, data) => this.writeTerminalInput(terminalId, data),
+      },
+    });
+    return this.webPreview;
+  }
+
+  /** Drop native previews bound to a renderer document or window. */
+  private disposeWebPreview(): void {
+    const preview = this.webPreview;
+    this.webPreview = null;
+    void preview?.dispose().catch(() => undefined);
+  }
+
+  /** What main knows about a terminal that could receive visual context. */
+  private webPreviewTerminalTarget(terminalId: string): WebPreviewTerminalTarget | null {
+    const inst = this.runtime.get(terminalId);
+    if (!inst || inst.closed || inst.pty.hasExited) return null;
+    const activity = activityFor(this.activityInputs.get(terminalId) ?? emptyActivityInput());
+    return {
+      kind: inst.type === "agent" ? "agent" : inst.externalCli ? "external-cli" : "shell",
+      busy: inst.busy,
+      blocked: activity.state === "blocked",
+      sessionFile: inst.type === "agent" ? inst.sessionFile : null,
+      // appendPendingImages enforces the exact on-disk cap atomically; any
+      // cached count here would only guess.
+      pendingImageCount: 0,
+    };
+  }
+
+  /** The one PTY-input path shared by terminals:write and preview delivery. */
+  private writeTerminalInput(id: string, data: string) {
+    const inst = this.runtime.get(id);
+    if (!inst || inst.closed) return { ok: false, error: "terminal closed" };
+    // Detect /clear (/new alias) slash command before it reaches the pty. The
+    // bridge also catches it via the prompt payload, but /clear may reset the
+    // session without a prompt/before_agent_start cycle.
+    if (inst.type === "agent") this.trackNewCommandInput(id, data);
+    // Keystrokes are tiny. Skip the UTF-8 scan until the payload is large.
+    let text = data;
+    if (data.length > 4096 && Buffer.byteLength(data, "utf8") > MAX_CLIPBOARD_BYTES) {
+      text = capUtf8(data, MAX_CLIPBOARD_BYTES);
+    }
+    if (text === "\x03") {
+      inst.interruptedAt = Date.now();
+      inst.pty.interrupt();
+    } else {
+      inst.pty.write(text);
+    }
+    return { ok: true };
+  }
+
+  private readPreviewBounds(value: unknown): WebPreviewBounds | null {
+    if (!isRecord(value)) return null;
+    const { x, y, width, height, visible } = value;
+    if (
+      typeof x !== "number" || !Number.isFinite(x)
+      || typeof y !== "number" || !Number.isFinite(y)
+      || typeof width !== "number" || !Number.isFinite(width)
+      || typeof height !== "number" || !Number.isFinite(height)
+      || typeof visible !== "boolean"
+    ) return null;
+    return { x, y, width, height, visible };
+  }
+
   private registerIpc(): void {
     // Keep: ipcMain.handle registration is the only IPC registrar.
     // Keep the existing registration surface, but make every invoke handler
@@ -9125,6 +9255,54 @@ class TerminaApp {
       } catch (err) {
         return { ok: false, error: (err as Error).message };
       }
+    });
+
+    // ---- live web preview & visual inspector ----
+    ipcMain.handle("preview:open", async (_e, owner: unknown, url: unknown) => {
+      const target = this.projectWorkspace(owner);
+      if (!target) return { ok: false, error: "Open a project first" };
+      if (typeof url !== "string") return { ok: false, error: "Enter a localhost URL" };
+      const preview = this.ensureWebPreview();
+      if (!preview) return { ok: false, error: "Web Preview is unavailable" };
+      return preview.open(target.project.id, url);
+    });
+    ipcMain.handle("preview:set-bounds", (_e, previewId: unknown, rawBounds: unknown) => {
+      if (typeof previewId !== "string") return;
+      const bounds = this.readPreviewBounds(rawBounds);
+      if (!bounds) return;
+      this.webPreview?.setBounds(previewId, bounds);
+    });
+    ipcMain.handle("preview:navigate", (_e, previewId: unknown, url: unknown) => {
+      if (typeof previewId !== "string" || typeof url !== "string") {
+        return { ok: false, error: "invalid preview target" };
+      }
+      return this.webPreview?.navigate(previewId, url) ?? { ok: false, error: "Preview is unavailable" };
+    });
+    ipcMain.handle("preview:reload", (_e, previewId: unknown) => {
+      if (typeof previewId !== "string") return { ok: false, error: "invalid preview target" };
+      return this.webPreview?.reload(previewId) ?? { ok: false, error: "Preview is unavailable" };
+    });
+    ipcMain.handle("preview:close", (_e, previewId: unknown) => {
+      if (typeof previewId !== "string") return;
+      this.webPreview?.close(previewId);
+    });
+    ipcMain.handle("preview:set-inspect", (_e, previewId: unknown, enabled: unknown) => {
+      if (typeof previewId !== "string" || typeof enabled !== "boolean") {
+        return { ok: false, error: "invalid preview target" };
+      }
+      return this.webPreview?.setInspect(previewId, enabled) ?? { ok: false, error: "Preview is unavailable" };
+    });
+    ipcMain.handle("preview:send-selection", async (_e, previewId: unknown, terminalId: unknown, note: unknown) => {
+      if (typeof previewId !== "string" || typeof terminalId !== "string") {
+        return { ok: false, attachedImage: false, error: "invalid preview target" };
+      }
+      if (note !== undefined && typeof note !== "string") {
+        return { ok: false, attachedImage: false, error: "invalid note" };
+      }
+      const inst = this.runtime.get(terminalId);
+      if (!inst || inst.closed) return { ok: false, attachedImage: false, error: "terminal closed" };
+      return this.webPreview?.sendSelection(previewId, terminalId, note)
+        ?? { ok: false, attachedImage: false, error: "Preview is unavailable" };
     });
 
     ipcMain.handle("clipboard:write", (_e, text: unknown) => {
@@ -9258,23 +9436,7 @@ class TerminaApp {
     });
     ipcMain.handle("terminals:write", (_e, id: unknown, data: unknown) => {
       if (typeof id !== "string" || typeof data !== "string") return;
-      const inst = this.runtime.get(id);
-      if (!inst || inst.closed) return;
-      // Detect /clear (/new alias) slash command before it reaches the pty. The bridge also
-      // catches it via the prompt payload, but /clear may reset the session
-      // without a prompt/before_agent_start cycle.
-      if (inst.type === "agent") this.trackNewCommandInput(id, data);
-      // Keystrokes are tiny. Skip the UTF-8 scan until the payload is large.
-      let text = data;
-      if (data.length > 4096 && Buffer.byteLength(data, "utf8") > MAX_CLIPBOARD_BYTES) {
-        text = capUtf8(data, MAX_CLIPBOARD_BYTES);
-      }
-      if (text === "\x03") {
-        inst.interruptedAt = Date.now();
-        inst.pty.interrupt();
-      } else {
-        inst.pty.write(text);
-      }
+      this.writeTerminalInput(id, data);
     });
     ipcMain.handle("terminals:resize", (_e, id: unknown, cols: unknown, rows: unknown) => {
       if (typeof id !== "string" || !Number.isFinite(cols) || !Number.isFinite(rows)) return;
@@ -10360,6 +10522,13 @@ class TerminaApp {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    const preview = this.webPreview;
+    this.webPreview = null;
+    try {
+      await preview?.dispose();
+    } catch (error) {
+      console.warn(`[main] web preview teardown failed: ${(error as Error).message}`);
+    }
     this.attentionNotifier.dispose();
     this.attentionPopups.clear();
     this.contentSearchSeq.abortAll();

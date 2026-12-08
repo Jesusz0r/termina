@@ -872,6 +872,7 @@ body {
 #right-pane.minimized .project-editor .editor-tabs,
 #right-pane.minimized .project-editor .editor-container,
 #right-pane.minimized .project-editor .editor-preview,
+#right-pane.minimized .project-editor .editor-web-preview,
 #right-pane.minimized .editor-empty {
   display: none !important;
 }
@@ -2466,6 +2467,219 @@ body.tab-reordering * {
 
 .editor-preview[hidden] {
   display: none;
+}
+
+/* ---- live web preview ---- */
+
+.editor-web-preview {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  background: var(--bg);
+}
+
+.editor-web-preview[hidden] {
+  display: none;
+}
+
+.web-preview-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.web-preview-pane[hidden] {
+  display: none;
+}
+
+.web-preview-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  font-size: 12px;
+}
+
+.web-preview-url-form {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+
+.web-preview-url {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.web-preview-url:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.web-preview-btn {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.web-preview-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border);
+}
+
+.web-preview-btn.active {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.web-preview-btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.web-preview-btn:disabled {
+  color: var(--text-dim);
+  cursor: default;
+  opacity: 0.55;
+}
+
+.web-preview-btn:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.web-preview-errors {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--red) 22%, var(--bg));
+  color: var(--red);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.web-preview-picked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-raised);
+  font-size: 11px;
+}
+
+.web-preview-picked[hidden] {
+  display: none;
+}
+
+.web-preview-picked-summary {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--purple);
+}
+
+.web-preview-note {
+  flex: 1;
+  min-width: 80px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+}
+
+.web-preview-note:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.web-preview-stage {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.web-preview-host {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The native view follows this host rect; a 390px preset is centered. */
+.web-preview-stage.mobile .web-preview-host {
+  flex: 0 0 390px;
+  width: 390px;
+  max-width: 390px;
+}
+
+.preview-open-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.preview-open-btn:hover {
+  border-color: var(--border);
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.preview-open-btn:focus-visible {
+  border-color: var(--accent);
+  color: var(--text);
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+
+.preview-open-btn + .pane-toggle {
+  margin-left: 0;
 }
 
 .image-preview {

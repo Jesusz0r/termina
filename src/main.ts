@@ -29,7 +29,7 @@ import { ActivityTabs } from "./activity-tabs";
 import { WorldlinesView } from "./worldlines";
 import { Explorer } from "./components/explorer";
 import { projectChangedPaths } from "./explorer-file";
-import { showCommitMessageModal, showUnsavedConfirm, toast } from "./components/modals";
+import { showCommitMessageModal, showInput, showUnsavedConfirm, toast } from "./components/modals";
 import { decideUnsavedClose, unsavedCloseMessage } from "../shared/unsaved-close";
 import { evictOldest } from "../shared/evict-oldest";
 import { previewKind } from "../shared/preview-media";
@@ -62,7 +62,8 @@ import {
 } from "./activity-cue";
 import { attachTabReorder } from "./main/tab-reorder";
 import { CHALLENGE_PROFILES, isTuiOwnedShortcut, pathBasename } from "../shared/types";
-import type { AgentActivityView, AppUpdateState, ChallengeProfile, CommandId, ExternalCli, FolderOpenedPayload, ModifiedFile, InstanceSummary, ProjectWorkspaceRef, UnsavedConfirmResult, RecorderState, VerifyInfo, TimelineEvent, TimelinePrefix, PlanTask, RunSummary, WorkSummaryAction, TerminalCloseResult } from "../shared/types";
+import { normalizePreviewUrl, PreviewSuspensionCoordinator } from "../shared/web-preview";
+import type { AgentActivityView, AppUpdateState, ChallengeProfile, CommandId, ExternalCli, FolderOpenedPayload, ModifiedFile, InstanceSummary, ProjectWorkspaceRef, UnsavedConfirmResult, RecorderState, VerifyInfo, TimelineEvent, TimelinePrefix, PlanTask, RunSummary, WorkSummaryAction, TerminalCloseResult, WebPreviewSendResult, WebPreviewState } from "../shared/types";
 
 type EditorManagerInstance = import("./editor").EditorManager;
 type ReviewViewInstance = import("./review").ReviewView;
@@ -100,6 +101,10 @@ interface ProjectView {
 
 const projectViews = new Map<string, ProjectView>();
 (window as unknown as Record<string, unknown>).__projectViews = projectViews;
+/** Latest main-owned preview state, mirrored so open replies and pushes agree. */
+const previewStates = new Map<string, WebPreviewState>();
+/** previewId → owning project, for routing picked-element pushes. */
+const previewProjects = new Map<string, string>();
 let activeProjectId: string | null = null;
 let activeProjectGeneration = 0;
 /** Highest activation epoch observed from main; stale folder pushes are inert. */
@@ -251,6 +256,12 @@ function applySharedEditorHooks(editor: EditorManagerInstance, projectId: string
     layout.revealEditor();
   };
   editor.onBecameEmpty = () => layout.collapseEditorIfIdle();
+  editor.onCloseWebPreview = (previewId) => {
+    previewStates.delete(previewId);
+    previewProjects.delete(previewId);
+    void window.termina.previewClose(previewId).catch(() => undefined);
+  };
+  editor.onSendWebPreviewSelection = (previewId, note) => sendPreviewSelection(previewId, note);
 }
 
 /** Remove a closed project's tab, editor view, and panes. */
@@ -259,6 +270,12 @@ function removeProjectView(projectId: string): void {
   if (!view) return;
   const editorToggle = document.getElementById("btn-min-editor");
   if (editorToggle && view.editorEl.contains(editorToggle)) placeEditorToggle(null);
+  for (const [previewId, owner] of [...previewProjects]) {
+    if (owner === projectId) {
+      previewProjects.delete(previewId);
+      previewStates.delete(previewId);
+    }
+  }
   view.editorMgr?.dispose();
   projectRail.remove(projectId);
   view.editorEl.remove();
@@ -287,13 +304,15 @@ function activeEditor(): EditorManagerInstance {
 }
 
 function placeEditorToggle(projectId: string | null): void {
-  const button = document.getElementById("btn-min-editor");
-  if (!(button instanceof HTMLButtonElement)) return;
-  if (projectId === null) {
-    document.getElementById("editor-chrome")?.appendChild(button);
-    return;
-  }
-  projectViews.get(projectId)?.editorEl.querySelector(".pane-chrome")?.appendChild(button);
+  const buttons = ["btn-open-preview", "btn-min-editor"]
+    .map((id) => document.getElementById(id))
+    .filter((button): button is HTMLButtonElement => button instanceof HTMLButtonElement);
+  if (buttons.length === 0) return;
+  const target = projectId === null
+    ? document.getElementById("editor-chrome")
+    : projectViews.get(projectId)?.editorEl.querySelector(".pane-chrome");
+  if (!target) return;
+  for (const button of buttons) target.appendChild(button);
 }
 
 function enterProject(projectId: string): Promise<boolean> {
@@ -341,6 +360,18 @@ function setActiveProject(projectId: string | null): void {
   for (const item of projectViews.values()) {
     const active = item.id === activeProjectId;
     item.editorEl.style.display = active ? "" : "none";
+    // One native preview view is global: background projects must hide it,
+    // and the active project re-measures its visible tab.
+    if (item.editorMgr) {
+      if (active) {
+        // A switch while an overlay is open must carry the suspension state
+        // to the newly displayed editor, not just re-measure it.
+        item.editorMgr.setWebPreviewSuspended(previewSuspension.isSuspended);
+        item.editorMgr.syncWebPreviewBounds();
+      } else {
+        item.editorMgr.hideWebPreviewView();
+      }
+    }
   }
   projectRail.setActive(activeProjectId);
   placeEditorToggle(activeProjectId);
@@ -424,8 +455,15 @@ function ensureReviewView(): Promise<ReviewViewInstance> {
         pane.accepted.delete(path);
         activityPane.renderModified(pane);
       },
-      onHidden: () => layout.collapseEditorIfIdle(),
-      onShown: () => layout.revealEditor(),
+      onHidden: () => {
+        setSuspensionReason("review", false);
+        layout.collapseEditorIfIdle();
+        syncActiveWebPreviewBounds();
+      },
+      onShown: () => {
+        setSuspensionReason("review", true);
+        layout.revealEditor();
+      },
       onSuggestCommit: (terminalId) => void suggestAndOpenCommitModal(terminalId),
     });
     reviewView = view;
@@ -942,6 +980,7 @@ function createPaneShell(instanceId: string): Pane {
         : undefined;
       void openFileSmart(filePath, false, owner, line, column);
     },
+    (url) => openWebPreview(url),
   );
   view.setEngine("core");
 
@@ -1909,7 +1948,120 @@ layout = createLayout({
     if (active && active.projectId === activeProjectId) active.view.fit();
   },
   setModifiedTabVisible: (visible) => activityTabs.setTabVisible("modified", visible),
+  onOverlayDragChange: (dragging) => setSuspensionReason("layout-drag", dragging),
+  onLayoutChanged: () => {
+    // A collapsed or fullscreen editor hides the preview; a resize moves it.
+    setSuspensionReason("layout", previewOccludedByLayout());
+    syncActiveWebPreviewBounds();
+  },
 });
+
+// ------------------------------------------------------- web preview occlusion
+// A native WebContentsView composites above the DOM and steals pointer events,
+// so every overlay suspends it. Reasons stack; the view returns only when the
+// last one clears.
+const previewSuspension = new PreviewSuspensionCoordinator();
+const suspensionReasons = new Set<string>();
+
+function setSuspensionReason(reason: string, active: boolean): void {
+  if (active === suspensionReasons.has(reason)) return;
+  if (active) {
+    suspensionReasons.add(reason);
+    previewSuspension.suspend(reason);
+  } else {
+    suspensionReasons.delete(reason);
+    previewSuspension.resume(reason);
+  }
+}
+
+function previewEditor(): EditorManagerInstance | null {
+  return activeProjectId ? projectViews.get(activeProjectId)?.editorMgr ?? null : baseEditorInstance;
+}
+
+previewSuspension.onChange((suspended) => {
+  const editor = previewEditor();
+  editor?.setWebPreviewSuspended(suspended);
+  if (!suspended) editor?.syncWebPreviewBounds();
+});
+
+function syncActiveWebPreviewBounds(): void {
+  previewEditor()?.syncWebPreviewBounds();
+}
+
+function previewOccludedByLayout(): boolean {
+  return layout.isFullscreenLayout()
+    || rightPaneEl.classList.contains("minimized")
+    || rightPaneEl.clientWidth < 1
+    || rightPaneEl.clientHeight < 1;
+}
+
+function modalOverlayOpen(): boolean {
+  const root = document.getElementById("modal-root");
+  if (!root) return false;
+  for (const node of root.children) {
+    if (!(node instanceof HTMLElement)) continue;
+    if (!node.matches(".modal-backdrop, .settings-backdrop")) continue;
+    if (node.hidden || node.style.display === "none") continue;
+    return true;
+  }
+  return false;
+}
+
+function floatingOverlayOpen(): boolean {
+  if (document.querySelector(".context-menu, .terminal-menu, .tab-grabbed")) return true;
+  const find = document.querySelector(".terminal-find") as HTMLElement | null;
+  if (find && !find.hidden) return true;
+  const toasts = document.querySelector(".toast-container");
+  return !!toasts && toasts.childElementCount > 0;
+}
+
+/** Follow the toast stack (it is created lazily and may be recreated). */
+let toastStack: Element | null = null;
+let toastStackObserver: MutationObserver | null = null;
+function syncToastStackObserver(): void {
+  const stack = document.querySelector(".toast-container");
+  if (stack === toastStack) return;
+  toastStackObserver?.disconnect();
+  toastStackObserver = null;
+  toastStack = stack;
+  if (!stack) return;
+  toastStackObserver = new MutationObserver(syncOverlayReasons);
+  toastStackObserver.observe(stack, { childList: true });
+}
+
+function syncOverlayReasons(): void {
+  setSuspensionReason("modal", modalOverlayOpen());
+  setSuspensionReason("splash", document.getElementById("splash") !== null);
+  setSuspensionReason("floating", floatingOverlayOpen());
+  syncToastStackObserver();
+}
+
+const modalOverlayObserver = new MutationObserver(syncOverlayReasons);
+const modalRoot = document.getElementById("modal-root");
+if (modalRoot) {
+  modalOverlayObserver.observe(modalRoot, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["style", "hidden", "class"],
+  });
+}
+const floatingOverlayObserver = new MutationObserver(syncOverlayReasons);
+floatingOverlayObserver.observe(document.body, { childList: true });
+const hiddenAttributeObserver = new MutationObserver(syncOverlayReasons);
+hiddenAttributeObserver.observe(document.body, { attributes: true, attributeFilter: ["hidden"], subtree: true });
+const tabDragObserver = new MutationObserver(syncOverlayReasons);
+for (const strip of [termTabsList, projectTabsEl]) {
+  tabDragObserver.observe(strip, { childList: true, attributes: true, attributeFilter: ["class"] });
+}
+syncOverlayReasons();
+window.addEventListener("unload", () => {
+  modalOverlayObserver.disconnect();
+  floatingOverlayObserver.disconnect();
+  hiddenAttributeObserver.disconnect();
+  tabDragObserver.disconnect();
+  toastStackObserver?.disconnect();
+}, { once: true });
 
 // File-menu commands + layout/toggle commands
 /**
@@ -2189,6 +2341,13 @@ commands.register("toggle-explorer", () => layout.toggleExplorer());
 commands.register("toggle-terminal", () => layout.requestMinimize("terminal"));
 commands.register("toggle-editor", () => layout.requestMinimize("editor"));
 commands.register("toggle-modified", () => layout.toggleModified());
+commands.register("open-web-preview", () => {
+  void showInput("Open Web Preview", "http://localhost:3000", "http://localhost:3000").then((result) => {
+    if (result.cancelled) return;
+    openWebPreview(result.value ?? "");
+  });
+});
+document.getElementById("btn-open-preview")?.addEventListener("click", () => commands.execute("open-web-preview"));
 commands.register("attention", () => attentionView.focus());
 commands.register("session-search", () => sessionSearch.open());
 quickOpen.bind({
@@ -2620,6 +2779,70 @@ function syncExplorerChanged(): void {
   }
   explorer.setModifiedFiles(projectChangedPaths(panes.values(), activeProjectId, view.workspace.id));
 }
+
+// -------------------------------------------------------------- web preview --
+
+/** Open a localhost preview for the active project's selected workspace. */
+function openWebPreview(rawUrl: string): void {
+  const normalized = normalizePreviewUrl(rawUrl);
+  if (!normalized.ok) {
+    toast(normalized.error, "warning");
+    return;
+  }
+  const view = activeProjectId ? projectViews.get(activeProjectId) : undefined;
+  if (!view) {
+    toast("Open a project first", "warning");
+    return;
+  }
+  const owner: ProjectWorkspaceRef = { projectId: view.id, workspaceId: view.workspace.id };
+  void window.termina.previewOpen(owner, normalized.url).then((result) => {
+    if (!result.ok) {
+      toast(result.error, "warning");
+      return;
+    }
+    if (projectViews.get(view.id) !== view) return;
+    previewProjects.set(result.previewId, view.id);
+    // The manager pushes state before the open reply can land; share one map
+    // so the tab starts from the newest known state either way.
+    const state = previewStates.get(result.previewId) ?? {
+      previewId: result.previewId,
+      projectId: view.id,
+      url: result.url,
+      title: "",
+      loading: true,
+      errorCount: 0,
+      inspecting: false,
+      canSend: false,
+    };
+    previewStates.set(result.previewId, state);
+    (view.editorMgr ?? ensureProjectEditor(view)).openWebPreview(state);
+    layout.revealEditor();
+  }).catch((error) => toast(`could not open the web preview: ${(error as Error).message}`, "warning"));
+}
+
+/** Deliver a staged selection to the active terminal (agent, CLI, or shell). */
+async function sendPreviewSelection(previewId: string, note: string): Promise<WebPreviewSendResult> {
+  const terminalId = activeId;
+  if (!terminalId || !panes.has(terminalId)) {
+    return { ok: false, attachedImage: false, error: "Select an active terminal first" };
+  }
+  try {
+    return await window.termina.previewSendSelection(previewId, terminalId, note || undefined);
+  } catch (error) {
+    return { ok: false, attachedImage: false, error: (error as Error).message };
+  }
+}
+
+window.termina.onPreviewState((state) => {
+  previewStates.set(state.previewId, state);
+  previewProjects.set(state.previewId, state.projectId);
+  projectViews.get(state.projectId)?.editorMgr?.updateWebPreviewState(state);
+});
+
+window.termina.onPreviewPicked((picked) => {
+  const projectId = previewProjects.get(picked.previewId);
+  if (projectId) projectViews.get(projectId)?.editorMgr?.showWebPreviewPicked(picked);
+});
 
 window.termina.onFolderOpened((e) => {
   if (!editorModule) {

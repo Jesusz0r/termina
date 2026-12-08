@@ -57,6 +57,10 @@ interface LayoutBindings {
   layoutEditors(): void;
   layoutActiveTerminal(): void;
   setModifiedTabVisible(visible: boolean): void;
+  /** A divider drag started or ended: native preview views must hide meanwhile. */
+  onOverlayDragChange?(dragging: boolean): void;
+  /** Geometry or visibility changed: native preview bounds need a re-measure. */
+  onLayoutChanged?(): void;
 }
 
 export function createLayout(bindings: LayoutBindings): {
@@ -166,6 +170,7 @@ export function createLayout(bindings: LayoutBindings): {
     // but fitting them here would send unnecessary PTY resizes. They fit on
     // activation instead.
     bindings.layoutActiveTerminal();
+    bindings.onLayoutChanged?.();
   }
 
   function setExplorerHidden(hidden: boolean): void {
@@ -320,6 +325,7 @@ export function createLayout(bindings: LayoutBindings): {
     dragging = true;
     suppressNativeDrag(true);
     document.body.style.cursor = isColumnLayout() ? "row-resize" : "col-resize";
+    bindings.onOverlayDragChange?.(true);
   };
   divider.addEventListener("mousedown", onDividerDown);
   const onSplitMove = (e: MouseEvent): void => {
@@ -337,9 +343,11 @@ export function createLayout(bindings: LayoutBindings): {
     }
   };
   const onSplitUp = (): void => {
+    if (!dragging) return;
     dragging = false;
     suppressNativeDrag(false);
     document.body.style.cursor = "";
+    bindings.onOverlayDragChange?.(false);
   };
   window.addEventListener("mousemove", onSplitMove);
   window.addEventListener("mouseup", onSplitUp);
@@ -347,9 +355,11 @@ export function createLayout(bindings: LayoutBindings): {
   // explorer ↔ editor divider
   let exploring = false;
   function finishExplorerDrag(): void {
+    const wasExploring = exploring;
     exploring = false;
     suppressNativeDrag(false);
     document.body.style.cursor = "";
+    if (wasExploring) bindings.onOverlayDragChange?.(false);
   }
   // File rows are native drag sources (`draggable=true` in explorer.ts): a grab
   // that lands even 1px left of the 4px divider starts a file drag instead of a
@@ -368,6 +378,7 @@ export function createLayout(bindings: LayoutBindings): {
     exploring = true;
     suppressNativeDrag(true);
     document.body.style.cursor = "col-resize";
+    bindings.onOverlayDragChange?.(true);
   };
   window.addEventListener("mousedown", onExplorerGrab, true);
   const onExplorerDividerDown = (e: MouseEvent): void => {
@@ -376,6 +387,7 @@ export function createLayout(bindings: LayoutBindings): {
     exploring = true;
     suppressNativeDrag(true);
     document.body.style.cursor = "col-resize";
+    bindings.onOverlayDragChange?.(true);
   };
   explorerDividerEl.addEventListener("mousedown", onExplorerDividerDown);
   const onExplorerMove = (e: MouseEvent): void => {
@@ -411,12 +423,24 @@ export function createLayout(bindings: LayoutBindings): {
     e.stopPropagation();
   }
   const onPointerCancel = (): void => {
+    const wasDragging = dragging || exploring;
     dragging = false;
     exploring = false;
     suppressNativeDrag(false);
     document.body.style.cursor = "";
+    if (wasDragging) bindings.onOverlayDragChange?.(false);
   };
   window.addEventListener("pointercancel", onPointerCancel);
+  const onWindowBlur = (): void => {
+    if (dragging) {
+      dragging = false;
+      suppressNativeDrag(false);
+      document.body.style.cursor = "";
+      bindings.onOverlayDragChange?.(false);
+    }
+    finishExplorerDrag();
+  };
+  window.addEventListener("blur", onWindowBlur);
 
   function modifiedPanelIsOpen(): boolean {
     return modifiedPanelEl.style.display !== "none" && !modifiedPanelEl.classList.contains("collapsed");
@@ -453,6 +477,7 @@ export function createLayout(bindings: LayoutBindings): {
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
     localStorage.setItem(MODIFIED_HEIGHT_KEY, String(Math.round(modifiedList.getBoundingClientRect().height)));
+    bindings.onOverlayDragChange?.(false);
     fitPanes();
   }
   const onModifiedDown = (e: MouseEvent): void => {
@@ -464,6 +489,7 @@ export function createLayout(bindings: LayoutBindings): {
     modifiedDragMax = modifiedListMaxHeight();
     document.body.style.cursor = "row-resize";
     document.body.style.userSelect = "none";
+    bindings.onOverlayDragChange?.(true);
   };
   modifiedResizeEl.addEventListener("mousedown", onModifiedDown);
   const onModifiedMove = (e: MouseEvent): void => {
@@ -479,6 +505,10 @@ export function createLayout(bindings: LayoutBindings): {
   };
   window.addEventListener("mousemove", onModifiedMove);
   window.addEventListener("mouseup", onModifiedUp);
+  const onModifiedBlur = (): void => {
+    if (resizingModified) finishModifiedResize();
+  };
+  window.addEventListener("blur", onModifiedBlur);
 
   const modifiedClampObserver = new ResizeObserver(() => {
     if (resizingModified || modifiedClampRaf) return;
@@ -531,9 +561,11 @@ export function createLayout(bindings: LayoutBindings): {
       window.removeEventListener("mousemove", onExplorerMove);
       window.removeEventListener("mouseup", onExplorerUp);
       window.removeEventListener("pointercancel", onPointerCancel);
+      window.removeEventListener("blur", onWindowBlur);
       modifiedResizeEl.removeEventListener("mousedown", onModifiedDown);
       window.removeEventListener("mousemove", onModifiedMove);
       window.removeEventListener("mouseup", onModifiedUp);
+      window.removeEventListener("blur", onModifiedBlur);
       modifiedClampObserver.disconnect();
       suppressNativeDrag(false);
     },

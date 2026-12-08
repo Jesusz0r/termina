@@ -18,6 +18,7 @@ import { isMacPlatform } from "./settings-shortcuts";
 import { toast } from "./components/modals";
 import { createTerminalLinkProvider, isTerminalLinkClick, parseTerminalFileLinks } from "./terminal-links";
 import { terminalOscFileTarget, terminalTranscriptEntryId, terminalWebUrl } from "../shared/terminal-link";
+import { isAllowedPreviewUrl } from "../shared/web-preview";
 import { shellLineEdit } from "./terminal-keys";
 
 export class PtyView {
@@ -62,6 +63,7 @@ export class PtyView {
     private readonly dropFromHost: (files: File[]) => Promise<TerminalPasteResult>,
     appearance: { theme: ThemeId; fontSize: number; fontFamily: string },
     private readonly onOpenFile?: (path: string, line?: number, column?: number) => void,
+    private readonly onOpenWeb?: (url: string) => void,
   ) {
     this.container = container;
     this.sendInput = onInput;
@@ -169,6 +171,12 @@ export class PtyView {
   }
 
   private openWeb(url: string): void {
+    // Localhost dev servers open in the in-app preview; everything else keeps
+    // the system browser.
+    if (this.onOpenWeb && isAllowedPreviewUrl(url)) {
+      this.onOpenWeb(url);
+      return;
+    }
     void window.termina.openExternal(url).then((result) => {
       if (!result.ok) this.reportTerminalError(result.error ?? "could not open the link");
     }).catch(() => this.reportTerminalError("could not open the link"));
