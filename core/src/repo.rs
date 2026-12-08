@@ -95,6 +95,37 @@ pub(crate) fn op_git_object_format(req: &Value) -> Result<Value, String> {
     Ok(json!({ "format": format }))
 }
 
+/// The configured remotes of a repository, origin first.
+pub(crate) fn op_git_remotes(req: &Value) -> Result<Value, String> {
+    let root = PathBuf::from(s(req, "root")?);
+    let root = normalize_system_alias_path(&root, "repository root")
+        .map_err(|err| format!("the Git repository could not be opened: {err}"))?;
+    let repo = match Repository::open_ext(&root, RepositoryOpenFlags::empty(), None::<&str>) {
+        Ok(repo) => repo,
+        Err(err) if err.code() == ErrorCode::NotFound && !git_marker_present(&root)? => {
+            return Ok(json!({ "remotes": [] }));
+        }
+        Err(err) => return Err(format!("the Git repository could not be opened: {err}")),
+    };
+    let names = repo.remotes().map_err(|e| format!("git remotes failed: {e}"))?;
+    let mut remotes: Vec<(String, String)> = Vec::new();
+    for name in names.iter().filter_map(|name| name.ok().flatten()) {
+        let Ok(remote) = repo.find_remote(name) else {
+            continue;
+        };
+        let Some(url) = remote.url().ok().map(str::trim).filter(|url| !url.is_empty()) else {
+            continue;
+        };
+        remotes.push((name.to_string(), url.to_string()));
+    }
+    remotes.sort_by(|a, b| (a.0 != "origin", &a.0).cmp(&(b.0 != "origin", &b.0)));
+    let remotes: Vec<Value> = remotes
+        .into_iter()
+        .map(|(name, url)| json!({ "name": name, "url": url }))
+        .collect();
+    Ok(json!({ "remotes": remotes }))
+}
+
 pub(crate) fn op_ls_tracked(req: &Value) -> Result<Value, String> {
     let root = PathBuf::from(s(req, "root")?);
     let repo = open_repo(&root)?;
@@ -510,6 +541,42 @@ mod tests {
         assert_eq!(
             all["subjects"],
             json!(["third commit", "second commit", "first commit"])
+        );
+    }
+
+    #[test]
+    fn git_remotes_non_repo_is_empty() {
+        let fixture = TestTempDir::new("git-remotes-non-repo");
+        let response = super::op_git_remotes(&json!({ "root": fixture.path() }))
+            .expect("non-repo remotes");
+        assert_eq!(response["remotes"], json!([]));
+    }
+
+    #[test]
+    fn git_remotes_without_remotes_is_empty() {
+        let fixture = TestTempDir::new("git-remotes-empty");
+        let root = fixture.path();
+        Repository::init(root).expect("init repo");
+        let response = super::op_git_remotes(&json!({ "root": root })).expect("repo remotes");
+        assert_eq!(response["remotes"], json!([]));
+    }
+
+    #[test]
+    fn git_remotes_lists_origin_first_then_alphabetical() {
+        let fixture = TestTempDir::new("git-remotes-order");
+        let root = fixture.path();
+        let repo = Repository::init(root).expect("init repo");
+        repo.remote("upstream", "https://github.com/org/upstream.git")
+            .expect("upstream remote");
+        repo.remote("origin", "git@github.com:org/repo.git")
+            .expect("origin remote");
+        let response = super::op_git_remotes(&json!({ "root": root })).expect("remotes");
+        assert_eq!(
+            response["remotes"],
+            json!([
+                { "name": "origin", "url": "git@github.com:org/repo.git" },
+                { "name": "upstream", "url": "https://github.com/org/upstream.git" },
+            ])
         );
     }
 }

@@ -5,12 +5,15 @@
  * and repository location. Split from electron/worldline-git.ts (issue #38).
  */
 import { coreClient } from "./core-process.js";
+import { isRecord } from "../../shared/guards.js";
 import { sep } from "node:path";
 
 
 type GitFileChange = { relPath: string; status: "created" | "modified" | "deleted" };
 
 type GitTreeEntry = { path: string; mode: string; size: number };
+
+export interface GitRemote { name: string; url: string; }
 
 
 /** Hash the trust-sensitive agent and project resources in the native core. */
@@ -113,4 +116,15 @@ export async function gitHead(root: string): Promise<string | null> {
 export async function gitObjectFormat(root: string): Promise<"sha1" | "sha256"> {
   const res = (await coreClient.request({ op: "git-object-format", root })) as { format: "sha1" | "sha256" };
   return res.format;
+}
+
+
+/** The configured remotes of a repository, origin first. */
+export async function gitRemotes(root: string): Promise<GitRemote[]> {
+  const res = (await coreClient.request({ op: "git-remotes", root })) as { remotes?: unknown };
+  if (!Array.isArray(res?.remotes) || res.remotes.some((remote) =>
+    !isRecord(remote) || typeof remote.name !== "string" || typeof remote.url !== "string")) {
+    throw new Error("git-remotes returned an invalid payload");
+  }
+  return res.remotes as GitRemote[];
 }

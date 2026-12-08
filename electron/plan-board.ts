@@ -17,6 +17,17 @@ export function parsePlanTaskCandidate(value: unknown): PlanTask["candidate"] | 
   return { comparisonId: value.comparisonId, label: value.label };
 }
 
+const MAX_SOURCE_REF = 160;
+const MAX_SOURCE_URL = 512;
+
+/** Validate a persisted external task origin. Invalid values are dropped, not the task. */
+export function parsePlanTaskSource(value: unknown): PlanTask["source"] | undefined {
+  if (!isRecord(value) || value.kind !== "github") return undefined;
+  if (typeof value.ref !== "string" || !value.ref || value.ref.length > MAX_SOURCE_REF || /[\x00-\x1f]/.test(value.ref)) return undefined;
+  if (typeof value.url !== "string" || !value.url.startsWith("https://") || value.url.length > MAX_SOURCE_URL || /[\x00-\x1f]/.test(value.url)) return undefined;
+  return { kind: "github", ref: value.ref, url: value.url };
+}
+
 const MAX_PLAN_TASKS = 20;
 const MAX_PATHS_PER_TASK = 5;
 /** Board and roster share this bound; text carries policy such as @review, so it is never truncated. */
@@ -132,6 +143,7 @@ export function planOwnerError(facts: PlanOwnerFacts): string | null {
 export function samePlanTaskSnapshot(task: PlanTask, snapshot: PlanTask): boolean {
   return task.text === snapshot.text && task.state === snapshot.state && task.model === snapshot.model
     && JSON.stringify(task.candidate) === JSON.stringify(snapshot.candidate)
+    && JSON.stringify(task.source) === JSON.stringify(snapshot.source)
     && task.workerId === snapshot.workerId
     && JSON.stringify(task.paths) === JSON.stringify(snapshot.paths)
     && JSON.stringify(task.claimed) === JSON.stringify(snapshot.claimed)
@@ -206,6 +218,21 @@ export function finalizePlanTasks(
 
 export function findTaskByText(plan: PlanTask[], taskText: string): PlanTask | undefined {
   return plan.find((t) => t.text === taskText);
+}
+
+/**
+ * A new /plan message replaces agent-planned rows but must not delete tasks
+ * imported from GitHub. Matching text keeps the fresh row; extras are capped.
+ */
+export function mergePlanWithExternalTasks(nextTasks: PlanTask[], previousPlan: PlanTask[], maxTasks = 50): PlanTask[] {
+  const merged = [...nextTasks];
+  const texts = new Set(merged.map((task) => task.text));
+  for (const task of previousPlan) {
+    if (task.source === undefined || texts.has(task.text)) continue;
+    texts.add(task.text);
+    merged.push(task);
+  }
+  return merged.slice(0, maxTasks);
 }
 
 export function reattachDispatchAssignments(
@@ -369,6 +396,8 @@ export function looksLikePath(token: string): boolean {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(token)) return false;
   if (/^v?\d+(?:\.\d+)+$/.test(token)) return false;
   if (/^(?:e\.g|i\.e|vs|etc)\.?$/i.test(token)) return false;
+  // GitHub issue/PR refs (owner/repo#123) are not files, even though they contain a slash.
+  if (/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#\d+$/.test(token)) return false;
   if (token.includes("/")) return !token.endsWith(":");
   return /\.[a-zA-Z][a-zA-Z0-9]{0,4}$/.test(token);
 }

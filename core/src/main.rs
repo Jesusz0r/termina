@@ -76,7 +76,7 @@ mod repo;
 #[cfg(test)]
 mod test_fixture;
 use repo::{
-    op_git_check_ignored, op_git_common_dir, op_git_head, op_git_object_format,
+    op_git_check_ignored, op_git_common_dir, op_git_head, op_git_object_format, op_git_remotes,
     op_git_top_level, op_ls_ignored, op_ls_tracked, op_repo_diff, op_repo_file, op_repo_log,
     op_repo_status, op_repo_tree,
 };
@@ -204,6 +204,7 @@ fn dispatch(op: &str, req: &Value) -> Result<Value, String> {
         "git-top-level" => op_git_top_level(req),
         "git-common-dir" => op_git_common_dir(req),
         "git-object-format" => op_git_object_format(req),
+        "git-remotes" => op_git_remotes(req),
         "ls-tracked" => op_ls_tracked(req),
         "repo-status" => op_repo_status(req),
         "repo-diff" => op_repo_diff(req),

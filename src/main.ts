@@ -30,6 +30,7 @@ import { WorldlinesView } from "./worldlines";
 import { Explorer } from "./components/explorer";
 import { projectChangedPaths } from "./explorer-file";
 import { showCommitMessageModal, showInput, showUnsavedConfirm, toast } from "./components/modals";
+import { showGithubIntakeModal } from "./components/github-intake-modal";
 import { decideUnsavedClose, unsavedCloseMessage } from "../shared/unsaved-close";
 import { evictOldest } from "../shared/evict-oldest";
 import { previewKind } from "../shared/preview-media";
@@ -537,6 +538,7 @@ const planPanel = document.getElementById("plan-panel")!;
 const planList = document.getElementById("plan-list")!;
 const planCount = document.getElementById("plan-count")!;
 const btnDispatch = document.getElementById("btn-dispatch") as HTMLButtonElement;
+const btnPlanGithub = document.getElementById("btn-plan-github") as HTMLButtonElement;
 const timelinePane = createTimelinePane({
   container: document.getElementById("timeline-strip")!,
   getActivePane: () => (activeId ? panes.get(activeId) : undefined),
@@ -562,6 +564,7 @@ const activityPane = createActivityPane({
     planList,
     planCount,
     btnDispatch,
+    btnPlanGithub,
     modifiedList,
     modifiedPanel,
     modifiedCount,
@@ -579,6 +582,7 @@ const activityPane = createActivityPane({
     if (pane.projectId === activeProjectId) syncExplorerChanged();
   },
   onShowWorker: (workerId) => activatePane(workerId),
+  onImportGithub: () => commands.execute("import-github"),
   getRecentModels: () => prefs.current.recentModels,
   getLiveModels: (ownerId, projectId) => {
     const models: string[] = [];
@@ -2150,6 +2154,24 @@ commands.register("toggle-thinking", () => {
   void window.termina.updatePreferences({ patch: { showThinking: next }, activateShortcuts: false }).then((saved) => {
     prefs.apply({ next: saved, persist: false, activateShortcuts: false });
   }).catch(() => toast("Could not save settings", "error"));
+});
+commands.register("import-github", () => {
+  if (!activeProjectId) {
+    toast("Open a project first", "warning");
+    return;
+  }
+  showGithubIntakeModal({
+    projectId: activeProjectId,
+    terminalId: activeId,
+    onDone: (result) => {
+      layout.revealTerminal();
+      void activatePane(result.terminalId);
+      if (result.kind === "plan") {
+        activityTabs.select("plan");
+        planPanel.classList.remove("collapsed");
+      }
+    },
+  });
 });
 commands.register("next-project", () => cycleProjects(1));
 commands.register("previous-project", () => cycleProjects(-1));

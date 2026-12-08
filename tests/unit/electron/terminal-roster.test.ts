@@ -66,6 +66,16 @@ describe("terminal roster handoff", () => {
     }
   });
 
+  it("keeps a valid GitHub source and ignores an invalid one", () => {
+    const source = { kind: "github" as const, ref: "owner/repo#12", url: "https://github.com/owner/repo/issues/12" };
+    const sourced = { text: "Fix issue", paths: [], state: "pending" as const, source };
+    const invalid = { text: "Keep me", paths: [], state: "pending" as const,
+      source: { kind: "github", ref: "x", url: "http://insecure" } };
+    const [entry] = parseTerminalRoster([{ id: "term-1", type: "agent", plan: [sourced, invalid] }]);
+    expect(entry?.plan).toEqual([sourced, { text: "Keep me", paths: [], state: "pending" }]);
+    expect(parseTerminalRoster(JSON.parse(JSON.stringify([entry])))[0]?.plan).toEqual(entry?.plan);
+  });
+
   it("keeps plan tasks and the last verdict", () => {
     const verify = {
       state: "fail", command: "npm test", summary: "1 failing",

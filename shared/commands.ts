@@ -38,6 +38,7 @@ export const COMMAND_DEFINITIONS = [
   { command: "close-terminal", label: "Close terminal", category: "Terminal", description: "Close the active terminal", defaultShortcut: "CmdOrCtrl+Shift+W", scope: "main" },
   { command: "abort-terminal", label: "Abort terminal", category: "Terminal", description: "Send an interrupt to the active terminal", defaultShortcut: "CmdOrCtrl+.", scope: "main" },
   { command: "toggle-thinking", label: "Toggle Thinking", category: "Terminal", description: "Show or hide provider thinking in core terminals", defaultShortcut: "CmdOrCtrl+Shift+H", scope: "renderer" },
+  { command: "import-github", label: "Import from GitHub Issue / PR…", category: "Terminal", description: "Fetch a GitHub issue or pull request into the terminal or Plan Board", defaultShortcut: "", scope: "renderer" },
   { command: "next-terminal", label: "Next terminal", category: "Terminal", description: "Activate the next terminal tab", defaultShortcut: "Ctrl+Tab", scope: "renderer" },
   { command: "terminal-find", label: "Find in terminal", category: "Terminal", description: "Search the active terminal's scrollback", defaultShortcut: "CmdOrCtrl+F", scope: "renderer" },
   { command: "previous-terminal", label: "Previous terminal", category: "Terminal", description: "Activate the previous terminal tab", defaultShortcut: "Ctrl+Shift+Tab", scope: "renderer" },

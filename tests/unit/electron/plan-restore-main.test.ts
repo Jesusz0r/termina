@@ -59,6 +59,13 @@ describe("production Plan Board restore", () => {
     expect(f.project.unrestoredTerminals).toEqual([]);
   });
 
+  it("restores an imported task's GitHub source", async () => {
+    const source = { kind: "github" as const, ref: "owner/repo#7", url: "https://github.com/owner/repo/issues/7" };
+    const f = fixture([{ id: "term-1", type: "agent", plan: [{ text: "Imported task", paths: [], state: "pending", source }] }]);
+    await f.main.restoreProjectTerminals(f.project);
+    expect(f.runtime.get("term-1")?.plan).toEqual([{ text: "Imported task", paths: [], state: "pending", source }]);
+  });
+
   it("restores a migrated second owner's real board onto the canonical new terminal id", async () => {
     const first = { text: "Primary task", paths: ["first.ts"], state: "pending" };
     const second = { text: "Separate owner's task", paths: ["second.ts"], state: "done",

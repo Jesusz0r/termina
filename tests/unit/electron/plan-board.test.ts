@@ -3,11 +3,16 @@ import {
   MAX_PLAN_TASK_TEXT,
   MIN_SCHEDULE_INTERVAL_MS,
   dispatchWorkerModel,
+  looksLikePath,
+  mergePlanWithExternalTasks,
   nextScheduleRun,
   parsePlanModelMarker,
+  parsePlanTaskSource,
   parsePlanTasks,
   parseScheduleMarker,
+  samePlanTaskSnapshot,
 } from "../../../electron/plan-board.ts";
+import type { PlanTask } from "../../../shared/types.ts";
 
 describe("Plan Board Task Parser Contract", () => {
   it("accepts a headed list with bullet, numbered, unchecked, and checked variants", async () => {
@@ -144,5 +149,55 @@ describe("Plan Board Schedule Markers", () => {
     const nextEvening = new Date(nextScheduleRun(evening, noon, false));
     expect(nextEvening.getHours()).toBe(18);
     expect(nextEvening.getDate()).toBe(1);
+  });
+});
+
+describe("Plan Board GitHub intake hygiene", () => {
+  it("does not read a GitHub issue or PR ref as a file path", async () => {
+    expect(looksLikePath("owner/repo#123")).toBe(false);
+    expect(looksLikePath("src/owner/repo.ts")).toBe(true);
+    const tasks = await parsePlanTasks("Plan:\n- Fix owner/repo#123\n", null, (path: string) => path);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]!.paths).toEqual([]);
+  });
+
+  it("validates a persisted GitHub source", () => {
+    const valid = { kind: "github", ref: "owner/repo#12", url: "https://github.com/owner/repo/issues/12" };
+    expect(parsePlanTaskSource(valid)).toEqual(valid);
+    for (const invalid of [
+      null,
+      {},
+      { ...valid, kind: "gitlab" },
+      { ...valid, ref: "" },
+      { ...valid, ref: "x".repeat(161) },
+      { ...valid, ref: "line\nbreak" },
+      { ...valid, url: "http://github.com/owner/repo/issues/12" },
+      { ...valid, url: `https://github.com/${"x".repeat(500)}` },
+      { ...valid, url: "https://github.com/\u0000" },
+    ]) {
+      expect(parsePlanTaskSource(invalid)).toBeUndefined();
+    }
+  });
+
+  it("keeps imported tasks when a new plan overwrites the board", () => {
+    const source = { kind: "github" as const, ref: "owner/repo#1", url: "https://github.com/owner/repo/issues/1" };
+    const imported: PlanTask = { text: "Fix imported issue", paths: [], state: "pending", source };
+    const planned: PlanTask = { text: "Plain planned row", paths: [], state: "pending" };
+    const next: PlanTask[] = [{ text: "Fresh plan row", paths: ["a.ts"], state: "pending" }];
+    expect(mergePlanWithExternalTasks(next, [imported, planned]).map((task) => task.text))
+      .toEqual(["Fresh plan row", "Fix imported issue"]);
+    // A fresh row with the same text wins; the imported row is never duplicated.
+    const duplicate = mergePlanWithExternalTasks([{ ...next[0]!, text: "Fix imported issue" }], [imported]);
+    expect(duplicate.map((task) => task.text)).toEqual(["Fix imported issue"]);
+    expect(duplicate[0]!.source).toBeUndefined();
+    expect(mergePlanWithExternalTasks(next, [imported], 1)).toHaveLength(1);
+  });
+
+  it("treats a changed source as a changed snapshot", () => {
+    const task: PlanTask = { text: "t", paths: [], state: "pending",
+      source: { kind: "github", ref: "owner/repo#1", url: "https://github.com/owner/repo/issues/1" } };
+    expect(samePlanTaskSnapshot(task, { ...task, source: { ...task.source! } })).toBe(true);
+    expect(samePlanTaskSnapshot(task, { ...task, source: undefined })).toBe(false);
+    expect(samePlanTaskSnapshot(task, { ...task, source: { ...task.source!, ref: "owner/repo#2" } })).toBe(false);
   });
 });

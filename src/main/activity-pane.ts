@@ -27,6 +27,7 @@ interface ActivityPaneElements {
   planList: HTMLElement;
   planCount: HTMLElement;
   btnDispatch: HTMLButtonElement;
+  btnPlanGithub?: HTMLButtonElement | null;
   modifiedList: HTMLElement;
   modifiedPanel: HTMLElement;
   modifiedCount: HTMLElement;
@@ -46,6 +47,7 @@ interface ActivityPaneBindings<TPane extends ActivityPaneState> {
   onModifiedListChanged(pane: TPane): void;
   onShowWorker(workerId: string): void;
   openReview(pane: TPane, path: string, relPath: string): void;
+  onImportGithub?(): void;
   getRecentModels?(): RecentModel[];
   getLiveModels?(ownerId: string, projectId: string | null): string[];
 }
@@ -183,6 +185,13 @@ export function createActivityPane<TPane extends ActivityPaneState>(
       text.className = "plan-text";
       text.textContent = task.text;
       li.append(mark, text);
+      if (task.source?.kind === "github") {
+        const badge = document.createElement("span");
+        badge.className = "plan-meta plan-source-badge";
+        badge.textContent = task.source.ref;
+        badge.title = task.source.url;
+        li.appendChild(badge);
+      }
       if (task.workerId || (task.claimed && task.claimed.length > 0)) {
         const meta = document.createElement("span");
         meta.className = "plan-meta";
@@ -379,8 +388,12 @@ export function createActivityPane<TPane extends ActivityPaneState>(
   };
 
   const onPlanHeader = (e: Event): void => {
-    if ((e.target as HTMLElement).closest("#btn-dispatch")) return;
+    if ((e.target as HTMLElement).closest("#btn-dispatch, #btn-plan-github")) return;
     elements.planPanel.classList.toggle("collapsed");
+  };
+
+  const onImportGithub = (): void => {
+    bindings.onImportGithub?.();
   };
 
   const onDispatch = (): void => {
@@ -418,6 +431,7 @@ export function createActivityPane<TPane extends ActivityPaneState>(
   modifiedHeader?.addEventListener("click", onModifiedHeader);
   planHeader?.addEventListener("click", onPlanHeader);
   elements.btnDispatch.addEventListener("click", onDispatch);
+  elements.btnPlanGithub?.addEventListener("click", onImportGithub);
 
   const unsubs = [
     window.termina.onPlanUpdate(({ instanceId, tasks }) => {
@@ -446,6 +460,7 @@ export function createActivityPane<TPane extends ActivityPaneState>(
     modifiedHeader?.removeEventListener("click", onModifiedHeader);
     planHeader?.removeEventListener("click", onPlanHeader);
     elements.btnDispatch.removeEventListener("click", onDispatch);
+    elements.btnPlanGithub?.removeEventListener("click", onImportGithub);
     for (const unsub of unsubs) unsub();
   }
 

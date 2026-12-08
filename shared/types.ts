@@ -133,6 +133,13 @@ export interface AgentActivityView {
 export const DISPATCH_OUTCOMES = ["completed", "incomplete", "failed", "interrupted"] as const;
 export type DispatchOutcome = (typeof DISPATCH_OUTCOMES)[number];
 
+/** External origin of a Plan Board task imported from GitHub. */
+export interface PlanTaskSource {
+  kind: "github";
+  ref: string;
+  url: string;
+}
+
 /** One task on the Plan Board (parsed from the agent's plan message). */
 export interface PlanTask {
   /** The task line text. */
@@ -155,6 +162,8 @@ export interface PlanTask {
   candidate?: { comparisonId: string; label: "A" | "B" };
   /** Worker model from an `@model provider/id` marker. Omit to inherit the owner tab. */
   model?: string;
+  /** GitHub issue/PR origin when the task was imported rather than planned. */
+  source?: PlanTaskSource;
 }
 
 export type PlanCandidateSummary = Pick<WorldlineSummary, "comparisonId" | "label" | "root" | "version" | "state" | "error" | "headStateId">;
@@ -163,6 +172,50 @@ export interface PlanPayload {
   instanceId: string;
   tasks: PlanTask[];
 }
+
+export type GithubIntakeKind = "issue" | "pr";
+
+/** One review thread or path-scoped checklist item extracted from GitHub. */
+export interface GithubIntakeItem {
+  index: number;
+  text: string;
+  paths: string[];
+  kind: "review-thread" | "checklist";
+  path?: string;
+  line?: number;
+  author?: string;
+}
+
+/** Bounded, sanitized GitHub issue/PR content ready to send or import. */
+export interface GithubIntakeBundle {
+  bundleId: string;
+  kind: GithubIntakeKind;
+  owner: string;
+  repo: string;
+  number: number;
+  ref: string;
+  url: string;
+  title: string;
+  state: string;
+  author: string;
+  body: string;
+  commentsCount: number;
+  truncated: boolean;
+  items: GithubIntakeItem[];
+  defaultAction: "terminal" | "plan";
+}
+
+export type GithubFetchResult =
+  | { ok: true; bundle: GithubIntakeBundle }
+  | { ok: false; error: string; needsAuth?: boolean };
+
+export type GithubSendResult =
+  | { ok: true; terminalId: string }
+  | { ok: false; error: string };
+
+export type GithubImportPlanResult =
+  | { ok: true; terminalId: string; imported: number }
+  | { ok: false; error: string };
 
 /** One search hit inside a past session file. */
 export interface SessionHit {
@@ -1028,6 +1081,11 @@ export interface TerminaBridge {
   /** Dispatch plan tasks to parallel workers. Pass task text to send one row.
    *  Omit model or pass `inherit` to copy the owner tab's `/model`. */
   dispatchRun(terminalId: string, taskText?: string, model?: string): Promise<{ ok: boolean; error?: string; dispatched?: number }>;
+
+  // GitHub intake (issues & PRs)
+  githubFetch(projectId: string, refOrUrl: string): Promise<GithubFetchResult>;
+  githubSendToTerminal(terminalId: string, bundleId: string, instruction?: string): Promise<GithubSendResult>;
+  githubImportToPlan(terminalId: string, bundleId: string, selectedIndices: number[]): Promise<GithubImportPlanResult>;
 
   // Mine (file ownership)
   /** Mark a file as the user's own (the agent is told not to modify it). */

@@ -10,7 +10,7 @@
 // First import: installs on evaluation, before any other module can stat into asar.
 import "./asar-stats-deprecation.ts";
 import { renameBoundEntry } from "./worldline-git.js";
-import { app, BrowserWindow, clipboard, dialog, ipcMain as electronIpcMain, Menu, nativeTheme, Notification, protocol, session, shell, WebContentsView, type MessageBoxOptions, type Session } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain as electronIpcMain, Menu, nativeTheme, net, Notification, protocol, session, shell, WebContentsView, type MessageBoxOptions, type Session } from "electron";
 
 // Name the app for the macOS menu bar and user-data paths. Unpackaged runs default to "Electron".
 app.setName("Termina");
@@ -46,7 +46,7 @@ import {
 } from "./pty-egress.js";
 import { AgentStartEvent, SidecarEvent, SidecarEventDelivery, SidecarTailer } from "./sidecar.js";
 import { IGNORED_SEGMENTS, ProjectWatcher, watchContentIdentity } from "./watcher.js";
-import { SnapshotStore, bindOwnedDirectory, bindOwnedEntry, boundPromotionEnsureDirectory, boundPromotionListEntries, boundPromotionOpenDirectory, boundPromotionReadFile, captureRootInRepo, createOwnedDirectory, disposeWorldlineGitCore, gitCommonDir, gitHead, gitObjectFormat, gitRepoLog, gitTrackedFiles, removeBoundOwnedDirectory, removeBoundOwnedEntry, trustResourceHashes, type BoundPromotionExpectedLeaf, type PromotionFsIdentity, type SourceState, writeBoundOwnedFile } from "./worldline-git.js";
+import { SnapshotStore, bindOwnedDirectory, bindOwnedEntry, boundPromotionEnsureDirectory, boundPromotionListEntries, boundPromotionOpenDirectory, boundPromotionReadFile, captureRootInRepo, createOwnedDirectory, disposeWorldlineGitCore, gitCommonDir, gitHead, gitObjectFormat, gitRemotes, gitRepoLog, gitTrackedFiles, removeBoundOwnedDirectory, removeBoundOwnedEntry, trustResourceHashes, type BoundPromotionExpectedLeaf, type PromotionFsIdentity, type SourceState, writeBoundOwnedFile } from "./worldline-git.js";
 import { EvidenceHomeStore } from "./evidence-home.js";
 import { benchmarkConfigFrom, detectTestCommand, detectTestFromState } from "./verify-detect.js";
 import { WorldlineManager, WorldlinesUnavailableError, recoverPromotionJournals, type RunRecord } from "./worldlines/index.js";
@@ -71,6 +71,7 @@ import {
   formatDispatchBriefing,
   isReviewTask,
   markPlanProgress,
+  mergePlanWithExternalTasks,
   parsePlanModelMarker,
   parsePlanTasks,
   parseScheduleMarker,
@@ -118,7 +119,7 @@ import {
   splitImageDropBudget,
   validatePathDropTargets,
 } from "./terminal-drop.js";
-import type { TerminalRosterEntry } from "./terminal-roster.js";
+import { MAX_ROSTER_PLAN_TASKS, type TerminalRosterEntry } from "./terminal-roster.js";
 import { rosterFilePath, type RosterTerminal } from "./roster-store.js";
 import { ProjectKeyRegistry } from "./project-keys.js";
 import { processCwd } from "./process-cwd.js";
@@ -139,6 +140,7 @@ import {
 } from "./agent-activity.js";
 import { AttentionNotifier, type AttentionReason, type AttentionSource, type AttentionTarget } from "./attention-notifier.js";
 import { PathLookup } from "./path-lookup.js";
+import { GithubIntakeService, createDefaultGhTokenResolver, formatGithubTerminalContext } from "./github-intake.js";
 import { attachAppWindowSecurity, appWindowOptions } from "./window-chrome.js";
 import { nativeImageLooksUnpainted, nativeImageSolidHex, cssHexEquals } from "./paint-watchdog.js";
 import {
@@ -2042,6 +2044,18 @@ class TerminaApp {
   /** Cached host path resolution (realpath + PATH lookup). */
   private paths = new PathLookup();
 
+  /** Bounded GitHub issue/PR intake. Declared after `paths` because the gh
+   *  resolver reads it during field initialization. Nothing touches disk. */
+  private githubIntake = new GithubIntakeService({
+    fetchFn: (input, init) => net.fetch(
+      typeof input === "string" ? input : input instanceof URL ? input.href : input,
+      init,
+    ),
+    getRemotes: (root) => gitRemotes(root),
+    resolveGhToken: createDefaultGhTokenResolver(this.paths),
+    pathExists: (absPath) => existsSync(absPath),
+  });
+
   /** In-flight worldline inits by project id. The sync guard below used to be
    * atomic; the canonical-path await in construction is not, so concurrent
    * agent_start events for one project must share a single construction. */
@@ -3063,6 +3077,7 @@ class TerminaApp {
                 state: t.state === "done" ? "done" : "pending",
                 ...(t.dispatchResult ? { dispatchResult: t.dispatchResult } : {}),
                 ...(t.candidate ? { candidate: { ...t.candidate } } : {}),
+                ...(t.source ? { source: { ...t.source } } : {}),
                 ...(model ? { model } : {}),
               };
             });
@@ -4227,7 +4242,7 @@ class TerminaApp {
     );
     if (tasks.length === 0) return;
     const previousPlan = inst.plan;
-    inst.plan = tasks;
+    inst.plan = mergePlanWithExternalTasks(tasks, previousPlan);
     // Do not reset touched or tool outcomes. The plan can arrive after
     // the first tool events, and their progress must count.
     reattachDispatchAssignments(
@@ -7434,6 +7449,9 @@ class TerminaApp {
     inst.pendingFileTools.clear();
     inst.toolOutcomes.clear();
     this.sendPlan(inst, expected);
+    // /clear is the explicit board reset: imported GitHub tasks must not
+    // survive it, so persist the emptied plan too.
+    this.savePlanRoster?.(inst);
     // The open run is abandoned by /clear. Mark it non-replayable so a later
     // token-less agent_start does not treat it as a retry.
     if (inst.currentRun && !inst.currentRun.settledAt) {
@@ -9651,6 +9669,125 @@ class TerminaApp {
     // ---- Plan Board ----
     ipcMain.handle("plan:get", (_e, terminalId: string) => this.runtime.get(terminalId)?.plan ?? []);
 
+    // ---- GitHub intake (issues & PRs) ----
+    ipcMain.handle("github:fetch", async (_e, projectId: unknown, refOrUrl: unknown) => {
+      if (typeof projectId !== "string" || typeof refOrUrl !== "string") {
+        return { ok: false, error: "invalid GitHub intake request" };
+      }
+      const project = this.projects.get(projectId);
+      if (!project || this.disposed || this.projectIsSwitching(project.id)) {
+        return { ok: false, error: "the project is not available" };
+      }
+      return this.githubIntake.fetch(project.id, project.canonicalRoot, refOrUrl);
+    });
+    ipcMain.handle("github:send-to-terminal", async (_e, terminalId: unknown, bundleId: unknown, instruction: unknown) => {
+      if (typeof bundleId !== "string" || (instruction !== undefined && typeof instruction !== "string")) {
+        return { ok: false, error: "invalid GitHub intake request" };
+      }
+      const bundle = this.githubIntake.getBundle(bundleId);
+      if (!bundle) return { ok: false, error: "the GitHub item expired; fetch it again" };
+      const project = this.projects.get(bundle.projectId);
+      if (!project || this.disposed || this.projectIsSwitching(project.id)) {
+        return { ok: false, error: "the project is not available" };
+      }
+      let target = typeof terminalId === "string" && terminalId ? this.runtime.get(terminalId) : undefined;
+      if (target && (target.closed || target.projectId !== project.id
+        || (target.type !== "agent" && !target.externalCli))) {
+        target = undefined;
+      }
+      if (!target) {
+        target = [...this.runtime.values()].find((t) => !t.closed && t.type === "agent"
+          && t.projectId === project.id && this.workspaceOfTerminal(t)?.primary === true);
+      }
+      if (!target) {
+        try {
+          target = await this.createUserTerminal({
+            type: "agent",
+            engine: "core",
+            projectId: project.id,
+            workspaceId: this.primaryWorkspace(project)?.id,
+            persist: true,
+          });
+        } catch (err) {
+          return { ok: false, error: (err as Error).message };
+        }
+      }
+      if (target.type === "agent" && target.busy) {
+        return { ok: false, error: "The target terminal is busy. Wait for it to finish, then send." };
+      }
+      const written = this.writeTerminalInput(target.id,
+        `\x1b[200~${formatGithubTerminalContext(bundle, typeof instruction === "string" ? instruction : undefined)}\x1b[201~`);
+      return written.ok
+        ? { ok: true, terminalId: target.id }
+        : { ok: false, error: written.error ?? "Could not write to terminal" };
+    });
+    ipcMain.handle("github:import-to-plan", async (_e, terminalId: unknown, bundleId: unknown, selectedIndices: unknown) => {
+      if (typeof bundleId !== "string" || !Array.isArray(selectedIndices)
+        || selectedIndices.some((value) => !Number.isSafeInteger(value) || (value as number) < 0)) {
+        return { ok: false, error: "invalid GitHub intake request" };
+      }
+      const bundle = this.githubIntake.getBundle(bundleId);
+      if (!bundle) return { ok: false, error: "the GitHub item expired; fetch it again" };
+      const project = this.projects.get(bundle.projectId);
+      if (!project || this.disposed || this.projectIsSwitching(project.id)) {
+        return { ok: false, error: "the project is not available" };
+      }
+      const wanted = new Set(selectedIndices as number[]);
+      const selected = bundle.items.filter((item) => wanted.has(item.index));
+      if (selected.length === 0) return { ok: false, error: "select at least one extracted item" };
+      const ownerError = (inst: AgentTerminalInstance): string | null =>
+        planOwnerError(this.planOwnerFacts(inst, project, this.workspaceOfTerminal(inst) ?? null));
+      const preferred = typeof terminalId === "string" ? this.runtime.get(terminalId) : undefined;
+      const preferredOwner = preferred && !preferred.closed && preferred.projectId === project.id
+        ? preferred
+        : undefined;
+      let owner: AgentTerminalInstance | undefined;
+      if (preferredOwner) {
+        const error = ownerError(preferredOwner);
+        if (error === null) owner = preferredOwner;
+        else if (this.planOwnerFacts(preferredOwner, project, this.workspaceOfTerminal(preferredOwner) ?? null).busy) {
+          return { ok: false, error };
+        }
+      }
+      owner ??= [...this.runtime.values()].find((t) => !t.closed && t.projectId === project.id
+        && ownerError(t) === null);
+      if (!owner) {
+        const existing = [...this.runtime.values()].find((t) => !t.closed && t.projectId === project.id
+          && t.type === "agent");
+        if (existing) {
+          return { ok: false, error: ownerError(existing) ?? "Choose a persistent primary agent Plan Board." };
+        }
+        try {
+          owner = await this.createUserTerminal({
+            type: "agent",
+            engine: "core",
+            projectId: project.id,
+            workspaceId: this.primaryWorkspace(project)?.id,
+            persist: true,
+          });
+        } catch (err) {
+          return { ok: false, error: (err as Error).message };
+        }
+      }
+      let imported = 0;
+      const texts = new Set(owner.plan.map((task) => task.text));
+      for (const item of selected) {
+        if (owner.plan.length >= MAX_ROSTER_PLAN_TASKS) break;
+        if (texts.has(item.text)) continue;
+        texts.add(item.text);
+        owner.plan.push({
+          text: item.text,
+          paths: [...item.paths],
+          state: "pending",
+          source: { kind: "github", ref: bundle.ref, url: bundle.url },
+        });
+        imported++;
+      }
+      this.savePlanRoster(owner);
+      this.sendPlan(owner);
+      return { ok: true, terminalId: owner.id, imported };
+    });
+
     // ---- Session Timeline ----
     ipcMain.handle("timeline:get", (_e, terminalId: string) => {
       const tl = this.runtime.get(terminalId)?.timeline ?? [];
@@ -10714,6 +10851,7 @@ class TerminaApp {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.githubIntake.clear();
     for (const resolve of [...this.verifyWaiters.values()].flatMap((waiters) => [...waiters])) {
       resolve({ state: "cancelled", command: "", summary: "Termina is closing" });
     }
