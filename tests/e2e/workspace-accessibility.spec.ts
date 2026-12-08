@@ -102,7 +102,8 @@ for (const theme of THEME_IDS) {
         window.webContents.setZoomFactor(2);
       });
       await page.emulateMedia({ reducedMotion: "reduce" });
-      const region = page.locator("#project-bar #attention-view");
+      await page.locator("#btn-topbar-attention").click();
+      const region = page.locator("#attention-view");
       await expect(region).toBeVisible();
       await expect(region.locator("#attention-heading")).toContainText("Attention");
       await expect(region.locator(".attention-inspect")).toHaveCount(2);
@@ -135,10 +136,12 @@ for (const theme of THEME_IDS) {
       expect(geometry.scroll).toBeLessThanOrEqual(geometry.client + 1);
       expect(geometry.animations).toBe(0);
       await page.keyboard.press("Escape");
-      await expect(region).toBeVisible();
-      await expect(inspection).toBeFocused();
+      await expect(region).toBeHidden();
+      await expect(page.locator("#btn-topbar-attention")).toBeFocused();
+      await page.locator("#btn-topbar-attention").click();
+      await focusInspection();
       await page.keyboard.press("Enter");
-      await expect(region).toBeVisible();
+      await expect(region).toBeHidden();
       await expect.poll(() => page.evaluate(() => window.termina.projectList().then((projects) => projects.find((project) => project.active)?.id))).toBe(projectA.id);
       await expect(page.locator(".checks-report")).toContainText("**Status:** ⚠️ OUTDATED");
       await expect(page.locator(".checks-report")).toContainText("Historical execution");
@@ -146,7 +149,7 @@ for (const theme of THEME_IDS) {
       await expect(page.getByRole("textbox", { name: "Terminal input", exact: true })).toHaveCount(1);
       expect(await readVerifyStages(projectRoot)).toHaveLength(1);
       expect(await readVerifyStages(rootB)).toHaveLength(1);
-      expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain(family);
+      expect(await page.evaluate(() => getComputedStyle(document.querySelector(".checks-report")!).fontFamily)).toContain(family);
       expect(await page.evaluate((id) => (window as unknown as {
         __panes: Map<string, { view: { getTerminal(): import("@xterm/xterm").Terminal } }>;
       }).__panes.get(id)!.view.getTerminal().options.fontSize, ownerA.id)).toBe(20);

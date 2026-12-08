@@ -30,6 +30,48 @@ pub(crate) fn op_git_head(req: &Value) -> Result<Value, String> {
     Ok(json!({ "head": head }))
 }
 
+pub(crate) fn op_git_branch(req: &Value) -> Result<Value, String> {
+    let root = PathBuf::from(s(req, "root")?);
+    let root = normalize_system_alias_path(&root, "repository root")
+        .map_err(|err| format!("the Git repository could not be opened: {err}"))?;
+    let repo = match Repository::open_ext(&root, RepositoryOpenFlags::empty(), None::<&str>) {
+        Ok(repo) => repo,
+        Err(err) if err.code() == ErrorCode::NotFound && !git_marker_present(&root)? => {
+            return Ok(json!({ "branch": Value::Null }));
+        }
+        Err(err) => return Err(format!("the Git repository could not be opened: {err}")),
+    };
+    let branch = match repo.head() {
+        Ok(head) => {
+            if head.is_branch() {
+                head.shorthand()
+                    .ok()
+                    .map(str::to_string)
+                    .or_else(|| {
+                        head.name()
+                            .ok()
+                            .map(|n| n.strip_prefix("refs/heads/").unwrap_or(n).to_string())
+                    })
+            } else {
+                head.target()
+                    .map(|oid| oid.to_string().chars().take(7).collect::<String>())
+            }
+        }
+        Err(err) if err.code() == ErrorCode::UnbornBranch => {
+            let head_ref = repo
+                .find_reference("HEAD")
+                .map_err(|err| format!("git branch failed: {err}"))?;
+            head_ref
+                .symbolic_target()
+                .ok()
+                .flatten()
+                .map(|target| target.strip_prefix("refs/heads/").unwrap_or(target).to_string())
+        }
+        Err(err) => return Err(format!("git branch failed: {err}")),
+    };
+    Ok(json!({ "branch": branch }))
+}
+
 pub(crate) fn op_git_top_level(req: &Value) -> Result<Value, String> {
     let root = PathBuf::from(s(req, "root")?);
     // Not-a-repo stays a null root so callers can distinguish absence from
@@ -578,5 +620,44 @@ mod tests {
                 { "name": "upstream", "url": "https://github.com/org/upstream.git" },
             ])
         );
+    }
+
+    #[test]
+    fn git_branch_reports_branch_unborn_detached_and_non_repo() {
+        let non_repo = TestTempDir::new("git-branch-non-repo");
+        let missing = super::op_git_branch(&json!({ "root": non_repo.path() }))
+            .expect("non-repo returns null");
+        assert_eq!(missing["branch"], serde_json::Value::Null);
+
+        let fixture = TestTempDir::new("git-branch-repo");
+        let root = fixture.path();
+        let repo = Repository::init(root).expect("init repo");
+        let unborn = super::op_git_branch(&json!({ "root": root })).expect("unborn repo");
+        let unborn_name = unborn["branch"].as_str().expect("unborn branch name");
+        assert!(!unborn_name.is_empty());
+
+        fs::write(root.join("README.md"), "hi\n").expect("write file");
+        let mut index = repo.index().expect("index");
+        index
+            .add_path(Path::new("README.md"))
+            .expect("add readme");
+        let tree_id = index.write_tree().expect("write tree");
+        let tree = repo.find_tree(tree_id).expect("find tree");
+        let sig = git2::Signature::now("Termina", "dev@termina.local").expect("sig");
+        let oid = repo
+            .commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .expect("commit");
+        let commit = repo.find_commit(oid).expect("find commit");
+        repo.branch("feat/mineral-ui", &commit, true)
+            .expect("create branch");
+        repo.set_head("refs/heads/feat/mineral-ui")
+            .expect("switch head");
+        let switched = super::op_git_branch(&json!({ "root": root })).expect("switched branch");
+        assert_eq!(switched["branch"], json!("feat/mineral-ui"));
+
+        repo.set_head_detached(oid).expect("detach head");
+        let detached = super::op_git_branch(&json!({ "root": root })).expect("detached head");
+        let expected_prefix: String = oid.to_string().chars().take(7).collect();
+        assert_eq!(detached["branch"], json!(expected_prefix));
     }
 }

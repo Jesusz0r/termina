@@ -15,6 +15,15 @@ type EditorWindow = Window & { __editorMgr: {
   flushDrafts(): Promise<boolean>;
 } };
 
+async function openExplorer(page: Page) {
+  const explorer = page.locator("#explorer");
+  if (!(await explorer.isVisible())) {
+    await page.locator("#btn-topbar-explorer").click();
+  }
+  await expect(explorer).toBeVisible();
+  return explorer;
+}
+
 async function activeProject(page: Page) {
   const active = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active);
   expect(active).toBeTruthy();
@@ -42,6 +51,7 @@ test("keyboard task search distinguishes same-name background projects and prese
   const first = await seedProject(page, projectRoot, runRoot, 1);
   const second = await seedProject(page, projectRoot, runRoot, 2);
   expect(basename(first.project.cwd)).toBe(basename(second.project.cwd));
+  await openExplorer(page);
   await page.locator("#explorer-tree .explorer-row").filter({ hasText: "greeting.ts" }).dblclick();
   // Explorer opening is asynchronous (including the draft claim). Await the
   // canonical pending open before editing, rather than modifying its old model.
@@ -82,7 +92,7 @@ test("keyboard task search distinguishes same-name background projects and prese
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(modal).toBeHidden();
-  await expect(page.locator("#attention-view")).toBeVisible();
+  await expect(page.locator("#btn-topbar-attention")).toBeVisible();
   await expect(page.locator("#project-work-inspector, #project-details")).toHaveCount(0);
   await expect.poll(() => page.evaluate((id) => (window as unknown as {
     __panes: Map<string, { tabEl: HTMLElement }>;
@@ -118,7 +128,8 @@ test("project result activates the canonical project, rail, editor and terminal 
   await expect(modal).toBeHidden({ timeout: 30_000 });
   await expect.poll(() => activeProject(page).then((project) => project.id)).toBe(first.project.id);
   await expect(page.locator(`#project-tabs .project-tab[data-project-id="${first.project.id}"] .project-select`)).toHaveAttribute("aria-current", "page");
-  await expect(page.locator("#attention-view")).toBeVisible();
+  await expect(page.locator("#btn-topbar-attention")).toBeVisible();
+  await openExplorer(page);
   await page.locator("#explorer-tree .explorer-row").filter({ hasText: "greeting.ts" }).dblclick();
   await expect.poll(() => page.evaluate(() => (window as unknown as EditorWindow).__editorMgr.editor.getModel()?.getValue())).toBe("// first project source\n");
   const overview = await page.evaluate(() => window.termina.getWorkOverview());
@@ -158,7 +169,7 @@ test("duplicate task text selects the exact plan owner without executing tasks o
   });
   try {
     await exact.click();
-    await expect(page.locator("#attention-view")).toBeVisible();
+    await expect(page.locator("#btn-topbar-attention")).toBeVisible();
     await expect(page.locator("#project-work-inspector, #project-details")).toHaveCount(0);
     await expect.poll(() => page.evaluate((id) => (window as unknown as {
       __panes: Map<string, { tabEl: HTMLElement }>;
@@ -260,7 +271,7 @@ test("a closed pending task is refused after a held genuine overview response", 
     await expect(modal).toBeVisible();
     await expect(modal.locator(".search-status")).toContainText(/changed|closed|unavailable/i);
     await expect(page.locator("#project-work-inspector, #project-details")).toHaveCount(0);
-    await expect(page.locator("#attention-view")).toBeVisible();
+    await expect(page.locator("#btn-topbar-attention")).toBeVisible();
     expect((await activeProject(page)).id).toBe(current.project.id);
     expect(await terminalIdentities(page)).toEqual(identities.filter((terminal) => !target.owners.includes(terminal.id)));
     await modal.locator(".search-input").fill("test-project");

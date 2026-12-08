@@ -76,9 +76,9 @@ mod repo;
 #[cfg(test)]
 mod test_fixture;
 use repo::{
-    op_git_check_ignored, op_git_common_dir, op_git_head, op_git_object_format, op_git_remotes,
-    op_git_top_level, op_ls_ignored, op_ls_tracked, op_repo_diff, op_repo_file, op_repo_log,
-    op_repo_status, op_repo_tree,
+    op_git_branch, op_git_check_ignored, op_git_common_dir, op_git_head, op_git_object_format,
+    op_git_remotes, op_git_top_level, op_ls_ignored, op_ls_tracked, op_repo_diff, op_repo_file,
+    op_repo_log, op_repo_status, op_repo_tree,
 };
 
 /// The default capture budgets (WORLDLINES section 9).
@@ -201,6 +201,7 @@ fn dispatch(op: &str, req: &Value) -> Result<Value, String> {
         "promotion-bound-rename" => op_promotion_bound_rename(req),
         "unref" => op_unref(req),
         "git-head" => op_git_head(req),
+        "git-branch" => op_git_branch(req),
         "git-top-level" => op_git_top_level(req),
         "git-common-dir" => op_git_common_dir(req),
         "git-object-format" => op_git_object_format(req),

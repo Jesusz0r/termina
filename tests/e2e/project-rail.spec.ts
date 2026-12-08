@@ -15,7 +15,12 @@ test("the project rail navigates exact same-name roots while native Attention st
   expect(basename(first.project.cwd)).toBe(basename(second.project.cwd));
   expect(first.project.cwd).not.toBe(second.project.cwd);
   const rail = page.locator("#project-tabs");
-  const attention = page.locator("#project-bar #attention-view");
+  await expect(page.locator("#project-bar #attention-view")).toHaveCount(0);
+  const attentionPill = page.locator("#btn-topbar-attention");
+  await expect(attentionPill).toBeVisible();
+  await expect(attentionPill.locator("#topbar-attention-count")).toHaveText("0");
+  await attentionPill.click();
+  const attention = page.locator("#attention-view");
   const heading = attention.locator("#attention-heading");
   await expect(attention).toBeVisible();
   await expect(attention.getByRole("button", { name: /^Refresh$/, includeHidden: true })).toHaveCount(0);
@@ -26,12 +31,9 @@ test("the project rail navigates exact same-name roots while native Attention st
   await expect(heading).toHaveAttribute("aria-label", "Attention across all projects: 0 recorded items");
   for (const attribute of ["role", "aria-expanded", "aria-controls"]) expect(await heading.getAttribute(attribute)).toBeNull();
   expect(await heading.getAttribute("tabindex")).toBe("-1");
-  await expect(page.getByRole("button", { name: /^Attention(?:\s|$)/, includeHidden: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Close attention", exact: true, includeHidden: true })).toHaveCount(0);
-  expect(await attention.evaluate((element) => {
-    const projects = element.parentElement!.querySelector(":scope > .project-rail-heading")!;
-    return Boolean(element.compareDocumentPosition(projects) & Node.DOCUMENT_POSITION_FOLLOWING);
-  })).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(attention).toBeHidden();
   const row = (id: string) => rail.locator(`.project-tab[data-project-id="${id}"]`);
   const select = (id: string) => row(id).locator(".project-select");
   for (const project of [first.project, second.project]) {
@@ -56,6 +58,7 @@ test("the project rail navigates exact same-name roots while native Attention st
   await expect.poll(() => activeProject(page).then((project) => project.cwd)).toBe(second.project.cwd);
   await expect(select(second.project.id)).toHaveAttribute("aria-current", "page");
   await expect(rail.locator('.project-select[aria-current="page"]')).toHaveCount(1);
+  await attentionPill.click();
   await expect(attention).toBeVisible();
   const beforeHeadingClick = await activeProject(page);
   const identities = () => page.evaluate(async () => (await window.termina.getInstances())
@@ -69,6 +72,7 @@ test("the project rail navigates exact same-name roots while native Attention st
   await expect(row(first.project.id).locator(".project-attention")).toHaveText("1 attention");
   await expect(row(first.project.id).locator(".project-working")).toHaveText("0 working");
   await expect(row(second.project.id).locator(".project-attention")).toHaveText("0 attention");
+  await expect(attentionPill.locator("#topbar-attention-count")).toHaveText("1");
   await expect(heading.locator(".attention-count")).toHaveText("1");
   const overview = await page.evaluate(() => window.termina.getWorkOverview());
   expect(overview.items).toHaveLength(1);
@@ -82,7 +86,9 @@ test("the project rail navigates exact same-name roots while native Attention st
   await expect(select(first.project.id)).toHaveAttribute("aria-current", "page");
   await expect(rail.locator('.project-select[aria-current="page"]')).toHaveCount(1);
   await select(second.project.id).click();
-  await expect.poll(() => activeProject(page).then((project) => project.id)).toBe(second.project.id);
+  await expect.poll(() => activeProject(page).then((project) => project.cwd)).toBe(second.project.cwd);
+  await expect(attention).toBeHidden();
+  await attentionPill.click();
   await expect(attention).toBeVisible();
   const item = overview.items[0]!;
   expect(item.terminalId).toBe(first.owners[0]);
@@ -90,7 +96,8 @@ test("the project rail navigates exact same-name roots while native Attention st
   expect(canonicalReport).toContain("FAILED (exit code 7)");
   await page.locator(`#attention-list .attention-item[data-id="${item.id}"] .attention-inspect`).click();
   await expect.poll(() => activeProject(page).then((project) => project.id)).toBe(first.project.id);
-  await expect(attention).toBeVisible();
+  await expect(attention).toBeHidden();
+  await expect(attentionPill.locator("#topbar-attention-count")).toHaveText("1");
   await expect(heading.locator(".attention-count")).toHaveText("1");
   await expect.poll(() => page.locator(".checks-report").textContent()).toBe(canonicalReport);
   await expect(page.locator(".checks-context")).toContainText(first.owners[0]!);
@@ -105,6 +112,7 @@ test("the project rail navigates exact same-name roots while native Attention st
     .then((instances) => instances.find((instance) => instance.id === id)?.verify?.state), first.owners[0]!)).toBe("pass");
   await expect(row(first.project.id).locator(".project-attention")).toHaveText("0 attention");
   await expect(row(first.project.id).locator(".project-working")).toHaveText("0 working");
+  await expect(attentionPill.locator("#topbar-attention-count")).toHaveText("0");
   await expect(heading.locator(".attention-count")).toHaveText("0");
   await expect(heading).toHaveAttribute("aria-label", "Attention across all projects: 0 recorded items");
   await expect(page.locator("#attention-list .attention-item")).toHaveCount(0);

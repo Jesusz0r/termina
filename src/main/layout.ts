@@ -10,10 +10,8 @@ type WorkPane = "terminal" | "editor";
 const SPLIT_LAYOUTS = ["terminal-left", "terminal-right", "terminal-top", "terminal-bottom"] as const;
 export const DEFAULT_LAYOUT: Layout = "terminal-left";
 const LAYOUT_KEY = "termina.layout";
-const EXPLORER_KEY = "termina.explorer";
 const MODIFIED_KEY = "termina.modified";
 const MODIFIED_HEIGHT_KEY = "termina.modifiedHeight";
-const WORKPANE_KEY = "termina.workpane";
 const PANE_MIN_ICON = "–";
 const PANE_MAX_ICON = "□";
 const EXPLORER_GRAB_PX = 8;
@@ -98,8 +96,8 @@ export function createLayout(bindings: LayoutBindings): {
     btnMinEditor,
   } = bindings.elements;
 
-  let explorerMinimized = false;
-  let minimizedWork: WorkPane | null = null;
+  let explorerMinimized = true;
+  let minimizedWork: WorkPane | null = "editor";
   let lastSplitLayout: Layout = DEFAULT_LAYOUT;
   /** The user's split-divider ratio, stashed while a work pane is minimized
    *  and re-applied on restore. The minimize takeover needs the inline sizes
@@ -189,7 +187,6 @@ export function createLayout(bindings: LayoutBindings): {
 
   function setExplorerMinimized(minimized: boolean): void {
     explorerMinimized = minimized;
-    localStorage.setItem(EXPLORER_KEY, minimized ? "0" : "1");
     applyExplorerMinimized();
     fitPanes();
   }
@@ -203,8 +200,6 @@ export function createLayout(bindings: LayoutBindings): {
 
   function setMinimizedWork(pane: WorkPane | null): void {
     minimizedWork = pane;
-    if (pane) localStorage.setItem(WORKPANE_KEY, pane);
-    else localStorage.removeItem(WORKPANE_KEY);
     if (pane) stashSplitSizes();
     applyWorkMinimized();
     clearSplitSizes();
@@ -280,8 +275,12 @@ export function createLayout(bindings: LayoutBindings): {
   }
 
   function toggleExplorer(): void {
-    if (isFullscreenLayout()) exitFullscreen();
-    else setExplorerMinimized(!explorerMinimized);
+    if (isFullscreenLayout()) {
+      exitFullscreen();
+      if (explorerMinimized) setExplorerMinimized(false);
+    } else {
+      setExplorerMinimized(!explorerMinimized);
+    }
   }
 
   function toggleModified(): void {
@@ -300,6 +299,7 @@ export function createLayout(bindings: LayoutBindings): {
     event.stopPropagation();
     if (isFullscreenLayout()) {
       exitFullscreen();
+      if (explorerMinimized) setExplorerMinimized(false);
       return;
     }
     setExplorerMinimized(!explorerMinimized);
@@ -323,6 +323,7 @@ export function createLayout(bindings: LayoutBindings): {
     if (workPaneCollapsed()) return;
     e.preventDefault();
     dragging = true;
+    divider.classList.add("dragging");
     suppressNativeDrag(true);
     document.body.style.cursor = isColumnLayout() ? "row-resize" : "col-resize";
     bindings.onOverlayDragChange?.(true);
@@ -345,6 +346,7 @@ export function createLayout(bindings: LayoutBindings): {
   const onSplitUp = (): void => {
     if (!dragging) return;
     dragging = false;
+    divider.classList.remove("dragging");
     suppressNativeDrag(false);
     document.body.style.cursor = "";
     bindings.onOverlayDragChange?.(false);
@@ -357,6 +359,7 @@ export function createLayout(bindings: LayoutBindings): {
   function finishExplorerDrag(): void {
     const wasExploring = exploring;
     exploring = false;
+    explorerDividerEl.classList.remove("dragging");
     suppressNativeDrag(false);
     document.body.style.cursor = "";
     if (wasExploring) bindings.onOverlayDragChange?.(false);
@@ -376,6 +379,7 @@ export function createLayout(bindings: LayoutBindings): {
     e.preventDefault();
     e.stopPropagation();
     exploring = true;
+    explorerDividerEl.classList.add("dragging");
     suppressNativeDrag(true);
     document.body.style.cursor = "col-resize";
     bindings.onOverlayDragChange?.(true);
@@ -385,6 +389,7 @@ export function createLayout(bindings: LayoutBindings): {
     if (explorerMinimized) return;
     e.preventDefault();
     exploring = true;
+    explorerDividerEl.classList.add("dragging");
     suppressNativeDrag(true);
     document.body.style.cursor = "col-resize";
     bindings.onOverlayDragChange?.(true);
@@ -522,12 +527,10 @@ export function createLayout(bindings: LayoutBindings): {
 
   function restore(): void {
     const layout = parseLayout(localStorage.getItem(LAYOUT_KEY));
-    explorerMinimized = localStorage.getItem(EXPLORER_KEY) === "0";
-    const storedWork = localStorage.getItem(WORKPANE_KEY);
-    minimizedWork = storedWork === "terminal" || storedWork === "editor" ? storedWork : null;
+    explorerMinimized = true;
+    minimizedWork = bindings.editorOccupied() ? null : "editor";
     if (isSplitLayout(layout)) lastSplitLayout = layout;
     applyLayout(layout);
-    if (minimizedWork !== "editor" && !bindings.editorOccupied()) syncEditorMinimizedForProject();
     if (localStorage.getItem(MODIFIED_KEY) === "0") setModifiedVisible(false);
     restoreModifiedListHeight();
   }

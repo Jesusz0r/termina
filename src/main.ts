@@ -375,6 +375,10 @@ function setActiveProject(projectId: string | null): void {
     }
   }
   projectRail.setActive(activeProjectId);
+  topbarProjectName.textContent = view ? (pathBasename(view.cwd) || view.cwd) : "Termina";
+  paintTopbarProjectMeta(view);
+  void refreshTopbarBranch(view?.id ?? null);
+  topbarProjectPill.title = view ? view.cwd : "No project open";
   placeEditorToggle(activeProjectId);
   syncPaneVisibility();
   syncExplorerChanged();
@@ -526,6 +530,49 @@ const verifyBadge = document.getElementById("verify-badge")!;
 const statusCwd = document.getElementById("status-cwd")!;
 const statusState = document.getElementById("status-state")!;
 const statusUsage = document.getElementById("status-usage")!;
+const topbarProjectPill = document.getElementById("topbar-project-pill")!;
+const topbarProjectName = document.getElementById("topbar-project-name")!;
+const topbarProjectMeta = document.getElementById("topbar-project-meta")!;
+const branchByRoot = new Map<string, string | null>();
+let branchReqSeq = 0;
+
+function paintTopbarProjectMeta(view: ProjectView | undefined): void {
+  if (!view) {
+    topbarProjectMeta.textContent = "no project";
+    topbarProjectMeta.hidden = false;
+    return;
+  }
+  const isWorldline = view.workspace.root !== view.cwd;
+  const cached = branchByRoot.get(view.workspace.root);
+  if (isWorldline) {
+    topbarProjectMeta.textContent = cached ? `${cached} · ${pathBasename(view.workspace.root)}` : pathBasename(view.workspace.root);
+    topbarProjectMeta.hidden = false;
+  } else if (cached) {
+    topbarProjectMeta.textContent = cached;
+    topbarProjectMeta.hidden = false;
+  } else {
+    topbarProjectMeta.textContent = "";
+    topbarProjectMeta.hidden = true;
+  }
+}
+
+function refreshTopbarBranch(projectId = activeProjectId): void {
+  const view = projectId ? projectViews.get(projectId) : undefined;
+  if (!view) return;
+  const seq = ++branchReqSeq;
+  const root = view.workspace.root;
+  void window.termina.projectBranch(view.id).then((branch) => {
+    branchByRoot.set(root, branch);
+    if (seq !== branchReqSeq || activeProjectId !== view.id) return;
+    paintTopbarProjectMeta(projectViews.get(view.id));
+  }).catch(() => undefined);
+}
+
+window.addEventListener("focus", () => { refreshTopbarBranch(); });
+window.setInterval(() => {
+  if (!document.hidden && activeProjectId) refreshTopbarBranch();
+}, 5000);
+const btnTopbarExplorer = document.getElementById("btn-topbar-explorer") as HTMLButtonElement;
 const btnAppUpdate = document.getElementById("btn-app-update") as HTMLButtonElement;
 const modifiedList = document.getElementById("modified-list")!;
 const modifiedPanel = document.getElementById("modified-panel")!;
@@ -665,8 +712,9 @@ function focusWorkContext(projectId: string, action: WorkSummaryAction | null): 
   else pane?.view.focus();
 }
 
+const attentionViewEl = document.getElementById("attention-view")!;
 const attentionView = createAttentionView({
-  element: document.getElementById("attention-view")!,
+  element: attentionViewEl,
   heading: document.getElementById("attention-heading")!,
   bridge: window.termina,
   onOverview: (overview) => { projectRail.setOverview(overview); quickOpen.setWorkOverview(overview); },
@@ -676,7 +724,10 @@ const attentionView = createAttentionView({
     layout.revealTerminal();
     return true;
   },
-  onReveal: focusWorkContext,
+  onReveal: (projectId, action) => {
+    focusWorkContext(projectId, action);
+    if (!attentionViewEl.hidden) setAttentionPopoverOpen(false);
+  },
   onInspect: async (result, isCurrent) => {
     if (!isCurrent()) return false;
     const activated = await activateProjectContext(result.folder.projectId, {
@@ -692,6 +743,65 @@ const attentionView = createAttentionView({
     return navigateWorkAction(result.action, result.folder.projectId);
   },
 });
+// The topbar Attention pill mirrors the canonical count the Attention view
+// renders. It never computes work counts of its own.
+const attentionCountEl = document.querySelector<HTMLElement>("#attention-heading .attention-count");
+const topbarAttention = document.getElementById("btn-topbar-attention") as HTMLButtonElement;
+const topbarAttentionCount = document.getElementById("topbar-attention-count")!;
+function syncTopbarAttention(): void {
+  const raw = attentionCountEl?.textContent?.trim() ?? "…";
+  const count = Number.parseInt(raw, 10);
+  const known = Number.isFinite(count);
+  topbarAttentionCount.textContent = known ? String(count) : raw;
+  topbarAttention.classList.toggle("has-attention", known && count > 0);
+  topbarAttention.classList.toggle("clear", known && count === 0);
+  topbarAttention.classList.toggle("unknown", !known);
+  topbarAttention.setAttribute("aria-label", known
+    ? `Open attention queue: ${count} item${count === 1 ? "" : "s"}`
+    : "Open attention queue: loading");
+}
+const topbarAttentionObserver = attentionCountEl
+  ? new MutationObserver(syncTopbarAttention)
+  : null;
+topbarAttentionObserver?.observe(attentionCountEl!, { childList: true, characterData: true, subtree: true });
+syncTopbarAttention();
+
+function setAttentionPopoverOpen(open: boolean, options?: { restoreFocus?: boolean }): void {
+  attentionViewEl.hidden = !open;
+  topbarAttention.setAttribute("aria-expanded", String(open));
+  topbarAttention.classList.toggle("open", open);
+  setSuspensionReason("attention-popover", open);
+  if (open) {
+    attentionView.focus();
+  } else if (options?.restoreFocus) {
+    topbarAttention.focus();
+  }
+}
+
+topbarAttention.addEventListener("click", () => {
+  setAttentionPopoverOpen(attentionViewEl.hidden);
+});
+
+const onAttentionPointerDown = (e: PointerEvent): void => {
+  if (attentionViewEl.hidden) return;
+  const target = e.target as Node | null;
+  if (target && (attentionViewEl.contains(target) || topbarAttention.contains(target))) return;
+  setAttentionPopoverOpen(false);
+};
+const onAttentionKeyDown = (e: KeyboardEvent): void => {
+  if (e.key !== "Escape" || attentionViewEl.hidden) return;
+  const inPopover = e.target instanceof Node && attentionViewEl.contains(e.target);
+  const modalRoot = document.getElementById("modal-root");
+  const modalOpen = modalRoot !== null
+    && [...modalRoot.children].some((el) => (el as HTMLElement).style.display !== "none");
+  if (!inPopover && modalOpen) return;
+  e.preventDefault();
+  attentionView.cancelNavigation();
+  setAttentionPopoverOpen(false, { restoreFocus: true });
+};
+document.addEventListener("pointerdown", onAttentionPointerDown);
+document.addEventListener("keydown", onAttentionKeyDown, true);
+
 // A clicked native attention notification resolves in main and asks this
 // document to reveal the same target the Attention view would navigate to.
 let workRevealSeq = 0;
@@ -715,7 +825,15 @@ window.termina.onWorkReveal(({ folder, action }) => {
     if (opened && isCurrent()) focusWorkContext(folder.projectId, action);
   })();
 });
-window.addEventListener("unload", () => { checksPanel.dispose(); attentionView.dispose(); projectRail.dispose(); terminalEmpty.dispose(); }, { once: true });
+window.addEventListener("unload", () => {
+  document.removeEventListener("pointerdown", onAttentionPointerDown);
+  document.removeEventListener("keydown", onAttentionKeyDown, true);
+  topbarAttentionObserver?.disconnect();
+  checksPanel.dispose();
+  attentionView.dispose();
+  projectRail.dispose();
+  terminalEmpty.dispose();
+}, { once: true });
 let worldlineHydrationEpoch = 0;
 let worldlineHydrationTombstones: Set<string> | null = null;
 
@@ -1918,11 +2036,7 @@ verifyBadge.addEventListener("click", () => {
 function editorPaneOccupied(): boolean {
   if (reviewView?.isVisible === true) return true;
   if (activeProjectId) {
-    const view = projectViews.get(activeProjectId);
-    if (view?.editorMgr?.hasOpenTabs() === true) return true;
-    // Same gate as EditorManager.syncEmptyState: keep the empty pane so
-    // `.empty-login` is not auto-collapsed after Open folder.
-    return view?.needsLogin === true;
+    return projectViews.get(activeProjectId)?.editorMgr?.hasOpenTabs() === true;
   }
   return baseEditorInstance?.hasOpenTabs() === true;
 }
@@ -2155,7 +2269,7 @@ commands.register("toggle-thinking", () => {
     prefs.apply({ next: saved, persist: false, activateShortcuts: false });
   }).catch(() => toast("Could not save settings", "error"));
 });
-commands.register("import-github", () => {
+function openGithubIntake(initialRef?: string): void {
   if (!activeProjectId) {
     toast("Open a project first", "warning");
     return;
@@ -2163,6 +2277,7 @@ commands.register("import-github", () => {
   showGithubIntakeModal({
     projectId: activeProjectId,
     terminalId: activeId,
+    initialRef,
     onDone: (result) => {
       layout.revealTerminal();
       void activatePane(result.terminalId);
@@ -2172,7 +2287,9 @@ commands.register("import-github", () => {
       }
     },
   });
-});
+}
+
+commands.register("import-github", () => openGithubIntake());
 commands.register("next-project", () => cycleProjects(1));
 commands.register("previous-project", () => cycleProjects(-1));
 commands.register("terminal-find", () => {
@@ -2303,6 +2420,18 @@ window.addEventListener(
     // A visible modal owns the keyboard. Hidden search backdrops stay mounted
     // with display:none and must not block shortcuts.
     if (prefs.settingsView.isOpen || searchModalOpen()) return;
+    // Cmd/Ctrl + 1..9 jumps between open projects in rail order. The menu
+    // keeps its own Ctrl accelerators; this path also covers Cmd on macOS.
+    // Inputs and a focused core TUI keep the chord for themselves.
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (isCoreTerminalFocused()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      activateProjectByIndex(Number(e.code.slice(5)) - 1);
+      return;
+    }
     const computed = shortcutForEvent(e);
     if (!computed) return;
     const target = normalizeShortcut(computed);
@@ -2370,7 +2499,7 @@ commands.register("open-web-preview", () => {
   });
 });
 document.getElementById("btn-open-preview")?.addEventListener("click", () => commands.execute("open-web-preview"));
-commands.register("attention", () => attentionView.focus());
+commands.register("attention", () => setAttentionPopoverOpen(true));
 commands.register("session-search", () => sessionSearch.open());
 quickOpen.bind({
   // An explicit modal pick is a direct gesture: take editor focus so the
@@ -2381,18 +2510,58 @@ quickOpen.bind({
       void explorer.reveal(relPath);
     }),
   onOpenContentHit: (relPath, line, column) => openContentHit(relPath, line, column),
-  onContentResults: (pattern, hits, truncated, error) => explorer.showContentResults(pattern, hits, truncated, error),
+  onContentResults: (pattern, hits, truncated, error) => {
+    explorer.showContentResults(pattern, hits, truncated, error);
+    if (hits.length > 0 || Boolean(error)) layout.setExplorerMinimized(false);
+  },
   contentGeneration: () => explorer.contentGeneration(),
   onExecuteCommand: (command) => commands.execute(command),
   onOpenWork: (target, isCurrent) => attentionView.revealWork(target, isCurrent),
+  onOpenGithub: (ref) => openGithubIntake(ref),
   getShortcut: (command) => prefs.current.shortcuts[command] ?? "",
 });
 commands.register("quick-open", () => quickOpen.open("files"));
 commands.register("content-search", () => quickOpen.open("content"));
-commands.register("command-palette", () => quickOpen.open("actions"));
+commands.register("command-palette", () => quickOpen.open("all"));
 
 // Settings
 commands.register("open-settings", () => prefs.openSettings());
+
+// ---- top command bar ----
+applyEmptyStateShortcutHints(document.getElementById("topbar")!);
+document.getElementById("btn-topbar-omnibar")?.addEventListener("click", () => quickOpen.open("all"));
+const btnTopbarEditor = document.getElementById("btn-topbar-editor") as HTMLButtonElement | null;
+function syncTopbarEditor(): void {
+  if (!btnTopbarEditor) return;
+  const open = !rightPaneEl.classList.contains("minimized") && !layout.isFullscreenLayout();
+  btnTopbarEditor.classList.toggle("active", open);
+  btnTopbarEditor.setAttribute("aria-pressed", String(open));
+}
+btnTopbarEditor?.addEventListener("click", () => layout.requestMinimize("editor"));
+document.getElementById("btn-topbar-settings")?.addEventListener("click", () => commands.execute("open-settings"));
+function syncTopbarExplorer(): void {
+  const open = !explorerEl.classList.contains("minimized") && !layout.isFullscreenLayout();
+  btnTopbarExplorer.classList.toggle("active", open);
+  btnTopbarExplorer.setAttribute("aria-pressed", String(open));
+}
+btnTopbarExplorer.addEventListener("click", () => commands.execute("toggle-explorer"));
+const mainSplitEl = document.getElementById("main-split");
+const topbarExplorerObserver = new MutationObserver(syncTopbarExplorer);
+topbarExplorerObserver.observe(explorerEl, { attributes: true, attributeFilter: ["class"] });
+const topbarEditorObserver = new MutationObserver(syncTopbarEditor);
+topbarEditorObserver.observe(rightPaneEl, { attributes: true, attributeFilter: ["class"] });
+const topbarSplitObserver = new MutationObserver(() => {
+  syncTopbarExplorer();
+  syncTopbarEditor();
+});
+if (mainSplitEl) topbarSplitObserver.observe(mainSplitEl, { attributes: true, attributeFilter: ["class"] });
+syncTopbarExplorer();
+syncTopbarEditor();
+window.addEventListener("unload", () => {
+  topbarExplorerObserver.disconnect();
+  topbarEditorObserver.disconnect();
+  topbarSplitObserver.disconnect();
+}, { once: true });
 
 window.termina.onMenuCommand((cmd) => {
   commands.execute(cmd.command);
@@ -2664,6 +2833,7 @@ window.termina.onBusy(({ instanceId, busy }) => {
       renderStatus,
     },
   );
+  if (!busy) refreshTopbarBranch();
 });
 
 window.termina.onAgentStatus(({ terminalId, model, thinkingLevel, usage }) => {

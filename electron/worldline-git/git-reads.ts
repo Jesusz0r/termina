@@ -112,6 +112,16 @@ export async function gitHead(root: string): Promise<string | null> {
 }
 
 
+/** Convenience: the current Git branch name (or short detached OID), or null outside a repo. */
+export async function gitBranch(root: string): Promise<string | null> {
+  const res = (await coreClient.request({ op: "git-branch", root })) as { branch?: unknown };
+  if (res?.branch !== null && typeof res?.branch !== "string") {
+    throw new Error("git-branch returned an invalid payload");
+  }
+  return res.branch;
+}
+
+
 /** Convenience: the object format of a repository. */
 export async function gitObjectFormat(root: string): Promise<"sha1" | "sha256"> {
   const res = (await coreClient.request({ op: "git-object-format", root })) as { format: "sha1" | "sha256" };

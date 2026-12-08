@@ -12,10 +12,10 @@ import type { ThemeId } from "../shared/types.js";
 
 /** Native window fill for each ThemeId. */
 export const APP_WINDOW_BACKGROUNDS: Record<ThemeId, string> = {
-  dark: "#1e1e1e",
-  light: "#f6f8fa",
+  dark: "#0b0d11",
+  light: "#e8ecf2",
   "high-contrast": "#000000",
-  atom: "#282c34",
+  atom: "#080b10",
 };
 
 type AppWindowOptionsInput = {

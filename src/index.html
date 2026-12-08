@@ -15,8 +15,8 @@
         margin: 0;
         padding: 0;
         height: 100%;
-        background: #1e1e1e;
-        color: #d4d4d4;
+        background: var(--chassis, #07080b);
+        color: var(--text, #edf1f7);
       }
       .brand-sprite {
         position: absolute;
@@ -29,38 +29,116 @@
         inset: 0;
         z-index: 9999;
         display: flex;
-        flex-direction: column;
         align-items: center;
         justify-content: center;
+        background-color: var(--chassis, #07080b);
+        background-image: radial-gradient(
+          520px 320px at 50% 46%,
+          color-mix(in srgb, var(--accent, #e8a849) 8%, transparent),
+          transparent 72%
+        );
+        color: var(--text, #edf1f7);
+        font-family: var(--font-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif);
+      }
+      .splash-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
         gap: 14px;
-        background: #0b0d09;
-        color: #edf2e2;
-        font-family: "Departure Mono", ui-monospace, "SF Mono", Menlo, monospace;
+        width: 264px;
+        padding: 26px 24px 20px;
+        border-radius: 14px;
+        background: var(--bg-panel, #11141a);
+        border: 1px solid var(--border, #252b36);
+        box-shadow:
+          var(--rim, inset 0 1px 0 rgba(255, 255, 255, 0.045)),
+          var(--shadow-float, 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06));
+      }
+      .splash-emblem {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 52px;
+        height: 52px;
+        border-radius: 12px;
+        background: var(--bg-raised, #171b23);
+        border: 1px solid color-mix(in srgb, var(--accent, #e8a849) 28%, var(--border, #252b36));
+        box-shadow:
+          var(--rim, inset 0 1px 0 rgba(255, 255, 255, 0.06)),
+          0 0 24px color-mix(in srgb, var(--accent, #e8a849) 14%, transparent);
       }
       #splash .brand-mark {
-        width: 72px;
-        height: 72px;
-        color: #b8f04a;
+        width: 32px;
+        height: 32px;
+        color: var(--accent, #e8a849);
+      }
+      .splash-title {
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        color: var(--text, #edf1f7);
+        line-height: 1.2;
+      }
+      .splash-track {
+        position: relative;
+        width: 100%;
+        height: 2px;
+        border-radius: 999px;
+        background: var(--border, #252b36);
+        overflow: hidden;
+      }
+      .splash-bar {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 42%;
+        border-radius: 999px;
+        background: var(--accent, #e8a849);
+        box-shadow: 0 0 10px color-mix(in srgb, var(--accent, #e8a849) 60%, transparent);
+        animation: splash-sweep 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @keyframes splash-sweep {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(250%);
+        }
       }
       #splash .pulse {
-        width: 8px;
-        height: 8px;
+        width: 6px;
+        height: 6px;
         border-radius: 50%;
-        background: #b8f04a;
-        animation: splash-pulse 1.2s ease-in-out infinite;
+        background: var(--accent, #e8a849);
+        box-shadow: 0 0 8px color-mix(in srgb, var(--accent, #e8a849) 55%, transparent);
+        animation: splash-pulse 1.4s ease-in-out infinite;
       }
       @keyframes splash-pulse {
         0%,
         100% {
-          opacity: 0.3;
+          opacity: 0.35;
         }
         50% {
           opacity: 1;
         }
       }
       #splash .hint {
-        font-size: 12px;
-        color: #9aa78c;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-family: var(--font-mono, "Departure Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+        font-size: 10.5px;
+        letter-spacing: 0.04em;
+        color: var(--text-dim, #9aa4b6);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash .pulse {
+          animation: none;
+        }
+        .splash-bar {
+          animation: none;
+          left: 50%;
+          transform: translateX(-50%);
+        }
       }
     </style>
   </head>
@@ -82,43 +160,80 @@
         </g>
       </symbol>
     </svg>
-    <div id="splash">
-      <svg class="brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#termina-mark" /></svg>
-      <div class="pulse"></div>
-      <div class="hint">starting…</div>
+    <div id="splash" role="status" aria-live="polite">
+      <div class="splash-card">
+        <div class="splash-emblem">
+          <svg class="brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#termina-mark" /></svg>
+        </div>
+        <div class="splash-title">Termina</div>
+        <div class="splash-track" aria-hidden="true"><div class="splash-bar"></div></div>
+        <div class="hint"><span class="pulse" aria-hidden="true"></span><span>Starting workspace…</span></div>
+      </div>
     </div>
     <div id="app">
+      <header id="topbar">
+        <div class="topbar-cluster topbar-left">
+          <button type="button" id="btn-topbar-explorer" class="topbar-btn" title="Toggle Files (Cmd+B)" aria-label="Toggle files" aria-pressed="false">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+          </button>
+          <div id="topbar-project-pill" class="project-pill" title="Active project">
+            <svg class="brand-mark-mini" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#termina-mark" /></svg>
+            <span id="topbar-project-name">Termina</span>
+            <span id="topbar-project-meta" class="branch-tag">no project</span>
+          </div>
+        </div>
+        <button type="button" id="btn-topbar-omnibar" class="omnibar" title="Search files, commands, or paste GitHub Issue / PR URL">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span class="omnibar-placeholder">Search files, run command, or GitHub Issue / PR…</span>
+          <kbd><span data-shortcut-mod>⌘</span>K</kbd>
+        </button>
+        <div class="topbar-cluster topbar-right">
+          <button type="button" id="btn-topbar-attention" class="attention-pill" title="Open Attention" aria-controls="attention-view" aria-expanded="false" aria-label="Open attention queue">
+            <span class="attention-dot" aria-hidden="true"></span>
+            <span class="attention-pill-label">Attention</span>
+            <span id="topbar-attention-count" class="attention-pill-count" aria-hidden="true">…</span>
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <button type="button" id="btn-topbar-editor" class="topbar-btn" title="Toggle Editor (Cmd+E)" aria-label="Toggle editor" aria-pressed="false">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+          </button>
+          <button type="button" id="btn-topbar-settings" class="topbar-btn" title="Settings (Cmd+,)" aria-label="Settings">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+        <section id="attention-view" aria-labelledby="attention-heading" hidden>
+          <h2 id="attention-heading" tabindex="-1">Attention <span class="attention-count">…</span></h2>
+          <p id="attention-status">Loading attention…</p>
+          <p id="attention-message" role="status"></p>
+          <ul id="attention-list"></ul>
+          <button type="button" id="btn-more-attention" hidden>Show more</button>
+        </section>
+      </header>
       <main id="main">
         <aside id="project-bar" aria-label="Project navigation">
-          <section id="attention-view" aria-labelledby="attention-heading">
-            <h2 id="attention-heading" class="project-rail-heading" tabindex="-1">Attention <span class="attention-count">…</span></h2>
-            <p id="attention-status">Loading attention…</p>
-            <p id="attention-message" role="status"></p>
-            <ul id="attention-list"></ul>
-            <button type="button" id="btn-more-attention" hidden>Show more</button>
-          </section>
           <div class="project-rail-heading">Projects</div>
           <nav id="project-tabs" aria-label="Open projects"></nav>
-          <button type="button" id="btn-new-project" title="Open a project folder" aria-label="New project">＋<span class="newtab-label">New project</span></button>
+          <button type="button" id="btn-new-project" title="Open a project folder" aria-label="New project"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="newtab-label">New project</span></button>
         </aside>
-        <div id="explorer">
+        <div id="explorer" class="minimized">
           <div class="explorer-header">
             <svg class="header-logo brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#termina-mark" /></svg>
             <span class="explorer-title">Files</span>
             <button type="button" id="btn-min-explorer" class="pane-toggle" title="Minimize explorer" aria-label="Minimize explorer">–</button>
           </div>
           <div class="explorer-filter">
+            <svg class="ui-icon explorer-filter-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input type="text" id="explorer-filter-input" class="explorer-filter-input"
                    placeholder="Filter files" aria-label="Filter files in the explorer"
                    autocomplete="off" spellcheck="false" />
             <button type="button" id="explorer-filter-clear" class="explorer-filter-clear"
-                    title="Clear filter" aria-label="Clear filter" hidden>×</button>
+                    title="Clear filter" aria-label="Clear filter" hidden><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
           </div>
           <div class="explorer-content" id="explorer-content" hidden>
             <div class="explorer-content-header">
               <span id="explorer-content-title" class="explorer-content-title">Content results</span>
-              <button type="button" id="explorer-content-rerun" class="explorer-content-btn action-btn" title="Re-run search" aria-label="Re-run content search">↻<span class="action-label">Re-run</span></button>
-              <button type="button" id="explorer-content-clear" class="explorer-content-btn" title="Clear results" aria-label="Clear content results">×</button>
+              <button type="button" id="explorer-content-rerun" class="explorer-content-btn action-btn" title="Re-run search" aria-label="Re-run content search"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span class="action-label">Re-run</span></button>
+              <button type="button" id="explorer-content-clear" class="explorer-content-btn" title="Clear results" aria-label="Clear content results"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
             <div id="explorer-content-results"></div>
           </div>
@@ -129,7 +244,7 @@
           <section id="left-pane">
             <div id="terminal-tabs">
               <div id="terminal-tabs-list"></div>
-              <button type="button" id="btn-new-terminal" title="New terminal (Cmd+T / Ctrl+T)" aria-label="New terminal" aria-haspopup="menu" aria-controls="terminal-shell-menu" aria-expanded="false">＋<span class="newtab-label">New terminal</span></button>
+              <button type="button" id="btn-new-terminal" title="New terminal (Cmd+T / Ctrl+T)" aria-label="New terminal" aria-haspopup="menu" aria-controls="terminal-shell-menu" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="newtab-label">New terminal</span></button>
               <button type="button" id="btn-min-terminal" class="pane-toggle" title="Minimize terminal" aria-label="Minimize terminal">–</button>
             </div>
             <div id="terminal-container">
@@ -169,8 +284,8 @@
                 <span id="timeline-prefix" class="muted" hidden></span>
                 <span id="timeline-recorder" class="timeline-recorder" hidden></span>
                 <div class="spacer"></div>
-                <button type="button" id="btn-fork-run" class="action-btn" title="Fork the last completed run into two isolated candidates" hidden>⇉<span class="action-label">Fork Run</span></button>
-                <button type="button" id="btn-timeline-play" class="action-btn" title="Replay this run" aria-label="Replay this run" hidden>▶</button>
+                <button type="button" id="btn-fork-run" class="action-btn" title="Fork the last completed run into two isolated candidates" hidden><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6h7"/><path d="M7.2 8.2 10.8 15.6"/><path d="M16.8 8.2 13.2 15.6"/></svg><span class="action-label">Fork Run</span></button>
+                <button type="button" id="btn-timeline-play" class="action-btn" title="Replay this run" aria-label="Replay this run" hidden><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></button>
               </div>
               <div id="timeline-dots" role="toolbar" aria-label="Session timeline moments"></div>
               <p class="activity-empty muted" data-empty hidden>Dots appear when this terminal runs.</p>
@@ -180,8 +295,8 @@
                 <span class="activity-panel-title">Plan</span>
                 <span id="plan-count" class="muted"></span>
                 <div class="spacer"></div>
-                <button type="button" id="btn-plan-github" class="action-btn" title="Import from GitHub Issue / PR" aria-label="Import from GitHub">GH<span class="action-label">GitHub</span></button>
-                <button type="button" id="btn-dispatch" class="action-btn" title="Dispatch the plan tasks to parallel agents" aria-label="Dispatch" hidden>⇉<span class="action-label">Dispatch</span></button>
+                <button type="button" id="btn-plan-github" class="action-btn" title="Import from GitHub Issue / PR" aria-label="Import from GitHub"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg><span class="action-label">GitHub</span></button>
+                <button type="button" id="btn-dispatch" class="action-btn" title="Dispatch the plan tasks to parallel agents" aria-label="Dispatch" hidden><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h12"/><path d="m12 6 6 6-6 6"/><path d="M20 5v14"/></svg><span class="action-label">Dispatch</span></button>
               </div>
               <ul id="plan-list"></ul>
               <p class="activity-empty muted" data-empty hidden>Run /plan first.</p>
@@ -212,16 +327,16 @@
 
           <div id="divider" title="Drag to resize"></div>
 
-          <section id="right-pane">
+          <section id="right-pane" class="minimized">
             <div id="editor-chrome" class="pane-chrome">
               <div id="editor-tabs"></div>
-              <button type="button" id="btn-open-preview" class="preview-open-btn" title="Open Web Preview (Cmd/Ctrl+Shift+L)" aria-label="Open Web Preview">◫</button>
+              <button type="button" id="btn-open-preview" class="preview-open-btn" title="Open Web Preview (Cmd/Ctrl+Shift+L)" aria-label="Open Web Preview"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg></button>
               <button type="button" id="btn-min-editor" class="pane-toggle" title="Minimize editor" aria-label="Minimize editor">–</button>
             </div>
             <div id="editor-container"></div>
             <div id="review-container" style="display:none">
               <div class="review-header">
-                <button type="button" id="review-back" class="review-btn" title="Back to the editor">←</button>
+                <button type="button" id="review-back" class="review-btn" title="Back to the editor" aria-label="Back to the editor"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg></button>
                 <span id="review-filename" class="review-filename"></span>
                 <span id="review-hint" class="muted"></span>
                 <div class="spacer"></div>
@@ -258,13 +373,13 @@
 
       <footer id="statusbar">
         <span id="status-cwd" class="muted"></span>
-        <button type="button" id="btn-verify" class="statusbar-verify" disabled title="Run the detected tests and feed the result to the agent">Verify</button>
+        <button type="button" id="btn-verify" class="statusbar-verify" disabled title="Run the detected tests and feed the result to the agent"><svg class="ui-icon statusbar-verify-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>Verify</button>
         <span id="verify-badge" class="muted" hidden></span>
         <button type="button" id="btn-copy-subject" class="statusbar-handoff" hidden title="Copy a commit subject from the last run. Termina does not write Git.">Copy commit subject</button>
         <button type="button" id="btn-open-shell" class="statusbar-handoff" hidden title="Focus a shell in this project">Open shell</button>
         <div class="spacer"></div>
         <span id="status-usage" class="muted" hidden></span>
-        <button type="button" id="btn-app-update" hidden title="Update Termina" aria-label="Update Termina">↑</button>
+        <button type="button" id="btn-app-update" hidden title="Update Termina" aria-label="Update Termina"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></button>
         <span id="status-state" class="muted">idle</span>
       </footer>
     </div>

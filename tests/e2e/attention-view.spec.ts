@@ -43,9 +43,26 @@ async function waitForItem(page: Page, projectId: string, reason: WorkAttentionR
   return found!;
 }
 
-async function waitForAttention(page: Page) {
-  const region = page.locator("#project-bar #attention-view");
+async function openAttention(page: Page) {
+  const region = page.locator("#topbar #attention-view");
+  if (!(await region.isVisible())) {
+    await page.locator("#btn-topbar-attention").click();
+  }
   await expect(region).toBeVisible();
+  return region;
+}
+
+async function openExplorer(page: Page) {
+  const explorer = page.locator("#explorer");
+  if (!(await explorer.isVisible())) {
+    await page.locator("#btn-topbar-explorer").click();
+  }
+  await expect(explorer).toBeVisible();
+  return explorer;
+}
+
+async function waitForAttention(page: Page) {
+  const region = await openAttention(page);
   await expect(region.getByRole("button", { name: /^Refresh$/, includeHidden: true })).toHaveCount(0);
   await expect(page.locator("#attention-heading")).toContainText("Attention");
   await expect(page.locator("#attention-heading")).toHaveAttribute("aria-label", /Attention across all projects: \d+ recorded items/);
@@ -73,7 +90,8 @@ async function failVerify(page: Page, projectRoot: string, projectId: string) {
 test("startup stays in the workspace; empty global attention is keyboard-accessible and factual", async ({ page }) => {
   await expect(page.locator("#splash")).toBeHidden();
   await expect(page.locator(".term-pane.active")).toBeVisible();
-  await expect(page.locator("#attention-view")).toBeVisible();
+  await expect(page.locator("#btn-topbar-attention")).toBeVisible();
+  await expect(page.locator("#attention-view")).toBeHidden();
   await expect(page.locator("aside#project-bar")).toBeVisible();
   const project = await activeProject(page);
   const tab = projectTab(page, project.id);
@@ -92,8 +110,8 @@ test("startup stays in the workspace; empty global attention is keyboard-accessi
   await heading.focus();
   await expect(heading).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(page.locator("#attention-view")).toBeVisible();
-  await expect(heading).toBeFocused();
+  await expect(page.locator("#attention-view")).toBeHidden();
+  await expect(page.locator("#btn-topbar-attention")).toBeFocused();
   expect((await activeProject(page)).id).toBe(project.id);
   await expect(page.locator("#attention-list .attention-item")).toHaveCount(0);
   await expect(tab.locator(".project-working")).not.toContainText(/success|complete|passed/i);
@@ -153,7 +171,7 @@ test("sixty saved task results paginate without losing identity, focus or exact 
     await expect(page.locator("#plan-list .plan-task")).toHaveCount(20);
     await expect(page.locator("#plan-list")).toContainText(last.taskText!);
     await expect(page.locator("#plan-list .plan-task").filter({ hasText: last.taskText! }).locator(".plan-task-action")).toBeFocused();
-    await expect(page.locator("#attention-view")).toBeVisible();
+    await expect(page.locator("#attention-view")).toBeHidden();
     expect((await page.evaluate(() => window.termina.getWorkOverview())).items).toHaveLength(60);
     await testInfo.attach("attention-restored-results", { body: JSON.stringify({ restored, overview }, null, 2), contentType: "application/json" });
   } finally {
@@ -186,8 +204,8 @@ test("the application Attention command focuses the heading or first current act
   await expect(heading).toBeFocused();
   expect((await activeProject(page)).id).toBe(project.id);
   await page.keyboard.press("Escape");
-  await expect(page.locator("#attention-view")).toBeVisible();
-  await expect(heading).toBeFocused();
+  await expect(page.locator("#attention-view")).toBeHidden();
+  await expect(page.locator("#btn-topbar-attention")).toBeFocused();
   await expect(opener).not.toBeFocused();
 
   const item = await failVerify(page, projectRoot, project.id);
@@ -199,8 +217,8 @@ test("the application Attention command focuses the heading or first current act
   await expect(inspect).toBeFocused();
   expect((await activeProject(page)).id).toBe(project.id);
   await page.keyboard.press("Escape");
-  await expect(page.locator("#attention-view")).toBeVisible();
-  await expect(inspect).toBeFocused();
+  await expect(page.locator("#attention-view")).toBeHidden();
+  await expect(page.locator("#btn-topbar-attention")).toBeFocused();
   await expect(opener).not.toBeFocused();
 });
 
@@ -262,17 +280,15 @@ const { setTimeout: delay } = require("node:timers/promises");
     expect(item.action).toMatchObject({ kind: "evidence", terminalId: "term-1", generation: item.generation });
 
     await projectTab(page, original.id).locator(".project-select").click();
-    await expect(page.locator("#attention-view")).toBeVisible();
     expect((await activeProject(page)).id).toBe(original.id);
     await otherSelect.click();
-    await expect(page.locator("#attention-view")).toBeVisible();
     expect((await activeProject(page)).id).toBe(other.id);
     await waitForAttention(page);
     await expect(row).toBeVisible();
     const canonicalReport = await page.evaluate(({ terminalId, generation }) => window.termina.getVerifyReport(terminalId, generation), item);
     expect(canonicalReport).toContain("**Status:** ❌ FAILED (exit code 7)");
     await row.locator(".attention-inspect").click();
-    await expect(page.locator("#attention-view")).toBeVisible();
+    await expect(page.locator("#attention-view")).toBeHidden();
     expect((await activeProject(page)).id).toBe(original.id);
     await expect(page.locator("#checks-panel")).toBeVisible();
     await expect(page.locator(".checks-report")).toBeVisible();
@@ -361,7 +377,7 @@ test("historical pass becomes outdated attention, never current passing evidence
   await waitForAttention(page);
   await expect(attentionItem(page, item)).toContainText("Verify is outdated");
   await attentionItem(page, item).locator(".attention-inspect").click();
-  await expect(page.locator("#attention-view")).toBeVisible();
+  await expect(page.locator("#attention-view")).toBeHidden();
   const report = page.locator(".checks-report");
   await expect(report).toContainText("**Status:** ⚠️ OUTDATED");
   await expect(report).not.toContainText("**Status:** ✅ PASSED");
@@ -428,6 +444,7 @@ test("attention and rail navigation preserve an unsaved editor buffer without wr
   const original = await activeProject(page);
   const path = join(projectRoot, "greeting.ts");
   const diskText = await readFile(path, "utf8");
+  await openExplorer(page);
   await page.locator("#explorer-tree .explorer-row").filter({ hasText: "greeting.ts" }).dblclick();
   const greetingTab = page.locator(".editor-tab").filter({ hasText: "greeting.ts" });
   const bufferText = () => page.evaluate(() => (window as unknown as {
@@ -452,7 +469,7 @@ test("attention and rail navigation preserve an unsaved editor buffer without wr
   expect((await activeProject(page)).id).toBe(other.id);
   await expect(page.locator("#project-work-inspector, #project-details")).toHaveCount(0);
   await projectTab(page, original.id).locator(".project-select").click();
-  await expect(page.locator("#attention-view")).toBeVisible();
+  await waitForAttention(page);
   expect((await activeProject(page)).id).toBe(original.id);
   await expect.poll(bufferText).toBe(draft);
   await expect(greetingTab.locator(".tab-dirty")).toBeVisible();
@@ -462,7 +479,7 @@ test("attention and rail navigation preserve an unsaved editor buffer without wr
 
 test("explorer resizing is measured from the explorer, not the persistent rail", async ({ page }) => {
   await expect(page.locator("#splash")).toBeHidden();
-  const explorer = page.locator("#explorer");
+  const explorer = await openExplorer(page);
   const box = await explorer.boundingBox();
   const divider = await page.locator("#explorer-divider").boundingBox();
   expect(box).not.toBeNull();
@@ -671,8 +688,8 @@ for (const workload of [
       await expect(inspect).toBeFocused();
       expect(await inspect.evaluate((button, originalButton) => button === originalButton, stable)).toBe(true);
       await page.keyboard.press("Escape");
-      await expect(page.locator("#attention-view")).toBeVisible();
-      await expect(inspect).toBeFocused();
+      await expect(page.locator("#attention-view")).toBeHidden();
+      await expect(page.locator("#btn-topbar-attention")).toBeFocused();
       await writeFile(stopPath, "stop");
       await expect.poll(async () => Object.values(await output()).every((stream) => stream.done), { timeout: 15_000 }).toBe(true);
       await sampleMemory("output-finished");
@@ -684,8 +701,8 @@ for (const workload of [
         expect(await inspect.evaluate((button, originalButton) => button === originalButton, stable)).toBe(true);
         await inspect.focus();
         await page.keyboard.press("Escape");
-        await expect(page.locator("#attention-view")).toBeVisible();
-        await expect(inspect).toBeFocused();
+        await expect(page.locator("#attention-view")).toBeHidden();
+        await expect(page.locator("#btn-topbar-attention")).toBeFocused();
       }
       await sampleMemory("after-ten-navigation-refresh-cycles");
       const result = { workload: { projects: workload.projects, idleAgentTerminals: agents.length, shells: shells.length, maxSecondsPerShell: workload.maxSeconds, lineCharacters: 4096 }, idle, busy, minimized, mainPulse, memory, output: await output() };
@@ -723,7 +740,7 @@ test("keyboard inspection reflows at native 200 percent zoom with enlarged inher
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(() => { document.body.style.fontSize = "20px"; });
   await waitForAttention(page);
-  const region = page.locator("#project-bar #attention-view");
+  const region = page.locator("#topbar #attention-view");
   const heading = region.locator("#attention-heading");
   await heading.focus();
   await expect(heading).toBeFocused();
@@ -757,10 +774,13 @@ test("keyboard inspection reflows at native 200 percent zoom with enlarged inher
   await testInfo.attach("attention-accessibility-tree", { body: semantics, contentType: "text/plain" });
   await testInfo.attach("attention-native-zoom-enlarged-text", { body: await page.screenshot(), contentType: "image/png" });
   await page.keyboard.press("Escape");
+  await expect(region).toBeHidden();
+  await expect(page.locator("#btn-topbar-attention")).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(region).toBeVisible();
   await expect(inspect).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(region).toBeVisible();
+  await expect(region).toBeHidden();
   await expect(page.locator("#project-work-inspector, #project-details")).toHaveCount(0);
   const checks = page.locator("#checks-panel");
   await expect(checks).toBeVisible();

@@ -46,7 +46,7 @@ function lightTerminal(t: ThemeTokens): ITheme {
   const brightCyan = "#0a7b83";
   const brightWhite = "#ffffff";
   return {
-    background: t.bgPanel,
+    background: t.bg,
     foreground: t.text,
     cursor: t.accent,
     cursorAccent: t.bg,
@@ -102,12 +102,12 @@ function atomTerminal(t: ThemeTokens): ITheme {
   const brightBlack = "#8b92a0";
   const brightWhite = "#ffffff";
   return {
-    background: t.bgPanel,
+    background: t.bg,
     foreground: t.text,
     cursor: t.accent,
-    cursorAccent: t.bgPanel,
+    cursorAccent: t.bg,
     selectionBackground: t.selection,
-    black: t.bg,
+    black: t.bgPanel,
     red: t.red,
     green: t.green,
     yellow: t.yellow,

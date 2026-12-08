@@ -54,6 +54,9 @@ export function userPatch(prev: AppPreferences, next: AppPreferences): UserPrefe
   if (prev.notifyOnVerify !== next.notifyOnVerify) patch.notifyOnVerify = next.notifyOnVerify;
   if (prev.notifyOnTaskDone !== next.notifyOnTaskDone) patch.notifyOnTaskDone = next.notifyOnTaskDone;
   if (prev.notifyOnlyWhenUnfocused !== next.notifyOnlyWhenUnfocused) patch.notifyOnlyWhenUnfocused = next.notifyOnlyWhenUnfocused;
+  if (prev.companionEnabled !== next.companionEnabled) patch.companionEnabled = next.companionEnabled;
+  if (prev.companionBindMode !== next.companionBindMode) patch.companionBindMode = next.companionBindMode;
+  if (prev.companionPort !== next.companionPort) patch.companionPort = next.companionPort;
   return patch;
 }
 

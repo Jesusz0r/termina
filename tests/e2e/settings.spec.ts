@@ -68,7 +68,7 @@ test.describe("Settings & Preferences E2E", () => {
     await modal.locator(".settings-close").click();
   });
 
-  test("font family swap reaches the explorer", async ({ page }) => {
+  test("font family swap reaches chrome telemetry", async ({ page }) => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
 
     await page.evaluate(() => (window as any).__openSettings());
@@ -77,24 +77,24 @@ test.describe("Settings & Preferences E2E", () => {
 
     await modal.locator(".settings-nav-item", { hasText: "Appearance" }).click();
 
-    const rowBefore = await page.evaluate(() => {
-      const row = document.querySelector("#explorer-tree .explorer-row");
-      return row ? getComputedStyle(row).fontFamily : null;
+    const fontBefore = await page.evaluate(() => {
+      const statusbar = document.querySelector("#statusbar");
+      return statusbar ? getComputedStyle(statusbar).fontFamily : null;
     });
-    expect(rowBefore).toContain("Departure Mono");
+    expect(fontBefore).toContain("Departure Mono");
 
     await modal.locator(".settings-font-family select").selectOption("Menlo");
 
     await expect.poll(() => page.evaluate(() => {
-      const row = document.querySelector("#explorer-tree .explorer-row");
-      return row ? getComputedStyle(row).fontFamily : null;
+      const statusbar = document.querySelector("#statusbar");
+      return statusbar ? getComputedStyle(statusbar).fontFamily : null;
     }), { timeout: 5_000 }).toContain("Menlo");
 
     // Reset restores the default chrome font.
     await modal.locator(".settings-reset").click();
     await expect.poll(() => page.evaluate(() => {
-      const row = document.querySelector("#explorer-tree .explorer-row");
-      return row ? getComputedStyle(row).fontFamily : null;
+      const statusbar = document.querySelector("#statusbar");
+      return statusbar ? getComputedStyle(statusbar).fontFamily : null;
     }), { timeout: 5_000 }).toContain("Departure Mono");
     await modal.locator(".settings-close").click();
   });

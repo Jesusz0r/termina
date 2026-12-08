@@ -165,6 +165,7 @@ const bridge: TerminaBridge = {
 
   // ---- project / files ----
   projectList: () => ipcRenderer.invoke("project:list"),
+  projectBranch: (projectId) => ipcRenderer.invoke("project:branch", projectId),
   projectOpen: () => ipcRenderer.invoke("project:open"),
   projectOpenPath: (cwd) => ipcRenderer.invoke("project:open-path", cwd),
   onProjectClosed: (cb) => bindPushEvent("project:closed", cb),

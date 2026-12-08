@@ -13,6 +13,38 @@ test.describe("Privileged Renderer IPC Navigation Isolation", () => {
     expect(status.canList).toBe(true);
   });
 
+  test("same-origin renderer reload preserves the trusted bridge and rehydrates", async ({ page }) => {
+    await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
+
+    const initialProjects = await page.evaluate(async () => {
+      (window as any).__beforeReload = true;
+      return await (window as any).termina.projectList();
+    });
+    expect(Array.isArray(initialProjects)).toBe(true);
+
+    await page.evaluate(() => {
+      window.location.reload();
+    });
+
+    await page.waitForFunction(() => (window as any).__beforeReload === undefined, undefined, { timeout: 15_000 });
+    await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
+
+    const reloaded = await page.evaluate(async () => {
+      const termina = (window as any).termina;
+      const projects = typeof termina?.projectList === "function" ? await termina.projectList() : null;
+      const bar = document.getElementById("project-bar");
+      return {
+        hasBridge: typeof termina === "object",
+        projectsIsArray: Array.isArray(projects),
+        projectBarVisible: Boolean(bar && bar.offsetParent !== null),
+      };
+    });
+
+    expect(reloaded.hasBridge).toBe(true);
+    expect(reloaded.projectsIsArray).toBe(true);
+    expect(reloaded.projectBarVisible).toBe(true);
+  });
+
   test("foreign page navigation cannot invoke privileged IPC", async ({ page }) => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
 

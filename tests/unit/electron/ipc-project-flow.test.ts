@@ -315,4 +315,39 @@ check("project close and quit share the unsaved-buffer gate", main.includes("asy
 assert.equal(checks.length, 29);
 
   });
+
+  it("preserves trusted capability across renderer-initiated reloads without weakening fencing", () => {
+    const main = readFileSync(new URL("../../../electron/main.ts", import.meta.url), "utf8");
+    const slice = (startMarker: string, endMarker: string) => {
+      const start = main.indexOf(startMarker);
+      const end = main.indexOf(endMarker, start);
+      assert.ok(start >= 0 && end > start, `missing block: ${startMarker}`);
+      return main.slice(start, end);
+    };
+
+    const willFrameNavigate = slice('win.webContents.on("will-frame-navigate"', 'win.webContents.on("will-navigate"');
+    const willNavigate = slice('win.webContents.on("will-navigate"', 'win.webContents.on("will-redirect"');
+    const willRedirect = slice('win.webContents.on("will-redirect"', 'win.webContents.on("did-start-navigation"');
+    const didNavigate = slice('win.webContents.on("did-navigate"', 'win.webContents.on("did-frame-finish-load"');
+
+    for (const [name, listener] of [
+      ["will-frame-navigate", willFrameNavigate],
+      ["will-navigate", willNavigate],
+      ["will-redirect", willRedirect],
+    ] as const) {
+      assert.match(
+        listener,
+        /if \(!this\.rendererAwaitingNewFrame && !this\.rendererLoadPending\)/,
+        `${name} must not clobber a navigation already advanced by did-start-navigation`,
+      );
+      assert.match(listener, /preventDefault\(\)/, `${name} keeps foreign navigation prevention`);
+    }
+
+    assert.match(didNavigate, /this\.isTrustedRendererUrl\(url\)/);
+    assert.match(didNavigate, /this\.isTrustedRendererUrl\(mainFrameUrl\)/);
+    assert.match(didNavigate, /this\.rendererCrashedFrame/);
+    assert.match(didNavigate, /this\.rendererAwaitingNewFrame/);
+    assert.match(didNavigate, /this\.rendererLoadPending/);
+    assert.doesNotMatch(didNavigate, /rendererReady\s*=\s*true|rendererLoadPending\s*=\s*false|rendererPendingLoad\s*=\s*null/);
+  });
 });

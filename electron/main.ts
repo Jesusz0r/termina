@@ -46,7 +46,7 @@ import {
 } from "./pty-egress.js";
 import { AgentStartEvent, SidecarEvent, SidecarEventDelivery, SidecarTailer } from "./sidecar.js";
 import { IGNORED_SEGMENTS, ProjectWatcher, watchContentIdentity } from "./watcher.js";
-import { SnapshotStore, bindOwnedDirectory, bindOwnedEntry, boundPromotionEnsureDirectory, boundPromotionListEntries, boundPromotionOpenDirectory, boundPromotionReadFile, captureRootInRepo, createOwnedDirectory, disposeWorldlineGitCore, gitCommonDir, gitHead, gitObjectFormat, gitRemotes, gitRepoLog, gitTrackedFiles, removeBoundOwnedDirectory, removeBoundOwnedEntry, trustResourceHashes, type BoundPromotionExpectedLeaf, type PromotionFsIdentity, type SourceState, writeBoundOwnedFile } from "./worldline-git.js";
+import { SnapshotStore, bindOwnedDirectory, bindOwnedEntry, boundPromotionEnsureDirectory, boundPromotionListEntries, boundPromotionOpenDirectory, boundPromotionReadFile, captureRootInRepo, createOwnedDirectory, disposeWorldlineGitCore, gitBranch, gitCommonDir, gitHead, gitObjectFormat, gitRemotes, gitRepoLog, gitTrackedFiles, removeBoundOwnedDirectory, removeBoundOwnedEntry, trustResourceHashes, type BoundPromotionExpectedLeaf, type PromotionFsIdentity, type SourceState, writeBoundOwnedFile } from "./worldline-git.js";
 import { EvidenceHomeStore } from "./evidence-home.js";
 import { benchmarkConfigFrom, detectTestCommand, detectTestFromState } from "./verify-detect.js";
 import { WorldlineManager, WorldlinesUnavailableError, recoverPromotionJournals, type RunRecord } from "./worldlines/index.js";
@@ -1441,7 +1441,14 @@ class TerminaApp {
         details.preventDefault();
         return;
       }
-      if (!this.rendererAwaitingNewFrame) this.beginPtyDocumentReload(win, windowGeneration);
+      // Chromium emits did-start-navigation before will-frame-navigate,
+      // will-navigate, and will-redirect for renderer-initiated navigations
+      // (such as location.reload()) and redirects. Re-entering
+      // beginPtyDocumentReload once rendererLoadPending is already true would
+      // zero the newly bound frame pair and strand rendererAwaitingNewFrame.
+      if (!this.rendererAwaitingNewFrame && !this.rendererLoadPending) {
+        this.beginPtyDocumentReload(win, windowGeneration);
+      }
     });
     // The bridge is privileged: deny every foreign top-frame navigation
     // before Chromium can commit it, and revoke the old document capability
@@ -1452,7 +1459,9 @@ class TerminaApp {
         event.preventDefault();
         return;
       }
-      if (!this.rendererAwaitingNewFrame) this.beginPtyDocumentReload(win, windowGeneration);
+      if (!this.rendererAwaitingNewFrame && !this.rendererLoadPending) {
+        this.beginPtyDocumentReload(win, windowGeneration);
+      }
     });
     win.webContents.on("will-redirect", (event, url, _isInPlace, isMainFrame) => {
       if (this.disposed || this.win !== win || this.rendererWindowGeneration !== windowGeneration || win.isDestroyed()) return;
@@ -1464,7 +1473,9 @@ class TerminaApp {
         event.preventDefault();
         return;
       }
-      if (!this.rendererAwaitingNewFrame) this.beginPtyDocumentReload(win, windowGeneration);
+      if (!this.rendererAwaitingNewFrame && !this.rendererLoadPending) {
+        this.beginPtyDocumentReload(win, windowGeneration);
+      }
     });
     win.webContents.on("did-start-navigation", (details, _url, _isInPlace, _isMainFrame, frameProcessId, frameRoutingId) => {
       if (this.disposed || this.win !== win || this.rendererWindowGeneration !== windowGeneration || win.isDestroyed()) return;
@@ -1500,12 +1511,50 @@ class TerminaApp {
         this.rendererProcessId = identity.processId;
         this.rendererFrameRoutingId = identity.frameRoutingId;
         this.rendererAwaitingNewFrame = false;
+        this.rendererCrashedFrame = null;
         this.rendererPendingLoad = this.currentPtyLifecycle();
         return;
       }
       // A user/programmatic navigation that was not initiated by one of the
       // helpers also replaces the document at this exact main-frame boundary.
       this.advancePtyDocument(win, windowGeneration, identity.processId, identity.frameRoutingId);
+    });
+    win.webContents.on("did-navigate", (_event, url) => {
+      if (this.disposed || this.win !== win || this.rendererWindowGeneration !== windowGeneration || win.isDestroyed()) return;
+      const mainFrameUrl = (() => {
+        try {
+          return win.webContents.mainFrame?.url;
+        } catch {
+          return null;
+        }
+      })();
+      if (!this.isTrustedRendererUrl(url) || !this.isTrustedRendererUrl(mainFrameUrl)) {
+        if (!this.rendererAwaitingNewFrame) this.beginPtyDocumentReload(win, windowGeneration);
+        return;
+      }
+      const identity = this.readPtyFrameIdentity(win);
+      if (!identity) return;
+      if (
+        this.rendererCrashedFrame
+        && this.rendererCrashedFrame.processId === identity.processId
+        && this.rendererCrashedFrame.frameRoutingId === identity.frameRoutingId
+      ) return;
+      // Commit can swap the main RenderFrameHost between did-start-navigation
+      // and did-navigate, or commit a navigation whose frame was still pending.
+      // Keep the bound frame pair aligned with the committed mainFrame before
+      // preload requests renderer:capability, without mutating readiness.
+      if (
+        this.rendererAwaitingNewFrame
+        || (this.rendererLoadPending
+          && (this.rendererProcessId !== identity.processId
+            || this.rendererFrameRoutingId !== identity.frameRoutingId))
+      ) {
+        this.rendererProcessId = identity.processId;
+        this.rendererFrameRoutingId = identity.frameRoutingId;
+        this.rendererAwaitingNewFrame = false;
+        this.rendererCrashedFrame = null;
+        this.rendererPendingLoad = this.currentPtyLifecycle();
+      }
     });
     win.webContents.on("did-frame-finish-load", (_event, isMainFrame, frameProcessId, frameRoutingId) => {
       if (this.disposed || this.win !== win || this.rendererWindowGeneration !== windowGeneration || win.isDestroyed()) return;
@@ -9331,6 +9380,18 @@ class TerminaApp {
       return this.closeProject(projectId);
     });
     ipcMain.handle("project:reorder", (_e, ids: unknown) => this.reorderProjects(ids));
+    ipcMain.handle("project:branch", async (_e, projectId: unknown): Promise<string | null> => {
+      if (this.initialRestorePromise) await this.initialRestorePromise;
+      const targetId = typeof projectId === "string" ? projectId : this.activeProjectId;
+      const project = targetId ? this.projects.get(targetId) : null;
+      const ws = project ? (this.displayedWorkspace(project) ?? this.primaryWorkspace(project)) : null;
+      if (!ws) return null;
+      try {
+        return await gitBranch(ws.root);
+      } catch {
+        return null;
+      }
+    });
     ipcMain.handle("terminals:reorder", (_e, projectId: unknown, ids: unknown) => this.reorderProjectTerminals(projectId, ids));
 
     ipcMain.handle("shell:open-external", async (_e, url: unknown) => {

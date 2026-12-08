@@ -3,10 +3,33 @@
  * Triggered by View → Quick Open / Search File Contents / Command Palette.
  */
 import { COMMAND_DEFINITIONS, QUICK_OPEN_TERMINAL_NOTE, type CommandId } from "../shared/commands";
+import { detectGithubOmnibarRef } from "../shared/github-ref";
 import type { ContentHit, WorkOverview } from "../shared/types";
 import { searchWork, type WorkSearchTarget } from "./main/work-search";
 
-type QuickOpenMode = "files" | "actions" | "content";
+export type QuickOpenMode = "all" | "files" | "actions" | "content";
+
+interface SearchRow {
+  kind: "file" | "content" | "command" | "work" | "github";
+  key: string;
+  label: string;
+  detail: string;
+  filePath?: string;
+  githubRef?: string;
+  line?: number;
+  column?: number;
+  matches?: number[];
+  matchOffset?: number;
+  matchLength?: number;
+  work?: WorkSearchTarget;
+}
+
+const MODE_TABS: ReadonlyArray<{ mode: QuickOpenMode; label: string }> = [
+  { mode: "all", label: "All" },
+  { mode: "files", label: "Files" },
+  { mode: "actions", label: "Commands" },
+  { mode: "content", label: "Contents" },
+];
 
 /**
  * Render text with the matched characters wrapped in <mark>, one element per
@@ -97,7 +120,9 @@ function optionId(index: number): string {
 export class QuickOpen {
   private root: HTMLElement | null = null;
   private modalEl: HTMLElement | null = null;
+  private titleEl: HTMLElement | null = null;
   private input: HTMLInputElement | null = null;
+  private modeTabs: Map<QuickOpenMode, HTMLButtonElement> = new Map();
   private statusEl: HTMLElement | null = null;
   private resultsEl: HTMLElement | null = null;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -113,18 +138,14 @@ export class QuickOpen {
   private workLoading = false;
   private workUnavailable = false;
   private workNavigationMessage: string | null = null;
+  private allFileRows: SearchRow[] = [];
+  private allFileQuery = "";
+  private allFilesTruncated = false;
+  private allFilesLoading = false;
+  private allFilesError: string | null = null;
+  private allFileLoadSeq = 0;
   private selected = 0;
-  private rows: Array<{
-    key: string;
-    label: string;
-    detail: string;
-    line?: number;
-    column?: number;
-    matches?: number[];
-    matchOffset?: number;
-    matchLength?: number;
-    work?: WorkSearchTarget;
-  }> = [];
+  private rows: SearchRow[] = [];
   /** Focus to restore when the modal is cancelled, not when a row is opened. */
   private restoreFocus: { focus(): void; isConnected: boolean } | null = null;
 
@@ -134,6 +155,7 @@ export class QuickOpen {
   private onContentResults: (pattern: string, hits: ContentHit[], truncated: boolean, error?: string) => void = () => {};
   private onExecuteCommand: (command: CommandId) => void = () => {};
   private onOpenWork: (target: WorkSearchTarget, isCurrent: () => boolean) => Promise<boolean> = async () => false;
+  private onOpenGithub: (ref: string) => void = () => {};
   private getShortcut: (command: CommandId) => string = () => "";
   /** Bumped by Explorer clear so a late modal result cannot repaint a dismissed listing. */
   private contentGeneration: () => number = () => 0;
@@ -144,6 +166,7 @@ export class QuickOpen {
     onContentResults: (pattern: string, hits: ContentHit[], truncated: boolean, error?: string) => void;
     onExecuteCommand: (command: CommandId) => void;
     onOpenWork: (target: WorkSearchTarget, isCurrent: () => boolean) => Promise<boolean>;
+    onOpenGithub?: (ref: string) => void;
     getShortcut: (command: CommandId) => string;
     contentGeneration?: () => number;
   }): void {
@@ -152,6 +175,7 @@ export class QuickOpen {
     this.onContentResults = handlers.onContentResults;
     this.onExecuteCommand = handlers.onExecuteCommand;
     this.onOpenWork = handlers.onOpenWork;
+    this.onOpenGithub = handlers.onOpenGithub ?? (() => {});
     this.getShortcut = handlers.getShortcut;
     this.contentGeneration = handlers.contentGeneration ?? (() => 0);
   }
@@ -164,31 +188,101 @@ export class QuickOpen {
     this.selected = 0;
     this.rows = [];
     this.rowsQuery = "";
+    this.allFileRows = [];
+    this.allFileQuery = "";
+    this.allFilesTruncated = false;
+    this.allFilesLoading = false;
+    this.allFilesError = null;
     // A mode switch must not paint the previous query's rows into this one.
     this.searchSeq++;
     this.workLoadSequence++;
+    this.allFileLoadSeq++;
     this.inflightSeq = 0;
     if (this.searchTimer) {
       clearTimeout(this.searchTimer);
       this.searchTimer = null;
     }
     this.build();
-    this.modalEl?.classList.toggle("search-content", mode === "content");
+    this.syncModeUI(mode);
     if (this.input) {
       this.input.value = "";
-      this.input.placeholder = mode === "files" ? "Open a project file…" : mode === "content" ? "Regular expression…" : "Search commands, projects and tasks…";
       this.input.removeAttribute("aria-invalid");
     }
-    const title = this.root?.querySelector(".modal-title");
-    if (title) title.textContent = mode === "files" ? "Quick Open" : mode === "content" ? "Search Contents" : "Command Palette";
     if (this.root) this.root.style.display = "flex";
     this.input?.focus();
-    if (this.mode === "files") void this.runFileSearch("");
-    else if (this.mode === "content") this.showEmpty(CONTENT_HINT);
-    else {
-      this.renderActions("");
-      void this.loadWorkOverview();
+    this.startModeSearch("");
+  }
+
+  private syncModeUI(mode: QuickOpenMode): void {
+    this.modalEl?.classList.toggle("search-content", mode === "content");
+    if (this.input) {
+      this.input.placeholder = mode === "all"
+        ? "Search files, run command, or paste GitHub Issue / PR…"
+        : mode === "files"
+          ? "Open a project file…"
+          : mode === "content"
+            ? "Regular expression…"
+            : "Search commands, projects, tasks, or GitHub Issue / PR…";
     }
+    const titleText = mode === "all"
+      ? "Omnibar"
+      : mode === "files"
+        ? "Quick Open"
+        : mode === "content"
+          ? "Search Contents"
+          : "Command Palette";
+    if (this.titleEl) this.titleEl.textContent = titleText;
+    for (const [tabMode, btn] of this.modeTabs) {
+      const active = tabMode === mode;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    }
+  }
+
+  private startModeSearch(query: string): void {
+    if (this.mode === "files") {
+      void this.runFileSearch(query);
+    } else if (this.mode === "content") {
+      if (!query.trim()) this.showEmpty(CONTENT_HINT);
+      else void this.runContentSearch(query);
+    } else if (this.mode === "actions") {
+      this.renderActions(query);
+      void this.loadWorkOverview();
+    } else {
+      this.renderAll(query);
+      void this.loadWorkOverview();
+      void this.runAllFileSearch(query);
+    }
+  }
+
+  private switchMode(nextMode: QuickOpenMode): void {
+    if (this.mode === nextMode) {
+      this.input?.focus();
+      return;
+    }
+    const query = this.input?.value ?? "";
+    this.mode = nextMode;
+    this.workNavigationMessage = null;
+    this.selected = 0;
+    this.rows = [];
+    this.rowsQuery = "";
+    this.allFileRows = [];
+    this.allFileQuery = "";
+    this.allFilesTruncated = false;
+    this.allFilesLoading = false;
+    this.allFilesError = null;
+    this.searchSeq++;
+    this.workLoadSequence++;
+    this.allFileLoadSeq++;
+    this.inflightSeq = 0;
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = null;
+    }
+    this.syncModeUI(nextMode);
+    this.input?.removeAttribute("aria-invalid");
+    this.input?.focus();
+    this.startModeSearch(query);
   }
 
   /** Accept live updates from Attention's canonical work projection; never poll independently. */
@@ -197,11 +291,27 @@ export class QuickOpen {
     this.workOverview = value;
     this.workLoading = false;
     this.workUnavailable = value === null;
-    if (this.mode === "actions" && this.root?.style.display !== "none") this.renderActions(this.input?.value ?? "");
+    if (this.root?.style.display !== "none") {
+      if (this.mode === "actions") this.renderActions(this.input?.value ?? "");
+      else if (this.mode === "all") this.renderAll(this.input?.value ?? "");
+    }
   }
 
   /** Global work and commands remain valid across project activation. File results do not. */
   onProjectChange(): void {
+    if (this.mode === "all") {
+      this.allFileRows = [];
+      this.allFileQuery = "";
+      this.allFilesTruncated = false;
+      this.allFilesError = null;
+      this.allFileLoadSeq++;
+      if (this.root?.style.display !== "none") {
+        const query = this.input?.value ?? "";
+        this.renderAll(query);
+        void this.runAllFileSearch(query);
+      }
+      return;
+    }
     if (this.mode !== "actions") this.close();
   }
 
@@ -209,7 +319,9 @@ export class QuickOpen {
   close(): void {
     this.searchSeq++;
     this.workLoadSequence++;
+    this.allFileLoadSeq++;
     this.inflightSeq = 0;
+    this.allFilesLoading = false;
     if (this.searchTimer) {
       clearTimeout(this.searchTimer);
       this.searchTimer = null;
@@ -247,6 +359,24 @@ export class QuickOpen {
     input.setAttribute("spellcheck", "false");
     input.spellcheck = false;
 
+    const tabs = document.createElement("div");
+    tabs.className = "search-mode-tabs";
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Search scope");
+    this.modeTabs.clear();
+    for (const item of MODE_TABS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "search-mode-tab";
+      btn.dataset.mode = item.mode;
+      btn.textContent = item.label;
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", "false");
+      btn.addEventListener("click", () => this.switchMode(item.mode));
+      tabs.appendChild(btn);
+      this.modeTabs.set(item.mode, btn);
+    }
+
     const status = document.createElement("div");
     status.className = "search-status";
     status.setAttribute("role", "status");
@@ -258,11 +388,12 @@ export class QuickOpen {
     results.setAttribute("role", "listbox");
     results.setAttribute("aria-label", "Search results");
 
-    modal.append(title, input, status, results);
+    modal.append(title, input, tabs, status, results);
     backdrop.appendChild(modal);
     document.getElementById("modal-root")!.appendChild(backdrop);
     this.root = backdrop;
     this.modalEl = modal;
+    this.titleEl = title;
     this.input = input;
     this.statusEl = status;
     this.resultsEl = results;
@@ -301,6 +432,36 @@ export class QuickOpen {
         this.renderActions(input.value);
         return;
       }
+      if (this.mode === "all") {
+        this.searchSeq++;
+        this.inflightSeq = 0;
+        this.workNavigationMessage = null;
+        this.renderAll(input.value);
+        if (this.searchTimer) clearTimeout(this.searchTimer);
+        this.searchTimer = setTimeout(() => {
+          this.searchTimer = null;
+          void this.runAllFileSearch(input.value);
+        }, 120);
+        return;
+      }
+      if (this.mode === "files") {
+        const gh = this.githubRow(input.value);
+        if (gh) {
+          this.searchSeq++;
+          this.inflightSeq = 0;
+          this.rowsQuery = input.value;
+          this.rows = [gh];
+          this.selected = 0;
+          this.renderRows(null);
+          if (gh.githubRef && detectGithubOmnibarRef(input.value)?.isUrl) {
+            if (this.searchTimer) {
+              clearTimeout(this.searchTimer);
+              this.searchTimer = null;
+            }
+            return;
+          }
+        }
+      }
       if (this.searchTimer) clearTimeout(this.searchTimer);
       // Content search scans file bodies: debounce longer than name search.
       const delay = this.mode === "content" ? 250 : 150;
@@ -315,7 +476,9 @@ export class QuickOpen {
   private dismiss(restore: boolean): void {
     this.searchSeq++;
     this.workLoadSequence++;
+    this.allFileLoadSeq++;
     this.inflightSeq = 0;
+    this.allFilesLoading = false;
     if (this.searchTimer) {
       clearTimeout(this.searchTimer);
       this.searchTimer = null;
@@ -339,18 +502,33 @@ export class QuickOpen {
   }
 
   private commit(): void {
+    const query = this.input?.value ?? "";
+    const row = query === this.rowsQuery ? this.rows[this.selected] : undefined;
+    if (this.mode === "all") {
+      if (!row) return;
+      if (row.kind === "work" && row.work) {
+        void this.openWork(row.work);
+        return;
+      }
+      this.dismiss(false);
+      this.activate(row);
+      return;
+    }
     if (this.searchTimer) {
+      if (row?.kind === "github") {
+        this.dismiss(false);
+        this.activate(row);
+        return;
+      }
       this.flushPendingSearch();
       return;
     }
     if (this.inflightSeq !== 0) return;
-    if ((this.input?.value ?? "") !== this.rowsQuery) return;
-    const row = this.rows[this.selected];
     if (!row) return;
-    if (row.work) { void this.openWork(row.work); return; }
+    if (row.kind === "work" && row.work) { void this.openWork(row.work); return; }
     // A command can open this same modal in another mode. Dismiss the old one first.
     this.dismiss(false);
-    this.activate();
+    this.activate(row);
   }
 
   private finishInflight(seq: number): void {
@@ -395,19 +573,93 @@ export class QuickOpen {
     }
   }
 
-  private activate(): boolean {
-    const row = this.rows[this.selected];
+  private activate(row = this.rows[this.selected]): boolean {
     if (!row) return false;
-    if (this.mode === "files") this.onOpenFile(row.key);
-    else if (this.mode === "content") this.onOpenContentHit(row.key, row.line ?? 1, row.column ?? 1);
+    if (row.kind === "github" && row.githubRef) this.onOpenGithub(row.githubRef);
+    else if (row.kind === "file") this.onOpenFile(row.filePath ?? row.key);
+    else if (row.kind === "content") this.onOpenContentHit(row.filePath ?? row.key, row.line ?? 1, row.column ?? 1);
     else this.onExecuteCommand(row.key as CommandId);
     return true;
+  }
+
+  private githubRow(query: string): SearchRow | null {
+    const gh = detectGithubOmnibarRef(query);
+    if (!gh) return null;
+    return {
+      kind: "github",
+      key: `github:${gh.ref}`,
+      label: gh.label,
+      detail: "GitHub Intake · Fetch & preview",
+      githubRef: gh.ref,
+    };
+  }
+
+  private matchingCommandRows(query: string): SearchRow[] {
+    const q = query.trim().toLowerCase();
+    // Renderer handlers only exist for renderer-scope commands; main-scope
+    // commands stay in the menu (executing them here would silently no-op).
+    return COMMAND_DEFINITIONS.filter(
+      (d) =>
+        d.scope === "renderer" &&
+        (!q || d.label.toLowerCase().includes(q) || d.command.includes(q) || d.description.toLowerCase().includes(q)),
+    ).map((d) => {
+      const shortcut = this.getShortcut(d.command as CommandId);
+      return { kind: "command", key: d.command, label: d.label, detail: paletteRowDetail(d.command as CommandId, d.category, shortcut) };
+    });
+  }
+
+  private async runAllFileSearch(query: string): Promise<void> {
+    if (typeof window === "undefined" || typeof window.termina?.searchFiles !== "function") return;
+    const gh = detectGithubOmnibarRef(query);
+    if (gh?.isUrl) {
+      this.allFileRows = [];
+      this.allFileQuery = query;
+      this.allFilesTruncated = false;
+      this.allFilesLoading = false;
+      this.allFilesError = null;
+      this.renderAll(query);
+      return;
+    }
+    const seq = ++this.allFileLoadSeq;
+    this.allFilesLoading = true;
+    this.allFilesError = null;
+    this.renderAll(query);
+    try {
+      const res = await window.termina.searchFiles(query, "quick-open");
+      if (seq !== this.allFileLoadSeq || this.mode !== "all" || (this.input?.value ?? "") !== query) return;
+      this.allFileQuery = query;
+      this.allFilesTruncated = Boolean(res.truncated);
+      this.allFilesLoading = false;
+      this.allFileRows = res.entries.map((e) => ({
+        kind: "file",
+        key: `file:${e.relPath}`,
+        filePath: e.relPath,
+        label: e.relPath.split("/").pop() ?? e.relPath,
+        detail: e.relPath,
+        matches: e.matches,
+      }));
+      this.renderAll(query);
+    } catch (err) {
+      if (seq !== this.allFileLoadSeq || this.mode !== "all" || (this.input?.value ?? "") !== query) return;
+      this.allFilesLoading = false;
+      this.allFilesError = (err as Error).message;
+      this.allFileRows = [];
+      this.renderAll(query);
+    }
   }
 
   private async runFileSearch(query: string): Promise<void> {
     const seq = ++this.searchSeq;
     this.inflightSeq = seq;
     try {
+      const gh = this.githubRow(query);
+      if (gh && detectGithubOmnibarRef(query)?.isUrl) {
+        this.rowsQuery = query;
+        this.selected = 0;
+        this.rows = [gh];
+        this.renderRows(null);
+        return;
+      }
       this.setStatus("Searching…");
       this.resultsEl?.replaceChildren();
       this.syncComboboxAria();
@@ -423,12 +675,15 @@ export class QuickOpen {
       if (seq !== this.searchSeq || (this.input?.value ?? "") !== query) return;
       this.rowsQuery = query;
       this.selected = 0;
-      this.rows = res.entries.map((e) => ({
+      const fileRows: SearchRow[] = res.entries.map((e) => ({
+        kind: "file",
         key: e.relPath,
+        filePath: e.relPath,
         label: e.relPath.split("/").pop() ?? e.relPath,
         detail: e.relPath,
         matches: e.matches,
       }));
+      this.rows = gh ? [gh, ...fileRows] : fileRows;
       this.renderRows(res.truncated ? `${res.entries.length}+ files (refine to narrow)` : null);
     } finally {
       this.finishInflight(seq);
@@ -474,7 +729,9 @@ export class QuickOpen {
       }
       this.selected = 0;
       this.rows = res.hits.map((h) => ({
+        kind: "content",
         key: h.relPath,
+        filePath: h.relPath,
         line: h.line,
         column: h.column,
         label: h.text || "(empty line)",
@@ -496,10 +753,16 @@ export class QuickOpen {
   }
 
   private async loadWorkOverview(): Promise<void> {
+    if (typeof window === "undefined" || typeof window.termina?.getWorkOverview !== "function") {
+      this.workLoading = false;
+      this.workUnavailable = false;
+      return;
+    }
     const sequence = ++this.workLoadSequence;
     this.workLoading = true;
     this.workUnavailable = false;
-    this.renderActions(this.input?.value ?? "");
+    if (this.mode === "actions") this.renderActions(this.input?.value ?? "");
+    else if (this.mode === "all") this.renderAll(this.input?.value ?? "");
     try {
       const value = await window.termina.getWorkOverview();
       if (sequence !== this.workLoadSequence) return;
@@ -535,25 +798,68 @@ export class QuickOpen {
     }
   }
 
+  private renderAll(query: string): void {
+    const previousKey = query === this.rowsQuery ? this.rows[this.selected]?.key : undefined;
+    this.rowsQuery = query;
+    const q = query.trim();
+    const gh = this.githubRow(query);
+    const commandRows = this.matchingCommandRows(query);
+    const work = this.workOverview ? searchWork(this.workOverview, query) : { rows: [], truncated: false };
+    const workRows: SearchRow[] = work.rows.map((row) => ({
+      kind: "work",
+      key: `work:${JSON.stringify(row.target)}`,
+      label: row.label,
+      detail: row.detail,
+      work: row.target,
+    }));
+    const fileRows = this.allFileQuery === query ? this.allFileRows : [];
+
+    if (q) {
+      const topFiles = fileRows.slice(0, 6);
+      const restFiles = fileRows.slice(6, 20);
+      this.rows = [
+        ...(gh ? [gh] : []),
+        ...topFiles,
+        ...commandRows.slice(0, 10),
+        ...workRows.slice(0, 10),
+        ...restFiles,
+      ];
+    } else {
+      this.rows = [
+        ...fileRows.slice(0, 8),
+        ...commandRows,
+        ...workRows,
+      ];
+    }
+
+    const previousIndex = previousKey ? this.rows.findIndex((row) => row.key === previousKey) : -1;
+    this.selected = previousIndex >= 0 ? previousIndex : 0;
+
+    let note: string | null = this.workNavigationMessage;
+    if (!note && this.allFilesLoading && this.rows.length === 0) note = "Searching…";
+    else if (!note && this.allFilesError && fileRows.length === 0 && !gh) note = this.allFilesError;
+    else if (!note && this.allFilesTruncated && fileRows.length > 0) note = "Showing top file, command, and task matches. Switch tabs to narrow.";
+    else if (!note && this.workUnavailable && this.rows.length > 0) note = "Projects and tasks unavailable. Files and commands still available.";
+    this.renderRows(note);
+  }
+
   private renderActions(query: string): void {
     const q = query.trim().toLowerCase();
     const previousKey = query === this.rowsQuery ? this.rows[this.selected]?.key : undefined;
     this.rowsQuery = query;
-    // Renderer handlers only exist for renderer-scope commands; main-scope
-    // commands stay in the menu (executing them here would silently no-op).
-    this.rows = COMMAND_DEFINITIONS.filter(
-      (d) =>
-        d.scope === "renderer" &&
-        (!q || d.label.toLowerCase().includes(q) || d.command.includes(q) || d.description.toLowerCase().includes(q)),
-    ).map((d) => {
-      const shortcut = this.getShortcut(d.command as CommandId);
-      return { key: d.command, label: d.label, detail: paletteRowDetail(d.command as CommandId, d.category, shortcut) };
-    });
+    const gh = this.githubRow(query);
+    const commandRows = this.matchingCommandRows(query);
     const work = this.workOverview ? searchWork(this.workOverview, query) : { rows: [], truncated: false };
-    const workRows = work.rows.map((row) => ({
-      key: `work:${JSON.stringify(row.target)}`, label: row.label, detail: row.detail, work: row.target,
+    const workRows: SearchRow[] = work.rows.map((row) => ({
+      kind: "work",
+      key: `work:${JSON.stringify(row.target)}`,
+      label: row.label,
+      detail: row.detail,
+      work: row.target,
     }));
-    this.rows = q ? [...workRows, ...this.rows] : [...this.rows, ...workRows];
+    this.rows = q
+      ? [...(gh ? [gh] : []), ...workRows, ...commandRows]
+      : [...commandRows, ...workRows];
     const previousIndex = this.rows.findIndex((row) => row.key === previousKey);
     this.selected = previousIndex >= 0 ? previousIndex : 0;
     this.renderRows(this.workNavigationMessage ?? (this.workUnavailable ? "Projects and tasks unavailable. Commands still available."
@@ -576,22 +882,25 @@ export class QuickOpen {
     }
     for (const [i, row] of this.rows.entries()) {
       const el = document.createElement("div");
-      el.className = "search-hit clickable" + (i === this.selected ? " selected" : "") + (row.work ? " search-work" : "");
+      el.className = "search-hit clickable"
+        + (i === this.selected ? " selected" : "")
+        + (row.kind === "work" ? " search-work" : "")
+        + (row.kind === "github" ? " search-github" : "");
       el.id = optionId(i);
       el.setAttribute("role", "option");
       el.setAttribute("aria-selected", i === this.selected ? "true" : "false");
       const text = document.createElement("span");
       text.className = "search-text";
       text.title = row.label;
-      const indices = this.mode === "content"
+      const indices = row.kind === "content"
         ? rangeIndices(row.matchOffset ?? 0, row.matchLength ?? 0)
         : row.matches;
-      const offset = this.mode === "files" ? row.detail.length - row.label.length : 0;
+      const offset = row.kind === "file" ? row.detail.length - row.label.length : 0;
       paintMatches(text, row.label, indices, offset);
       const detail = document.createElement("span");
       detail.className = "search-path";
       detail.title = row.detail;
-      paintMatches(detail, row.detail, this.mode === "files" ? row.matches : undefined, 0);
+      paintMatches(detail, row.detail, row.kind === "file" ? row.matches : undefined, 0);
       el.append(text, detail);
       el.addEventListener("click", () => {
         this.selected = i;

@@ -24,9 +24,9 @@ interface SettingsCallbacks {
 }
 
 const THEME_OPTIONS: Array<{ id: ThemeId; label: string; description: string }> = [
-  { id: "dark", label: "Obsidian", description: "The default dark workspace" },
-  { id: "atom", label: "Atom", description: "One Dark from the Atom editor" },
-  { id: "light", label: "Paper", description: "A bright, low-glare workspace" },
+  { id: "dark", label: "Mineral Amber", description: "Obsidian workspace with an amber signal" },
+  { id: "atom", label: "Mineral Cobalt", description: "Deep blue-black with a cobalt signal" },
+  { id: "light", label: "Paper Precision", description: "A bright, low-glare workspace" },
   { id: "high-contrast", label: "Signal", description: "Strong contrast for clear edges" },
 ];
 

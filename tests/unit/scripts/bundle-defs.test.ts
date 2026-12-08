@@ -90,10 +90,10 @@ describe("shared bundle definitions (refs #133)", () => {
     // dev-startup generateThemeTokens() call above is what repairs that drift.
     // (Simulated in memory — mutating the checked-in file here would race the
     // freshness test running in another worker.)
-    const staleCss = css.replace("--accent: #b8f04a;", "--accent: #000000;");
+    const staleCss = css.replace("--accent: #e8a849;", "--accent: #000000;");
     expect(staleCss).not.toBe(css);
     expect(emitThemeTokens(parseThemeTokens(staleCss))).not.toBe(fresh);
-    expect(fresh).toContain('"#b8f04a"');
+    expect(fresh).toContain('"#e8a849"');
   });
 
   it("keeps dev process and Vite lifecycle out of the shared definitions", () => {

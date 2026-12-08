@@ -1154,6 +1154,8 @@ export interface TerminaBridge {
   // project / files
   /** One open project tab. */
   projectList(): Promise<ProjectListItem[]>;
+  /** Current Git branch name (or detached short OID) for a project's displayed workspace. */
+  projectBranch(projectId?: string): Promise<string | null>;
   projectOpen(): Promise<{ cwd: string } | { cancelled: true }>;
   /** Open a project by path (the test suites cannot drive the dialog). */
   projectOpenPath(cwd: string): Promise<{ cwd: string } | { cancelled: true }>;

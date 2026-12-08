@@ -2,6 +2,13 @@ import type { WorkOverview } from "../../shared/types";
 import { pathBasename } from "../../shared/types";
 import { reorderPermutation } from "../../shared/tab-order";
 
+/** Two-letter identity badge: `termina` → TE, `pi-editor` → PE. */
+function projectMonogram(name: string): string {
+  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (words.length >= 2) return `${words[0]![0]}${words[1]![0]}`.toUpperCase();
+  return name.slice(0, 2).toUpperCase();
+}
+
 /** Persistent navigation only. Main owns projects and their factual work counts. */
 export function createProjectRail(bindings: {
   list: HTMLElement;
@@ -20,7 +27,7 @@ export function createProjectRail(bindings: {
 } {
   const { list, newProject } = bindings;
   const rows = new Map<string, {
-    row: HTMLElement; select: HTMLButtonElement; name: HTMLElement; path: HTMLElement;
+    row: HTMLElement; select: HTMLButtonElement; monogram: HTMLElement; name: HTMLElement; path: HTMLElement;
     working: HTMLElement; attention: HTMLElement; close: HTMLButtonElement;
   }>();
   let facts = new Map<string, WorkOverview["projects"][number]>();
@@ -99,6 +106,9 @@ export function createProjectRail(bindings: {
         const select = document.createElement("button");
         select.type = "button";
         select.className = "project-select";
+        const monogram = document.createElement("span");
+        monogram.className = "project-monogram";
+        monogram.setAttribute("aria-hidden", "true");
         const name = document.createElement("span");
         name.className = "tab-name";
         const path = document.createElement("span");
@@ -113,7 +123,7 @@ export function createProjectRail(bindings: {
         attention.className = "project-attention";
         counts.append(working, attention);
         select.setAttribute("aria-describedby", `${path.id} ${counts.id}`);
-        select.append(name, path, counts);
+        select.append(monogram, name, path, counts);
         const close = document.createElement("button");
         close.type = "button";
         close.className = "tab-close";
@@ -121,10 +131,11 @@ export function createProjectRail(bindings: {
         close.setAttribute("aria-describedby", path.id);
         row.append(select, close);
         list.appendChild(row);
-        entry = { row, select, name, path, working, attention, close };
+        entry = { row, select, monogram, name, path, working, attention, close };
         rows.set(project.id, entry);
       }
       const name = pathBasename(project.cwd) || project.cwd;
+      entry.monogram.textContent = projectMonogram(name);
       entry.name.textContent = name;
       entry.name.title = project.cwd;
       entry.path.textContent = project.cwd;

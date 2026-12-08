@@ -12,6 +12,7 @@ import { toast } from "./modals";
 export interface GithubIntakeModalOptions {
   projectId: string;
   terminalId: string | null;
+  initialRef?: string;
   onDone?: (result: { kind: "terminal" | "plan"; terminalId: string; imported?: number }) => void;
 }
 
@@ -313,4 +314,9 @@ export function showGithubIntakeModal(opts: GithubIntakeModalOptions): void {
   root.appendChild(backdrop);
   refreshActions();
   fetchInput.focus();
+  const prefill = opts.initialRef?.trim();
+  if (prefill) {
+    fetchInput.value = prefill;
+    void runFetch();
+  }
 }

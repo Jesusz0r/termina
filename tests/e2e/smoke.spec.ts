@@ -5,16 +5,21 @@ test.describe("Termina Desktop Application Smoke Test", () => {
     // Splash screen should be dismissed once the application is ready
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
 
-    // The main shell should be visible
+    // The main shell should be visible; Files starts collapsed behind its topbar button
     await expect(page.locator("#app")).toBeVisible();
     await expect(page.locator("#project-bar")).toBeVisible();
-    await expect(page.locator("#explorer")).toBeVisible();
+    await expect(page.locator("#explorer")).toBeHidden();
     await expect(page.locator("#terminal-container")).toBeVisible();
+
+    await page.locator("#btn-topbar-explorer").click();
+    await expect(page.locator("#explorer")).toBeVisible();
+    await expect(page.locator("#explorer-tree")).toBeVisible();
   });
 
   test("renders the explorer tree with initial project files", async ({ page }) => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
 
+    await page.locator("#btn-topbar-explorer").click();
     const explorerTree = page.locator("#explorer-tree");
     await expect(explorerTree).toBeVisible();
 
@@ -26,6 +31,7 @@ test.describe("Termina Desktop Application Smoke Test", () => {
   test("clicking a file in the explorer opens it in an editor tab", async ({ page }) => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
 
+    await page.locator("#btn-topbar-explorer").click();
     const greetingItem = page.locator("#explorer-tree").getByText("greeting.ts");
     await expect(greetingItem).toBeVisible({ timeout: 10_000 });
     await greetingItem.click();

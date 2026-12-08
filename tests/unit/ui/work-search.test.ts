@@ -113,8 +113,9 @@ function mount(pending?: Promise<WorkOverview>) {
   const onOpenWork = vi.fn(async (_target: WorkSearchTarget, _isCurrent: () => boolean): Promise<boolean> => true);
   const onExecuteCommand = vi.fn();
   const onOpenFile = vi.fn();
+  const onOpenGithub = vi.fn();
   qo.bind({ onOpenFile, onOpenContentHit: vi.fn(), onContentResults: vi.fn(), onExecuteCommand,
-    getShortcut: () => "", onOpenWork });
+    onOpenGithub, getShortcut: () => "", onOpenWork });
   vi.stubGlobal("window", { termina: { getWorkOverview } });
   const opener = dom.document.createElement("button");
   dom.document.body.append(opener); opener.focus();
@@ -123,7 +124,8 @@ function mount(pending?: Promise<WorkOverview>) {
   const root = dom.modalRoot.querySelector(".search-modal")!;
   const search = (query: string) => { input.value = query; input.dispatch("input"); };
   const rows = () => dom.modalRoot.querySelectorAll(".search-hit");
-  return { input, root, opener, search, rows, onOpenWork, onOpenFile, onExecuteCommand, getWorkOverview };
+  const tab = (mode: string) => dom.modalRoot.querySelectorAll(".search-mode-tab").find((el) => el.dataset.mode === mode);
+  return { input, root, opener, search, rows, tab, onOpenWork, onOpenFile, onExecuteCommand, onOpenGithub, getWorkOverview };
 }
 const text = (node: FakeEl): string => [node.textContent, ...node.children.map(text)].join("\n");
 
@@ -248,5 +250,65 @@ describe("Command Palette work integration", () => {
     expect(dom.modalRoot.querySelector(".search-status")!.textContent).toContain("Refine");
     h.search("Saved task 79"); expect(h.rows()).toHaveLength(1);
     expect(text(h.rows()[0]!)).toContain("Saved task 79");
+  });
+
+  it("combines files, commands, work, and GitHub intake in unified Omnibar mode and preserves query across mode tabs", async () => {
+    vi.useFakeTimers();
+    const h = mount(); await flush();
+    const searchFiles = vi.fn(async (query: string) => ({
+      entries: query === "open" || query === "" ? [{ relPath: "src/open.ts", matches: [4, 5, 6, 7] }] : [],
+      truncated: false,
+    }));
+    const searchContent = vi.fn(async () => ({
+      hits: [{ relPath: "src/open.ts", line: 10, column: 2, text: "const open = true;", matchOffset: 6, matchLength: 4 }],
+      truncated: false,
+    }));
+    vi.stubGlobal("window", { termina: { getWorkOverview: h.getWorkOverview, searchFiles, searchContent } });
+
+    qo.open("all");
+    await flush();
+    expect(dom.modalRoot.querySelector(".modal-title")!.textContent).toBe("Omnibar");
+    expect(h.tab("all")!.getAttribute("aria-selected")).toBe("true");
+
+    h.search("open");
+    await vi.advanceTimersByTimeAsync(120); await flush();
+    expect(h.rows().some((row) => text(row).includes("src/") && row.querySelector("mark")?.textContent === "open")).toBe(true);
+    expect(h.rows().some((row) => text(row).includes("Quick open"))).toBe(true);
+
+    // Switching mode tabs preserves the typed query.
+    h.tab("files")!.click();
+    await flush();
+    expect(h.tab("files")!.getAttribute("aria-selected")).toBe("true");
+    expect(h.input.value).toBe("open");
+    expect(h.rows()).toHaveLength(1);
+    expect(text(h.rows()[0]!)).toContain("src/");
+    expect(h.rows()[0]!.querySelector("mark")?.textContent).toBe("open");
+
+    h.tab("content")!.click();
+    await flush();
+    expect(h.input.value).toBe("open");
+    expect(h.rows()).toHaveLength(1);
+    expect(text(h.rows()[0]!)).toContain("src/open.ts:10:2");
+    expect(h.rows()[0]!.querySelector("mark")?.textContent).toBe("open");
+
+    h.tab("actions")!.click();
+    await flush();
+    expect(h.input.value).toBe("open");
+
+    // Pasting a GitHub Issue URL activates GitHub Intake directly on Enter in both all and actions modes.
+    h.tab("all")!.click();
+    await flush();
+    h.search("https://github.com/org/repo/issues/42");
+    expect(text(h.rows()[0]!)).toContain("Import GitHub Issue #42 (org/repo)");
+    h.input.dispatch("keydown", { key: "Enter" });
+    expect(h.onOpenGithub).toHaveBeenCalledWith("https://github.com/org/repo/issues/42");
+    expect(h.root.style.display).toBe("none");
+
+    qo.open("actions");
+    await flush();
+    h.search("https://github.com/org/repo/pull/77");
+    expect(text(h.rows()[0]!)).toContain("Import GitHub PR #77 (org/repo)");
+    h.input.dispatch("keydown", { key: "Enter" });
+    expect(h.onOpenGithub).toHaveBeenLastCalledWith("https://github.com/org/repo/pull/77");
   });
 });

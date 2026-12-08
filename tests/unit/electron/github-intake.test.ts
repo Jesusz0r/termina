@@ -17,6 +17,7 @@ import {
   sanitizeGithubText,
   sanitizePlanTaskText,
 } from "../../../electron/github-intake.ts";
+import { detectGithubOmnibarRef } from "../../../shared/github-ref.ts";
 
 function json(payload: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(payload), {
@@ -119,6 +120,36 @@ describe("GitHub ref parsing", () => {
     ]) {
       expect(parseGithubRefOrUrl(input, { owner: "o", repo: "r" }).ok).toBe(false);
     }
+  });
+
+  it("detects explicit GitHub URLs and shorthand refs for the Omnibar without catching bare numbers", () => {
+    expect(detectGithubOmnibarRef("https://github.com/o/r/issues/12")).toEqual({
+      ref: "https://github.com/o/r/issues/12",
+      kind: "issue",
+      label: "Import GitHub Issue #12 (o/r)",
+      isUrl: true,
+    });
+    expect(detectGithubOmnibarRef("https://github.com/o/r/pull/418/files")).toEqual({
+      ref: "https://github.com/o/r/pull/418/files",
+      kind: "pr",
+      label: "Import GitHub PR #418 (o/r)",
+      isUrl: true,
+    });
+    expect(detectGithubOmnibarRef("o/r#42")).toEqual({
+      ref: "o/r#42",
+      kind: "ref",
+      label: "Import GitHub #42 (o/r)",
+      isUrl: false,
+    });
+    expect(detectGithubOmnibarRef("#99")).toEqual({
+      ref: "#99",
+      kind: "ref",
+      label: "Import GitHub #99",
+      isUrl: false,
+    });
+    expect(detectGithubOmnibarRef("404")).toBeNull();
+    expect(detectGithubOmnibarRef("https://gitlab.com/o/r/issues/1")).toBeNull();
+    expect(detectGithubOmnibarRef("")).toBeNull();
   });
 });
 

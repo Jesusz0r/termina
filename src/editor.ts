@@ -36,7 +36,7 @@ monaco.editor.defineTheme("termina-dark", {
   base: "vs-dark",
   inherit: true,
   rules: [
-    { token: "comment", foreground: "5f6a51", fontStyle: "italic" },
+    { token: "comment", foreground: "5c6778", fontStyle: "italic" },
     { token: "string", foreground: bare(darkTokens.green) },
     { token: "keyword", foreground: bare(darkTokens.yellow) },
     { token: "number", foreground: bare(darkTokens.orange) },
@@ -53,10 +53,11 @@ monaco.editor.defineTheme("termina-dark", {
   colors: {
     "editor.background": darkTokens.bg,
     "editor.foreground": darkTokens.text,
-    "editor.lineHighlightBackground": darkTokens.bgPanel,
+    "editor.lineHighlightBackground": "#12161e",
+    "editor.lineHighlightBorder": "#00000000",
     "editor.selectionBackground": darkTokens.selection,
     "editorCursor.foreground": darkTokens.accent,
-    "editorLineNumber.foreground": "#3f4930",
+    "editorLineNumber.foreground": "#444d5d",
     "editorLineNumber.activeForeground": darkTokens.textDim,
     "editorWidget.background": darkTokens.bgPanel,
     "editorSuggestWidget.background": darkTokens.bgPanel,
@@ -87,10 +88,11 @@ monaco.editor.defineTheme("termina-atom", {
   colors: {
     "editor.background": atomTokens.bg,
     "editor.foreground": atomTokens.text,
-    "editor.lineHighlightBackground": "#2c313c",
+    "editor.lineHighlightBackground": "#0e131c",
+    "editor.lineHighlightBorder": "#00000000",
     "editor.selectionBackground": atomTokens.selection,
-    "editorCursor.foreground": "#528bff",
-    "editorLineNumber.foreground": "#495162",
+    "editorCursor.foreground": atomTokens.accent,
+    "editorLineNumber.foreground": "#475266",
     "editorLineNumber.activeForeground": atomTokens.text,
     "editorWidget.background": atomTokens.bgPanel,
     "editorSuggestWidget.background": atomTokens.bgPanel,
@@ -99,9 +101,44 @@ monaco.editor.defineTheme("termina-atom", {
   },
 });
 
+const lightTokens = THEME_TOKENS.light;
+monaco.editor.defineTheme("termina-light", {
+  base: "vs",
+  inherit: true,
+  rules: [
+    { token: "comment", foreground: "8b94a5", fontStyle: "italic" },
+    { token: "string", foreground: "257a3c" },
+    { token: "keyword", foreground: "892ca0" },
+    { token: "number", foreground: "c44a14" },
+    { token: "regexp", foreground: "0e7490" },
+    { token: "type", foreground: "9a5a04" },
+    { token: "class", foreground: "9a5a04" },
+    { token: "function", foreground: "1d5bd6" },
+    { token: "identifier", foreground: bare(lightTokens.text) },
+    { token: "delimiter", foreground: bare(lightTokens.textDim) },
+    { token: "tag", foreground: bare(lightTokens.red) },
+    { token: "attribute.name", foreground: "9a5a04" },
+    { token: "attribute.value", foreground: "257a3c" },
+  ],
+  colors: {
+    "editor.background": lightTokens.bg,
+    "editor.foreground": lightTokens.text,
+    "editor.lineHighlightBackground": "#f4f6f9",
+    "editor.lineHighlightBorder": "#00000000",
+    "editor.selectionBackground": lightTokens.selection,
+    "editorCursor.foreground": lightTokens.accent,
+    "editorLineNumber.foreground": "#8b94a5",
+    "editorLineNumber.activeForeground": lightTokens.text,
+    "editorWidget.background": lightTokens.bgPanel,
+    "editorSuggestWidget.background": lightTokens.bgPanel,
+    "editorHoverWidget.background": lightTokens.bgPanel,
+    "minimap.background": lightTokens.bg,
+  },
+});
+
 export function applyMonacoTheme(theme: ThemeId): void {
   monaco.editor.setTheme(
-    theme === "light" ? "vs" : theme === "high-contrast" ? "hc-black" : theme === "atom" ? "termina-atom" : "termina-dark",
+    theme === "light" ? "termina-light" : theme === "high-contrast" ? "hc-black" : theme === "atom" ? "termina-atom" : "termina-dark",
   );
 }
 

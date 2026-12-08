@@ -42,20 +42,16 @@ describe("explorer divider grab", () => {
     expect(setActive).not.toContain("collapseEditorIfIdle()");
   });
 
-  it("skips auto-minimize when needsLogin and the editor is empty", () => {
+  it("keeps the editor collapsed when no tabs or review are open", () => {
     const occStart = renderer.indexOf("function editorPaneOccupied()");
     const occ = renderer.slice(occStart, renderer.indexOf("layout = createLayout("));
+    expect(occ).toContain("reviewView?.isVisible");
     expect(occ).toContain("hasOpenTabs()");
-    expect(occ).toContain("needsLogin");
-    expect(occ).toContain("syncEmptyState");
-    // Tabs still occupy the pane; login only counts when no file is open.
-    expect(occ.indexOf("hasOpenTabs()")).toBeLessThan(occ.indexOf("needsLogin"));
-    expect(occ).toContain("return view?.needsLogin === true");
+    expect(occ).not.toContain("needsLogin");
 
     const syncStart = layoutSrc.indexOf("function syncEditorMinimizedForProject()");
     const sync = layoutSrc.slice(syncStart, layoutSrc.indexOf("function collapseEditorIfIdle()"));
     expect(sync).toContain("bindings.editorOccupied()");
-    // Occupied (tabs or login hint) restores; empty + signed-in still collapses.
     expect(sync.indexOf("bindings.editorOccupied()")).toBeLessThan(sync.indexOf('setMinimizedWork(null)'));
     expect(sync.indexOf('setMinimizedWork(null)')).toBeLessThan(sync.indexOf('setMinimizedWork("editor")'));
 
@@ -96,20 +92,26 @@ describe("explorer divider grab", () => {
 });
 
 describe("explorer minimize chrome", () => {
-  it("hides the filter with the same minimized CSS as the tree", () => {
-    // applyExplorerMinimized only toggles the class; body chrome must hide
-    // via that one CSS list, including the filter that sits under the header.
+  it("hides the entire explorer and editor panes when minimized", () => {
     const applyStart = layoutSrc.indexOf("function applyExplorerMinimized()");
     const apply = layoutSrc.slice(applyStart, layoutSrc.indexOf("function setExplorerMinimized("));
     expect(apply).toContain('explorerEl.classList.toggle("minimized", explorerMinimized)');
     expect(apply).not.toContain("explorer-filter");
 
-    const hideStart = css.indexOf("#explorer.minimized #explorer-tree");
-    expect(hideStart).toBeGreaterThan(-1);
-    const hideBlock = css.slice(hideStart, css.indexOf("}", hideStart) + 1);
-    expect(hideBlock).toContain(".explorer-filter");
-    expect(hideBlock).toContain(".explorer-content");
-    expect(hideBlock).toMatch(/display:\s*none/);
+    const explorerMinStart = css.indexOf("#explorer.minimized {");
+    expect(explorerMinStart).toBeGreaterThan(-1);
+    const explorerMinBlock = css.slice(explorerMinStart, css.indexOf("}", explorerMinStart) + 1);
+    expect(explorerMinBlock).toMatch(/display:\s*none/);
+
+    const dividerMinStart = css.indexOf("#explorer.minimized + #explorer-divider");
+    expect(dividerMinStart).toBeGreaterThan(-1);
+    const dividerMinBlock = css.slice(dividerMinStart, css.indexOf("}", dividerMinStart) + 1);
+    expect(dividerMinBlock).toMatch(/display:\s*none/);
+
+    const editorMinStart = css.indexOf("#right-pane.minimized,");
+    expect(editorMinStart).toBeGreaterThan(-1);
+    const editorMinBlock = css.slice(editorMinStart, css.indexOf("}", editorMinStart) + 1);
+    expect(editorMinBlock).toMatch(/display:\s*none/);
   });
 
   it("hides the tree scrollbar without disabling overflow", () => {
