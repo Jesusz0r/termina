@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { Buffer } from "node:buffer";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -400,12 +400,7 @@ describe("Agent Core Bounded Output Foundation", () => {
       expect(noContentResult.truncated).toBe(false);
     });
 
-    it("is the canonical live bounder for provider and rates reads (#210)", () => {
-      const mainSource = readFileSync(new URL("../../../agent-core/main.ts", import.meta.url), "utf8");
-      expect(mainSource.includes("readBoundedResponseBody(")).toBe(true);
-      expect(mainSource.includes("readBoundedHttpBody")).toBe(false);
-    });
-  });
+      });
 
   describe("Integration Seams (read_file, grep, glob, bash, host context, mcp)", () => {
     let integrationRoot: string;

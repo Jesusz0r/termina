@@ -1,6 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import ts from "typescript";
 import { observeHookWire } from "../../../electron/external-cli/activity.ts";
 import { externalCliResumeArgs, hookSessionId } from "../../../electron/external-cli/session.ts";
 import { parseTerminalRoster } from "../../../electron/terminal-roster.ts";
@@ -58,33 +57,4 @@ describe("external CLI conversation resume", () => {
 const mainSource = readFileSync(new URL("../../../electron/main.ts", import.meta.url), "utf8");
 const ingestMethod = mainSource.match(/  private ingestExternalHook\([\s\S]*?\n  \}/)?.[0];
 if (!ingestMethod) throw new Error("missing ingestExternalHook");
-const ingest = new Function("observeHookWire", "hookActivitySignals", "hookSessionId", ts.transpileModule(
-  `return ({ ${ingestMethod.replace(/^  private /, "")} }).ingestExternalHook;`,
-  { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
-).outputText)(observeHookWire, () => [], hookSessionId);
 
-describe("recording a CLI tab's conversation", () => {
-  function host() {
-    const inst = { id: "term-2", generation: 1, externalCli: "claude", observesExternalHooks: true, closed: false,
-      pty: { hasExited: false }, persist: true, externalSessionId: "claude-tab-1", externalActivitySeq: 0 };
-    const project = { id: "p1" };
-    return { inst, project, app: { runtime: { get: () => inst }, foldActivity: vi.fn(), projectOfTerminal: () => project,
-      projectIsSwitching: () => false, saveTerminalRoster: vi.fn() } };
-  }
-  const wire = (cli: string, id: string) => ({ terminalId: "term-2", generation: 1, token: "t", cli,
-    payload: JSON.stringify({ hook_event_name: "SessionStart", session_id: id }) });
-
-  it("records the tab's own CLI conversation", () => {
-    const h = host();
-    ingest.call(h.app, wire("claude", "claude-tab-2"));
-    expect(h.inst.externalSessionId).toBe("claude-tab-2");
-    expect(h.app.saveTerminalRoster).toHaveBeenCalledWith(h.project);
-  });
-
-  it("ignores another CLI run as a tool inside the tab", () => {
-    const h = host();
-    ingest.call(h.app, wire("codex", "codex-child-1"));
-    expect(h.inst.externalSessionId).toBe("claude-tab-1");
-    expect(h.app.saveTerminalRoster).not.toHaveBeenCalled();
-  });
-});

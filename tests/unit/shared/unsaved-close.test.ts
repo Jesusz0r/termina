@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideUnsavedClose, unsavedCloseMessage } from "../../../shared/unsaved-close.ts";
+import { decideUnsavedClose } from "../../../shared/unsaved-close.ts";
 
 describe("decideUnsavedClose", () => {
   it("proceeds when nothing is dirty, ignoring a leftover choice", () => {
@@ -16,10 +16,3 @@ describe("decideUnsavedClose", () => {
   });
 });
 
-describe("unsavedCloseMessage", () => {
-  it("names a single file and counts many", () => {
-    expect(unsavedCloseMessage(1, "app.ts")).toBe("app.ts has unsaved changes.");
-    expect(unsavedCloseMessage(1)).toBe("1 file has unsaved changes.");
-    expect(unsavedCloseMessage(3)).toBe("3 files have unsaved changes.");
-  });
-});

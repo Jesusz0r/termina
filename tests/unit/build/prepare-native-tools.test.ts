@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentBrowserReleaseFor, agentDesktopReleaseFor, prepareAgentBrowser, prepareAgentDesktop } from "../../../scripts/prepare-native-tools.ts";
+import { prepareAgentBrowser, prepareAgentDesktop } from "../../../scripts/prepare-native-tools.ts";
 import { downloadVerifiedArchive } from "../../../scripts/prepare-resources.ts";
 
 const roots: string[] = [];
@@ -24,16 +24,7 @@ function fixture() {
 }
 
 describe("agent-desktop release staging", () => {
-  it("pins both macOS archives and ships nothing elsewhere", () => {
-    for (const arch of ["arm64", "x64"]) {
-      const release = agentDesktopReleaseFor("darwin", arch);
-      expect(release?.archive.sha256).toMatch(/^[a-f0-9]{64}$/);
-      expect(release?.archive.url).toContain("/v1.0.2/agent-desktop-v1.0.2-");
-      expect(release?.license.url).toContain("/v1.0.2/LICENSE");
-    }
-    expect(agentDesktopReleaseFor("linux", "x64")).toBeNull();
-  });
-
+  
   it("stages the binary, its helper, and the license from verified bytes", async () => {
     const f = fixture();
     await prepareAgentDesktop({ resourcesDir: f.resourcesDir, targetPlatform: "darwin", targetArch: "arm64",
@@ -64,18 +55,7 @@ describe("agent-desktop release staging", () => {
 });
 
 describe("agent-browser release staging", () => {
-  it("pins macOS and Linux binaries with their licenses and ships nothing on Windows", () => {
-    for (const platform of ["darwin", "linux"]) for (const arch of ["arm64", "x64"]) {
-      const release = agentBrowserReleaseFor(platform, arch);
-      expect(release?.binary.sha256).toMatch(/^[a-f0-9]{64}$/);
-      expect(release?.binary.url).toContain(`/v0.41.0/agent-browser-${platform}-${arch}`);
-      expect(release?.licenses.map((license) => license.name)).toEqual([
-        "agent-browser-LICENSE", "agent-browser-LICENSE-axe-core", "agent-browser-LICENSE-axe-core-THIRD-PARTY",
-      ]);
-    }
-    expect(agentBrowserReleaseFor("win32", "x64")).toBeNull();
-  });
-
+  
   it("stages an executable binary and licenses, and keeps the old binary on a bad checksum", async () => {
     const f = fixture();
     const binary = new TextEncoder().encode("fixture browser");

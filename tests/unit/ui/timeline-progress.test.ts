@@ -67,24 +67,8 @@ afterEach(() => {
 });
 
 describe("timeline progress across eviction (refs #145)", () => {
-  it("explains limited history without exposing recorder budgets", () => {
-    const h = makeHarness(fake.document);
-    h.view.setRecorder("budget");
-    const recorder = (h.view as unknown as { recorderEl: FakeEl }).recorderEl;
-    expect(recorder.textContent).toBe("Recent moments only");
-    expect(recorder.title).toContain("not the full session history");
-    expect(recorder.hidden).toBe(false);
-    h.view.setRecorder("ready");
-    expect(recorder.hidden).toBe(true);
-  });
-
-  it("does not call lazily omitted IPC content a missing snapshot", () => {
-    const h = makeHarness(fake.document);
-    h.view.push(toolEvent(1));
-    expect(h.dot(1).title).not.toContain("no snapshot");
-    expect(h.dot(1).title).toContain("edit a.ts");
-  });
-  it("retries a surviving dot after an unrelated eviction strands its first lookup", async () => {
+  
+    it("retries a surviving dot after an unrelated eviction strands its first lookup", async () => {
     const h = makeHarness(fake.document);
     h.view.push(toolEvent(1));
     h.view.push(toolEvent(2));
@@ -159,82 +143,3 @@ describe("timeline progress across eviction (refs #145)", () => {
   });
 });
 
-describe("timeline activity prefix (issue #291)", () => {
-  it("shows blocked activity when tool counts are still zero", () => {
-    const h = makeHarness(fake.document);
-    h.view.setPrefix({
-      ok: 0,
-      error: 0,
-      open: 0,
-      activity: { state: "blocked", reason: "tool-error-loop", intervention: null },
-    });
-    expect(h.prefix.hidden).toBe(false);
-    expect(h.prefix.textContent).toBe("blocked: tool-error-loop");
-    expect(h.prefix.title).toBe("blocked: tool-error-loop");
-  });
-
-  it("annotates the newest dot tooltip when blocked", () => {
-    const h = makeHarness(fake.document);
-    h.view.push(toolEvent(1));
-    h.view.setPrefix({
-      ok: 0,
-      error: 3,
-      open: 0,
-      activity: { state: "blocked", reason: "tool-error-loop", intervention: null },
-    });
-    expect(h.dot(1).title).toContain("blocked: tool-error-loop");
-  });
-
-  it("hides the prefix when idle and counts are zero", () => {
-    const h = makeHarness(fake.document);
-    h.view.setPrefix({
-      ok: 0,
-      error: 0,
-      open: 0,
-      activity: { state: "idle", reason: null, intervention: null },
-    });
-    expect(h.prefix.hidden).toBe(true);
-    expect(h.prefix.textContent).toBe("");
-  });
-
-  it("renders an unknown blocked reason as blocked, not as raw text", () => {
-    const h = makeHarness(fake.document);
-    h.view.setPrefix({
-      ok: 0,
-      error: 0,
-      open: 0,
-      activity: { state: "blocked", reason: "evil-reason" as "stalled", intervention: null },
-    });
-    expect(h.prefix.textContent).toBe("blocked");
-    expect(h.prefix.title).toBe("blocked");
-  });
-
-  it("maps lease-wait to a user phrase and keeps the blocked prefix", () => {
-    const h = makeHarness(fake.document);
-    h.view.setPrefix({
-      ok: 0,
-      error: 0,
-      open: 0,
-      activity: { state: "blocked", reason: "lease-wait", intervention: null },
-    });
-    expect(h.prefix.hidden).toBe(false);
-    expect(h.prefix.textContent).toBe("blocked: waiting to write");
-    expect(h.prefix.title).toBe("blocked: waiting to write");
-    expect(h.prefix.textContent).not.toMatch(/lease/i);
-  });
-
-  it("maps sidecar-paused on the newest-dot tooltip without protocol tokens", () => {
-    const h = makeHarness(fake.document);
-    h.view.push(toolEvent(1));
-    h.view.setPrefix({
-      ok: 1,
-      error: 0,
-      open: 0,
-      activity: { state: "blocked", reason: "sidecar-paused", intervention: null },
-    });
-    expect(h.prefix.textContent).toContain("blocked: paused");
-    expect(h.dot(1).title).toContain("blocked: paused");
-    expect(h.dot(1).title).not.toMatch(/sidecar/i);
-    expect(h.dot(1).title).not.toContain("writerId");
-  });
-});

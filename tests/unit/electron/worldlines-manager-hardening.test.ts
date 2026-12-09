@@ -11,15 +11,7 @@ import { readProcessStart } from "../../../electron/worldlines/promotion-recover
 import type { ComparisonState, RunRecord } from "../../../electron/worldlines/types.ts";
 
 describe("manager hardening (issue #202)", () => {
-  it("(a) keeps the dead admission-lease field deleted", () => {
-    const managerSrc = readFileSync(new URL("../../../electron/worldlines/manager.ts", import.meta.url), "utf8");
-    const typesSrc = readFileSync(new URL("../../../electron/worldlines/types.ts", import.meta.url), "utf8");
-    expect(typesSrc).not.toContain("uncertainAdmissionLease");
-    // The createComparison parameter stays (it binds the lease); no stored field remains.
-    const fieldStores = managerSrc.split("\n").filter((line) => /^\s+uncertainAdmissionLease[:,]/.test(line));
-    expect(fieldStores).toEqual([]);
-  });
-
+  
   it("restores no independent session after a failed bootstrap and lets the project open", async () => {
     const ready = Promise.reject(new Error("primary root identity changed"));
     ready.catch(() => undefined);

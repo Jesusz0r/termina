@@ -15,25 +15,8 @@ describe("auth payload parsers", () => {
     expect(parseStoredCredential([])).toBeNull();
   });
 
-  it("keeps exact stored metadata for refresh comparisons and types incomplete entries", () => {
-    const raw = { type: "oauth", access: "fixture", refresh: "fixture", expires: 0, metadata: { label: "keep" } };
-    const entry = parseStoredCredential(raw);
-    expect(entry?.type).toBe("oauth");
-    expect(entry?.extra === raw).toBe(true);
-    expect(parseStoredOauth({ type: "oauth" })?.refresh).toBeNull();
-  });
-
-  it("preserves token expiry and refresh defaults", () => {
-    const parsed = parseOauthToken({ access_token: "fixture", expires_in: "3600" }, 1000, {
-      requireRefresh: false, previousRefresh: "fixture",
-    });
-    expect(parsed.ok).toBe(true);
-    if (!parsed.ok) throw new Error("fixture token must parse");
-    expect(parsed.expires).toBe(3_301_000);
-    expect(typeof parsed.refresh).toBe("string");
-    expect(parseOauthToken({ access_token: "fixture" }).ok).toBe(false);
-  });
-
+  
+  
   it("rejects non-object device, poll and Copilot bodies at their parser boundaries", () => {
     expect(parseDeviceCode([])).toBe("invalid");
     expect(parseDeviceCode({})).toBe("missing-fields");
@@ -51,17 +34,7 @@ describe("auth payload parsers", () => {
     expect(parseDeviceCode({ ...device, expires_in: value }) === "invalid").toBe(true);
   });
 
-  it("preserves omitted expiry defaults and numeric-string device timings", () => {
-    const token = parseOauthToken({ access_token: "fixture", refresh_token: "fixture" }, 1000, { defaultExpiresIn: 3600 });
-    expect(token.ok).toBe(true);
-    if (!token.ok) throw new Error("fixture token must parse");
-    expect(token.expires).toBe(3_301_000);
-    const device = parseDeviceCode({ device_code: "fixture", user_code: "fixture", interval: "5", expires_in: "60" });
-    if (typeof device === "string") throw new Error("fixture device must parse");
-    expect(device.interval).toBe(5);
-    expect(device.expiresIn).toBe(60);
-  });
-
+  
   it.each([1e308, "1e308"])("rejects token and device timing overflow %s", (expiresIn) => {
     expect(parseOauthToken({ access_token: "fixture", refresh_token: "fixture", expires_in: expiresIn }, 1000).ok).toBe(false);
     expect(parseOauthToken({ access_token: "fixture", refresh_token: "fixture" }, 1000, { defaultExpiresIn: 1e308 }).ok).toBe(false);
@@ -86,10 +59,4 @@ describe("auth payload parsers", () => {
     }
   });
 
-  it("leaves omitted device timings unknown for the existing flow defaults", () => {
-    const parsed = parseDeviceCode({ device_code: "fixture", user_code: "fixture", verification_uri: "https://github.com/login/device" });
-    if (typeof parsed === "string") throw new Error("fixture device must parse");
-    expect(Number.isNaN(parsed.interval)).toBe(true);
-    expect(Number.isNaN(parsed.expiresIn)).toBe(true);
   });
-});

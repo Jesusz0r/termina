@@ -40,4 +40,39 @@ test.describe("Termina Desktop Application Smoke Test", () => {
     const editorTab = page.locator(".editor-tab").getByText("greeting.ts");
     await expect(editorTab).toBeVisible({ timeout: 10_000 });
   });
+
+  test("keeps topbar omnibar centered and truncates long branch tags", async ({ page }) => {
+    await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    const metrics = await page.evaluate(() => {
+      const topbar = document.getElementById("topbar")!;
+      const omnibar = document.getElementById("btn-topbar-omnibar")!;
+      const meta = document.getElementById("topbar-project-meta")!;
+      const topbarRect = topbar.getBoundingClientRect();
+      const beforeRect = omnibar.getBoundingClientRect();
+
+      meta.hidden = false;
+      meta.textContent = "feature/very-long-branch-name-that-used-to-push-omnibar-right";
+      const afterMetaRect = meta.getBoundingClientRect();
+      const afterRect = omnibar.getBoundingClientRect();
+
+      const topbarCenter = topbarRect.left + topbarRect.width / 2;
+      const beforeCenter = beforeRect.left + beforeRect.width / 2;
+      const afterCenter = afterRect.left + afterRect.width / 2;
+      return {
+        beforeOffset: Math.abs(beforeCenter - topbarCenter),
+        afterOffset: Math.abs(afterCenter - topbarCenter),
+        shift: Math.abs(afterCenter - beforeCenter),
+        metaWidth: afterMetaRect.width,
+        metaOverflow: meta.scrollWidth > meta.clientWidth,
+      };
+    });
+
+    expect(metrics.shift).toBeLessThan(1.5);
+    expect(metrics.beforeOffset).toBeLessThan(2);
+    expect(metrics.afterOffset).toBeLessThan(2);
+    expect(metrics.metaWidth).toBeLessThanOrEqual(161);
+    expect(metrics.metaOverflow).toBe(true);
+  });
 });

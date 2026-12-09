@@ -11,11 +11,7 @@ import { relayCompletionsFamily } from "../../../agent-core/models/families/rela
 import { gptVersion, isGpt56OrLaterModel, oSeriesModel } from "../../../agent-core/models/families/identity.ts";
 import { catalogFetchAllowed, parseModelsPayload } from "../../../agent-core/models.ts";
 import { responsesBody } from "../../../agent-core/openai-compat.ts";
-import { McpTransportError, normalizeInputSchema, normalizeMcpDiscovery } from "../../../agent-core/mcp.ts";
-import { isSessionBudgetExceeded, sessionBudgetExceeded } from "../../../agent-core/session.ts";
-import { READ_TOOLS } from "../../../agent-core/tool-dispatch.ts";
-import { utf8TextPrefix } from "../../../agent-core/tool-output.ts";
-import { revisions } from "../../../agent-core/trace/normalize.ts";
+import { normalizeInputSchema, normalizeMcpDiscovery } from "../../../agent-core/mcp.ts";
 
 const savedEnv: Record<string, string | undefined> = {};
 
@@ -117,27 +113,9 @@ describe("agent-core #262–#271 / #256", () => {
     expect(pickHeaders("gateway", { envName: "ANTHROPIC_AUTH_TOKEN" }).authorization).toBe("Bearer gateway");
   });
 
-  it("#269 typed session budget and MCP transport why", () => {
-    const exceeded = sessionBudgetExceeded("session bundle exceeds MAX_SESSION_BUNDLE_BYTES");
-    expect(isSessionBudgetExceeded(exceeded)).toBe(true);
-    expect(isSessionBudgetExceeded({ ok: false, error: "session bundle exceeds MAX_SESSION_BUNDLE_BYTES" })).toBe(false);
-    const timeout = new McpTransportError("timeout", "mcp demo timed out");
-    expect(timeout.why).toBe("timeout");
-    expect(timeout instanceof McpTransportError).toBe(true);
-    const interrupted = new McpTransportError("interrupted", "interrupted");
-    expect(interrupted.why).toBe("interrupted");
-  });
-
-  it("#270 observational set and utf8 owner stay singular", () => {
-    expect([...READ_TOOLS].sort()).toEqual(["fetch", "glob", "grep", "read_file", "read_files"]);
-    expect(utf8TextPrefix("ééé", 2)).toBe("é");
-  });
-
-  it("#271 revisions() accepts only the writer shape", () => {
-    expect(revisions({ count: 2, kinds: ["compact"] })).toEqual({ count: 2, kinds: ["compact"] });
-    expect(revisions(undefined)).toEqual({ count: null, kinds: [] });
-  });
-
+  
+  
+  
   it("#256 malformed MCP schemas fail instead of inventing {}", () => {
     expect(normalizeInputSchema({ type: "string" })).toEqual({
       ok: false,

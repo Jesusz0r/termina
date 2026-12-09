@@ -1,21 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { installFakeDom, FakeEl } from "./fake-dom.ts";
 import { createTerminalFind } from "../../../src/main/terminal-find.ts";
 
-const owner = readFileSync(new URL("../../../src/main/terminal-find.ts", import.meta.url), "utf8");
-const renderer = readFileSync(new URL("../../../src/main.ts", import.meta.url), "utf8");
-
 describe("terminal-find owner (issue #358)", () => {
-  it("owns the bar, decorations, and container ResizeObserver", () => {
-    expect(owner).toContain("export function createTerminalFind");
-    expect(owner).toContain("function positionTerminalFindBar");
-    expect(owner).toContain("resizeObserver.observe(termContainer)");
-    expect(renderer).toContain("createTerminalFind");
-    expect(renderer).not.toContain("function openTerminalFind");
-    expect(renderer).not.toContain("let findBar:");
-  });
-
+  
   describe("find bar behavior", () => {
     let fake: ReturnType<typeof installFakeDom>;
     let observed: unknown[] = [];

@@ -75,7 +75,10 @@ export class ApprovalPicker {
     if (this.pending) throw new Error("approval picker is already active");
     const requestId = randomUUID();
     const choices = extractChoices(rows);
-    const promptSummary = summarizePrompt(prompt);
+    // Prompt/command text reaches the sidecar only when a remote watcher was
+    // explicitly wired in (opt-in remote resolution); otherwise the event
+    // stays minimal and the secrets remain only in the TUI.
+    const promptSummary = this.watchRemote ? summarizePrompt(prompt) : "";
     let requested = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopRemoteWatch: (() => void) | undefined;
@@ -89,9 +92,13 @@ export class ApprovalPicker {
         requestId,
         kind: "permission",
         since: Date.now(),
-        ...(promptSummary ? { promptSummary } : {}),
-        ...(choices.length > 0 ? { choices } : {}),
-        resolvableRemotely: Boolean(this.watchRemote),
+        ...(this.watchRemote
+          ? {
+              ...(promptSummary ? { promptSummary } : {}),
+              ...(choices.length > 0 ? { choices } : {}),
+              resolvableRemotely: true,
+            }
+          : {}),
       });
       requested = true;
       stopRemoteWatch = this.watchRemote?.(requestId, (command) => {

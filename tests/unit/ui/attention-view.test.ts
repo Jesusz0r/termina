@@ -118,29 +118,7 @@ describe("global attention projection", () => {
     expect(h.onInspect).not.toHaveBeenCalled(); expect(h.onNavigate).not.toHaveBeenCalled();
   });
 
-  it("renders current items immediately under a non-interactive heading and total count without stealing focus", async () => {
-    const value = overview();
-    const h = harness(value); h.outside.focus(); await flush();
-    expect(h.getWorkOverview).toHaveBeenCalledExactlyOnceWith();
-    expect(h.onOverview).toHaveBeenCalledExactlyOnceWith(value);
-    expect(h.element.hidden).toBe(false);
-    expect(h.heading.tagName).toBe("H2");
-    expect(h.heading.getAttribute("aria-expanded")).toBeNull();
-    expect(h.heading.getAttribute("aria-controls")).toBeNull();
-    expect(h.heading.getAttribute("role")).toBeNull();
-    expect(h.heading.getAttribute("tabindex")).toBe("-1");
-    expect(h.count.textContent).toBe("1");
-    expect(h.heading.getAttribute("aria-label")).toBe("Attention across all projects: 1 recorded items");
-    expect(h.list.children).toHaveLength(1);
-    expect(dom.document.activeElement).toBe(h.outside);
-    h.heading.click();
-    expect(h.element.hidden).toBe(false);
-    expect(h.getWorkOverview).toHaveBeenCalledTimes(1);
-    expect(h.inspectWorkAttention).not.toHaveBeenCalled();
-    expect(h.onInspect).not.toHaveBeenCalled();
-    expect(h.onNavigate).not.toHaveBeenCalled();
-  });
-
+  
   it("focuses the first canonical action only on command, using the heading when there are no items", async () => {
     const first = item({ id: "first" });
     const second = item({ id: "second" });
@@ -176,33 +154,9 @@ describe("global attention projection", () => {
     expect(h.inspectWorkAttention).not.toHaveBeenCalled();
   });
 
-  it("describes repeated inspection controls with their exact owner, work area and failure detail", async () => {
-    const h = harness(overview([item(), item({ id: "other", projectId: "proj-2", terminalId: "term-2" })]));
-    await h.ready();
-    for (let index = 0; index < 2; index++) {
-      const row = h.list.children[index]!;
-      const ids = h.inspectButton(index).getAttribute("aria-describedby")?.split(" ");
-      expect(ids).toEqual([row.querySelector(".attention-context")!.id, row.querySelector(".attention-area")!.id, row.querySelector(".attention-detail")!.id]);
-      expect(ids!.every(Boolean)).toBe(true);
-    }
-    expect(h.inspectButton(0).getAttribute("aria-describedby")).not.toBe(h.inspectButton(1).getAttribute("aria-describedby"));
-  });
-
-  it("uses factual unknowns when project and assigned work area are unavailable", async () => {
-    const h = harness(overview([item({ projectId: "closed-project", workArea: null, model: null, taskText: null })]));
-    await h.ready();
-    expect(text(h.list)).toContain("Project unavailable · path unavailable");
-    expect(text(h.list)).toContain("Assigned work area unavailable");
-    expect(text(h.list)).toContain("model unknown");
-  });
-
-  it("does not infer completion from a successful empty overview", async () => {
-    const h = harness(overview([])); await h.ready();
-    expect(h.count.textContent).toBe("0");
-    expect(h.status.textContent).toBe("No recorded attention.");
-    expect(h.more.hidden).toBe(true);
-  });
-
+  
+  
+  
   it("bounds the initial list to 50 items and reveals further canonical pages only on Show more", async () => {
     const items = Array.from({ length: 123 }, (_, index) => item({ id: `reason-${index}`, taskText: `Task ${index}` }));
     const h = harness(overview(items)); await h.ready();

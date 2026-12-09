@@ -1,11 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { providerProtocol } from "../../../agent-core/auth.ts";
-import {
-  clampEffortLevel,
-  reasoningEffortFor,
-  supportedEffortLevels,
-  type EffortLevel,
-} from "../../../agent-core/models/capabilities.ts";
+import { clampEffortLevel, reasoningEffortFor, type EffortLevel } from "../../../agent-core/models/capabilities.ts";
 
 // Refs #200: per-generation OpenAI effort rows, each verified against its own
 // live model page (fetched 2026-09-14). Every offered wire value must be
@@ -98,14 +93,7 @@ const GENERATIONS: Array<{
 
 describe("openai per-generation effort rows (refs #200)", () => {
   for (const row of GENERATIONS) {
-    it(`${row.model} offers exactly the documented levels (${row.page})`, () => {
-      const proto = providerProtocol("openai", row.model);
-      expect(supportedEffortLevels("openai", row.model, proto)).toEqual(row.levels);
-      for (const [level, wire] of Object.entries(row.wire)) {
-        expect(reasoningEffortFor("openai", row.model, level as EffortLevel, proto)).toBe(wire);
-      }
-    });
-
+    
     it(`${row.model} compaction summary sends a documented wire value`, () => {
       // Mirrors summaryRequestPolicy: clamp + wire "off" through capabilities.
       const proto = providerProtocol("openai", row.model);

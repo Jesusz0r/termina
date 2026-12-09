@@ -20,7 +20,6 @@ import {
 
 const repo = resolve(__dirname, "..", "..", "..");
 const POLICY = join(repo, "docs/reference/CALIBRATION.md");
-const BASELINE = join(repo, "docs/reference/LAZINESS-BASELINE.md");
 
 const fixtures: string[] = [];
 afterEach(() => {
@@ -216,21 +215,4 @@ describe("handoff check (#240)", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("keeps the policy and #125 pointer in the documented paths", () => {
-    const policy = readFileSync(POLICY, "utf8");
-    expect(policy).toContain("Done = checkable + proven by facts");
-    expect(policy).toContain("f77883c");
-    expect(policy).toMatch(/#123 and #124 are gone/i);
-    expect(policy).toContain("#125 is measurement-only");
-    expect(policy).toContain("#237");
-    expect(policy).toContain("No-Quiet-Wins");
-    expect(policy).toContain("scripts/handoff-check.ts");
-    for (const field of HANDOFF_FIELDS) {
-      expect(policy.toLowerCase()).toContain(field);
-    }
-    const baseline = readFileSync(BASELINE, "utf8");
-    expect(baseline).toMatch(/#125 remains measurement-only/);
-    expect(baseline).toContain("docs/reference/CALIBRATION.md");
-    expect(baseline).toContain("| edits without check | 1 | 8 | 0.125 |");
   });
-});

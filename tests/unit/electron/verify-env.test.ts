@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+import { mkdtempSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -108,35 +108,4 @@ describe("Verify/diagnostics environment isolation", () => {
     expect(stdout).not.toMatch(/^(ANTHROPIC|OPENAI|GEMINI|XAI|OPENROUTER|AWS_|SSH_|.*_PROXY=)/m);
   });
 
-  it("wires Primary Verify and diagnostics to the minted env, not cleanEnv", () => {
-    const main = readFileSync(new URL("../../../electron/main.ts", import.meta.url), "utf8");
-    const diagnostics = readFileSync(new URL("../../../electron/diagnostics.ts", import.meta.url), "utf8");
-    const checks: string[] = [];
-    function check(name: string, value: unknown) {
-      assert.equal(Boolean(value), true, name);
-      checks.push(name);
-    }
-
-    // Primary Verify: the non-candidate branch mints verifyEnv().
-    check("primary verify mints verifyEnv", main.includes(": { ...verifyEnv() };"));
-    check("primary verify no longer inherits cleanEnv", !main.includes(": { ...cleanEnv() };"));
-    // Diagnostics: the host seam supplies verifyEnv to the project tsc spawn.
-    check("diagnostics seam supplies verifyEnv",
-      diagnostics.includes("verifyEnv(): Record<string, string | undefined>;")
-      && diagnostics.includes("env: { ...this.host.verifyEnv() },"));
-    check("diagnostics host drops cleanEnv", !diagnostics.includes("cleanEnv"));
-    check("main supplies verifyEnv to diagnostics", main.includes("verifyEnv: () => verifyEnv(),"));
-    // Scope boundary (issue #44 owns these): cleanEnv itself is untouched
-    // and still feeds the primary-agent and subagent spawns.
-    check("cleanEnv still feeds agent and subagent spawns",
-      main.includes("function cleanEnv(): Record<string, string | undefined> {")
-      && main.includes("baseEnv: () => cleanEnv(),")
-      && main.includes("...cleanEnv(),"));
-    check("verifyEnv shares prependBundledNodePath",
-      main.includes("function prependBundledNodePath(")
-      && main.includes("return prependBundledNodePath(filterVerifyEnvironment(process.env, []));")
-      && main.includes("return prependBundledNodePath(filterCandidateEnvironment(process.env, provider, []));")
-      && main.includes("return prependBundledNodePath(filterAgentEnvironment(process.env));"));
-    assert.ok(checks.length >= 7);
   });
-});

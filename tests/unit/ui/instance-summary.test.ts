@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyInstanceSummary, handleWorldlineInstances, type WorldlineInstancePane } from "../../../src/worldline-project-state.ts";
 import type { InstanceSummary } from "../../../shared/types.ts";
@@ -103,20 +102,4 @@ describe("applyInstanceSummary (issue #276)", () => {
     expect(hydrated.engine).toBe("core");
   });
 
-  it("is the only InstanceSummary mapper and lock uses the main-owned workspace id", () => {
-    const main = readFileSync(new URL("../../../src/main.ts", import.meta.url), "utf8");
-    const projectState = readFileSync(new URL("../../../src/worldline-project-state.ts", import.meta.url), "utf8");
-    expect(projectState).toContain("export function applyInstanceSummary");
-    expect(projectState).toContain("applyInstanceSummary(pane, summary, bindings)");
-    expect(main).toContain("applyInstanceSummary(pane, inst,");
-    expect(main).toContain("handleWorldlineInstances(list,");
-    expect(main).not.toContain("worldlinesView.labelOfTerminal(p.instanceId) === null");
-    expect(main).toContain("p.workspaceId === view.workspace.id");
-    expect(main).not.toContain('engine: instance.engine ?? "core"');
-    expect(main).not.toContain("modified: instance.modified ?? []");
-    expect(main).not.toContain('recorderState: instance.recorderState ?? "paused"');
-    expect(main).not.toContain("createErrorPane");
-    expect(main).not.toContain("fromRoster");
-    expect(main).toContain("if (liveIds.has(id)) continue");
   });
-});

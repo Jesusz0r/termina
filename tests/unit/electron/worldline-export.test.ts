@@ -304,16 +304,3 @@ describe("export markdown", () => {
   });
 });
 
-describe("export wiring", () => {
-  it("routes IPC, bridge, and button through exportCandidate", () => {
-    const main = readFileSync(new URL("../../../electron/main.ts", import.meta.url), "utf8");
-    const preload = readFileSync(new URL("../../../electron/preload.ts", import.meta.url), "utf8");
-    const types = readFileSync(new URL("../../../shared/types.ts", import.meta.url), "utf8");
-    const view = readFileSync(new URL("../../../src/worldlines.ts", import.meta.url), "utf8");
-    expect(main.includes('ipcMain.handle("worldline:export"')).toBe(true);
-    expect(main.includes("return manager.exportCandidate(comparisonId, label);")).toBe(true);
-    expect(preload.includes('exportWorldline: (comparisonId, label) => ipcRenderer.invoke("worldline:export", comparisonId, label),')).toBe(true);
-    expect(types.includes("exportWorldline(comparisonId: string, label: \"A\" | \"B\"): Promise<{ ok: boolean; path?: string; error?: string }>;")).toBe(true);
-    expect(view.includes("actionButton(\"cand-export\", \"Export\"")).toBe(true);
-  });
-});

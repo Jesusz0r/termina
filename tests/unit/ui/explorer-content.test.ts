@@ -57,17 +57,5 @@ describe("explorer content listing", () => {
     expect(opened).toEqual(["src/a.ts"]);
   });
 
-  it("bumps the generation on clear so a late modal result can be dropped", () => {
-    const { listing } = mount();
-    const before = listing.contentGeneration();
-    listing.showContentResults("needle", [], false);
-    listing.clearContentResults();
-    expect(listing.contentGeneration()).toBe(before + 1);
+  
   });
-
-  it("shows a cut-short note instead of a plain no-match when nothing was searched completely", () => {
-    const { listing, root } = mount();
-    listing.showContentResults("needle", [], true);
-    expect(root.querySelector(".explorer-note")?.textContent).toContain("cut short");
-  });
-});

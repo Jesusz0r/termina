@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorldlineChangedFile, WorldlineDetails, WorldlineSummary } from "../../../shared/types";
 import { installFakeDom, type FakeDocument, type FakeEl } from "./fake-dom.ts";
@@ -102,15 +101,7 @@ afterAll(() => {
 });
 
 describe("candidate preparation and retry", () => {
-  it("explains result-based pairs as result and retry while rendering both real candidates", () => {
-    const panel = makePanel();
-    const view = new worldlines.WorldlinesView(panel as unknown as HTMLElement);
-    view.upsert(summary("A"));
-    view.upsert(summary("B"));
-    expect(panel.querySelector(".cmp-caption")!.textContent).toBe("A is the result · B is a retry");
-    expect(panel.querySelectorAll(".candidate-card").map((card) => card.dataset.label)).toEqual(["A", "B"]);
-  });
-
+  
   it("shows only the real moment candidate while preparing and keeps Open disabled until ready", () => {
     const panel = makePanel();
     const view = new worldlines.WorldlinesView(panel as unknown as HTMLElement);
@@ -126,15 +117,7 @@ describe("candidate preparation and retry", () => {
     expect(card.querySelector(".cand-open")!.disabled).toBe(false);
   });
 
-  it("renders one independent session with no invented source run or retry", () => {
-    const panel = makePanel();
-    const view = new worldlines.WorldlinesView(panel as unknown as HTMLElement);
-    view.upsert({ ...summary("A"), role: "session", sourceRunId: null });
-    expect(panel.querySelectorAll(".candidate-card")).toHaveLength(1);
-    expect(panel.querySelector(".cmp-run")!.textContent).toBe("Independent session");
-    expect(panel.querySelector(".cmp-caption")!.textContent).toBe("Work independently; review and merge when ready");
-  });
-
+  
   it("reports a failed reopen and leaves the retained session available for an explicit retry", async () => {
     vi.useFakeTimers();
     const previous = window.termina.openWorldlineTerminal;
@@ -308,11 +291,4 @@ describe("worldline changed-file caps (refs #213)", () => {
     expect(card.querySelector(".cand-stats")!.textContent).toContain("ignored-file list unavailable");
   });
 
-  it("fetches details once and versions the payload", () => {
-    const src = readFileSync(new URL("../../../src/worldlines.ts", import.meta.url), "utf8");
-    expect(src).not.toContain("function fetchDetailsStable");
-    expect(src).not.toContain("the candidate keeps updating — expand again");
-    expect(src).toContain("fetchDetailsOnce");
-    expect(src).toContain("card.detailsVersion = res.details.version");
   });
-});

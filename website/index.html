@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b0d11">
   <title>Termina — Mission control for your AI coding agent</title>
   <meta name="description" content="Termina is mission control for your coding agent: watch every edit live, verify in one click, fork any moment, and merge only the winner — your Git repo stays untouched.">
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg?v=__VERSION__">
@@ -99,9 +100,12 @@
 
       <div class="mockup reveal">
         <div class="mock-titlebar">
-          <div class="mock-dots"><span class="r"></span><span class="y"></span><span class="g"></span></div>
-          <span class="mock-path">~/projects/api-gateway — termina</span>
-          <span style="margin-left:auto; color:var(--lime); display:flex; align-items:center; gap:7px;"><span class="live-dot"></span>RUN ACTIVE</span>
+          <div class="mock-left">
+            <div class="mock-dots"><span class="r"></span><span class="y"></span><span class="g"></span></div>
+            <div class="mock-pill"><span>api-gateway</span><span class="mock-branch">main</span></div>
+          </div>
+          <div class="mock-omnibar"><span>Search files, run command…</span><kbd>⌘K</kbd></div>
+          <span class="mock-status"><span class="live-dot"></span>RUN ACTIVE</span>
         </div>
 
         <div class="mock-body">
@@ -136,7 +140,7 @@
             <div class="tl-dot" data-tl="4" title="run tests — 12 passed"></div>
             <div class="tl-dot forkable" data-tl="5" title="fork this moment into a worldline"></div>
           </div>
-          <span style="color:var(--lime)">⌘+CLICK A DOT TO FORK</span>
+          <span style="color:var(--accent)">⌘+CLICK A DOT TO FORK</span>
         </div>
       </div>
 
@@ -284,14 +288,14 @@
         <svg class="flow-svg" viewBox="0 0 980 300" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Architecture flow: you prompt the agent TUI, events flow through Termina main to the live Monaco IDE above and the Rust snapshot core below">
           <defs>
             <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0 0L10 5L0 10z" fill="#5f6a51"/>
+              <path d="M0 0L10 5L0 10z" fill="#667085"/>
             </marker>
           </defs>
           <style>
-            .fnode { fill:#161a10; stroke:#333c26; rx:10; }
-            .flabel { font-family:"Departure Mono",monospace; font-size:13px; fill:#edf2e2; }
-            .fk { font-family:"Departure Mono",monospace; font-size:9px; letter-spacing:.18em; fill:#5f6a51; }
-            .fnote { font-family:"Departure Mono",monospace; font-size:10px; fill:#9aa78c; }
+            .fnode { fill:#11141a; stroke:#252b36; rx:10; }
+            .flabel { font-family:"Departure Mono",monospace; font-size:13px; fill:#edf1f7; }
+            .fk { font-family:"Departure Mono",monospace; font-size:9px; letter-spacing:.18em; fill:#667085; }
+            .fnote { font-family:"Departure Mono",monospace; font-size:10px; fill:#9aa4b6; }
           </style>
 
           <!-- YOU -->
@@ -306,32 +310,32 @@
           <text class="fnote" x="285" y="176" text-anchor="middle">any provider · plan mode</text>
 
           <!-- TERMINA MAIN -->
-          <rect class="fnode" x="430" y="98" width="190" height="104" rx="10" stroke="#b8f04a"/>
-          <text class="fk" x="525" y="124" text-anchor="middle" fill="#b8f04a">TERMINA MAIN</text>
+          <rect class="fnode" x="430" y="98" width="190" height="104" rx="10" stroke="#e8a849"/>
+          <text class="fk" x="525" y="124" text-anchor="middle" fill="#e8a849">TERMINA MAIN</text>
           <text class="fnote" x="525" y="146" text-anchor="middle">sidecar events · watcher</text>
           <text class="fnote" x="525" y="163" text-anchor="middle">write leases · sandboxes</text>
           <text class="fnote" x="525" y="180" text-anchor="middle">evidence engine</text>
 
           <!-- MONACO -->
-          <rect class="fnode" x="700" y="18" width="180" height="72" rx="10"/>
-          <text class="fk" x="790" y="42" text-anchor="middle">LIVE IDE</text>
+          <rect class="fnode" x="700" y="18" width="180" height="72" rx="10" stroke="#3dd68c"/>
+          <text class="fk" x="790" y="42" text-anchor="middle" fill="#3dd68c">LIVE IDE</text>
           <text class="flabel" x="790" y="62" text-anchor="middle">Monaco editor</text>
 
           <!-- RUST CORE -->
-          <rect class="fnode" x="700" y="210" width="180" height="72" rx="10" stroke="#ffb454"/>
-          <text class="fk" x="790" y="234" text-anchor="middle" fill="#ffb454">RUST CORE</text>
+          <rect class="fnode" x="700" y="210" width="180" height="72" rx="10" stroke="#a78bfa"/>
+          <text class="fk" x="790" y="234" text-anchor="middle" fill="#a78bfa">RUST CORE</text>
           <text class="fnote" x="790" y="256" text-anchor="middle">snapshots · merges</text>
           <text class="fnote" x="790" y="271" text-anchor="middle">hint-driven captures</text>
 
           <!-- connections -->
-          <line class="flow-line" x1="140" y1="150" x2="194" y2="150" stroke="#5f6a51" stroke-width="1.5" marker-end="url(#arr)"/>
-          <line class="flow-line" x1="370" y1="150" x2="424" y2="150" stroke="#5f6a51" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line class="flow-line" x1="140" y1="150" x2="194" y2="150" stroke="#667085" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line class="flow-line" x1="370" y1="150" x2="424" y2="150" stroke="#667085" stroke-width="1.5" marker-end="url(#arr)"/>
 
-          <path class="flow-line" d="M620 128 C 660 120, 665 70, 694 58" stroke="#b8f04a" stroke-width="1.5" marker-end="url(#arr)"/>
-          <path class="flow-line" d="M620 172 C 660 182, 665 230, 694 242" stroke="#ffb454" stroke-width="1.5" marker-end="url(#arr)"/>
+          <path class="flow-line" d="M620 128 C 660 120, 665 70, 694 58" stroke="#3dd68c" stroke-width="1.5" marker-end="url(#arr)"/>
+          <path class="flow-line" d="M620 172 C 660 182, 665 230, 694 242" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arr)"/>
 
-          <text class="fnote" x="652" y="82" fill="#b8f04a">file edits pushed</text>
-          <text class="fnote" x="648" y="222" fill="#ffb454">every state recorded</text>
+          <text class="fnote" x="652" y="82" fill="#3dd68c">file edits pushed</text>
+          <text class="fnote" x="648" y="222" fill="#a78bfa">every state recorded</text>
 
           <text class="fnote" x="500" y="240" text-anchor="middle">your .git stays read-only to termina.</text>
           <text class="fnote" x="500" y="257" text-anchor="middle">snapshots live in a private bare store.</text>
@@ -353,52 +357,52 @@
       <div class="worldline-figure reveal">
         <svg class="wl-svg" id="wl-svg" viewBox="0 0 1020 320" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram of a session timeline that forks at dot three into candidate A and candidate B; candidate B wins on evidence and merges back into the trunk">
           <style>
-            .wt { font-family:"Departure Mono",monospace; font-size:11px; fill:#9aa78c; }
-            .wk { font-family:"Departure Mono",monospace; font-size:9px; letter-spacing:.2em; fill:#5f6a51; }
-            .wb { font-family:"Departure Mono",monospace; font-size:12px; fill:#b8f04a; }
-            .wa { font-family:"Departure Mono",monospace; font-size:12px; fill:#ffb454; }
+            .wt { font-family:"Departure Mono",monospace; font-size:11px; fill:#9aa4b6; }
+            .wk { font-family:"Departure Mono",monospace; font-size:9px; letter-spacing:.2em; fill:#667085; }
+            .wb { font-family:"Departure Mono",monospace; font-size:12px; fill:#e8a849; }
+            .wa { font-family:"Departure Mono",monospace; font-size:12px; fill:#a78bfa; }
           </style>
 
           <!-- base trunk -->
-          <path id="wl-trunk" class="wl-path" d="M40 160 H 380" stroke="#5f6a51" stroke-width="2"/>
-          <path id="wl-trunk2" class="wl-path" d="M520 160 H 860" stroke="#5f6a51" stroke-width="2"/>
+          <path id="wl-trunk" class="wl-path" d="M40 160 H 380" stroke="#323a49" stroke-width="2"/>
+          <path id="wl-trunk2" class="wl-path" d="M520 160 H 860" stroke="#323a49" stroke-width="2"/>
 
           <!-- fork point -->
-          <circle class="wl-node" cx="450" cy="160" r="9" fill="#0b0d09" stroke="#edf2e2" stroke-width="2"/>
-          <circle class="wl-node" cx="450" cy="160" r="3.5" fill="#edf2e2"/>
+          <circle class="wl-node" cx="450" cy="160" r="9" fill="#0b0d11" stroke="#edf1f7" stroke-width="2"/>
+          <circle class="wl-node" cx="450" cy="160" r="3.5" fill="#edf1f7"/>
           <text class="wk wl-node" x="450" y="196" text-anchor="middle">FORK POINT</text>
           <text class="wt wl-node" x="450" y="212" text-anchor="middle">dot 05 · any settled moment</text>
 
           <!-- branch A (reference) up -->
-          <path id="wl-a" class="wl-path" d="M459 153 C 520 100, 600 78, 700 76 H 800" stroke="#ffb454" stroke-width="2"/>
-          <circle class="wl-node" cx="810" cy="76" r="7" fill="#0b0d09" stroke="#ffb454" stroke-width="2"/>
+          <path id="wl-a" class="wl-path" d="M459 153 C 520 100, 600 78, 700 76 H 800" stroke="#a78bfa" stroke-width="2"/>
+          <circle class="wl-node" cx="810" cy="76" r="7" fill="#0b0d11" stroke="#a78bfa" stroke-width="2"/>
           <text class="wa wl-node" x="830" y="70">candidate A</text>
-          <text class="wt wl-node" x="830" y="86" fill="#5f6a51">the original future</text>
+          <text class="wt wl-node" x="830" y="86" fill="#667085">the original future</text>
 
           <!-- branch B (challenger) down -->
-          <path id="wl-b" class="wl-path" d="M459 167 C 520 220, 600 244, 700 246 H 800" stroke="#b8f04a" stroke-width="2"/>
-          <circle class="wl-node" cx="810" cy="246" r="7" fill="#b8f04a" stroke="#b8f04a" stroke-width="2"/>
+          <path id="wl-b" class="wl-path" d="M459 167 C 520 220, 600 244, 700 246 H 800" stroke="#e8a849" stroke-width="2"/>
+          <circle class="wl-node" cx="810" cy="246" r="7" fill="#e8a849" stroke="#e8a849" stroke-width="2"/>
           <text class="wb wl-node" x="830" y="240">candidate B ★</text>
-          <text class="wt wl-node" x="830" y="256" fill="#5f6a51">replayed + verified</text>
+          <text class="wt wl-node" x="830" y="256" fill="#667085">replayed + verified</text>
 
           <!-- merge back -->
-          <path id="wl-merge" class="wl-path" d="M817 246 C 850 246, 856 200, 856 166 L 856 164" stroke="#b8f04a" stroke-width="2" stroke-dasharray="5 5"/>
-          <path id="wl-merge-arrow" class="wl-path" d="M852 172 L 856 162 L 860 172" stroke="#b8f04a" stroke-width="2"/>
+          <path id="wl-merge" class="wl-path" d="M817 246 C 850 246, 856 200, 856 166 L 856 164" stroke="#e8a849" stroke-width="2" stroke-dasharray="5 5"/>
+          <path id="wl-merge-arrow" class="wl-path" d="M852 172 L 856 162 L 860 172" stroke="#e8a849" stroke-width="2"/>
 
           <!-- start dots on trunk -->
-          <circle class="wl-node" cx="60" cy="160" r="6" fill="#0b0d09" stroke="#5f6a51" stroke-width="2"/>
-          <circle class="wl-node" cx="160" cy="160" r="6" fill="#0b0d09" stroke="#5f6a51" stroke-width="2"/>
-          <circle class="wl-node" cx="260" cy="160" r="6" fill="#0b0d09" stroke="#5f6a51" stroke-width="2"/>
-          <circle class="wl-node" cx="360" cy="160" r="6" fill="#0b0d09" stroke="#5f6a51" stroke-width="2"/>
+          <circle class="wl-node" cx="60" cy="160" r="6" fill="#0b0d11" stroke="#667085" stroke-width="2"/>
+          <circle class="wl-node" cx="160" cy="160" r="6" fill="#0b0d11" stroke="#667085" stroke-width="2"/>
+          <circle class="wl-node" cx="260" cy="160" r="6" fill="#0b0d11" stroke="#667085" stroke-width="2"/>
+          <circle class="wl-node" cx="360" cy="160" r="6" fill="#0b0d11" stroke="#667085" stroke-width="2"/>
           <text class="wk wl-node" x="60" y="138" text-anchor="middle">01</text>
           <text class="wk wl-node" x="160" y="138" text-anchor="middle">02</text>
           <text class="wk wl-node" x="260" y="138" text-anchor="middle">03</text>
           <text class="wk wl-node" x="360" y="138" text-anchor="middle">04</text>
 
           <!-- challenge profiles label -->
-          <text class="wk wl-node" x="450" y="34" text-anchor="middle" fill="#b8f04a">CHALLENGE PROFILES</text>
+          <text class="wk wl-node" x="450" y="34" text-anchor="middle" fill="#e8a849">CHALLENGE PROFILES</text>
           <text class="wt wl-node" x="450" y="52" text-anchor="middle">performance-first · fewer deps · preserve API · simpler impl</text>
-          <line class="wl-node" x1="450" y1="62" x2="450" y2="90" stroke="#252b1c" stroke-width="1"/>
+          <line class="wl-node" x1="450" y1="62" x2="450" y2="90" stroke="#252b36" stroke-width="1"/>
         </svg>
       </div>
 
@@ -454,37 +458,37 @@
 
       <div class="guard-grid reveal">
         <div class="guard">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#b8f04a" stroke-width="1.6"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8a849" stroke-width="1.6"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
           <span class="g-key">ISOLATION</span>
           <h3>OS-level sandboxes</h3>
           <p>Candidate agents run inside macOS <code>sandbox-exec</code> profiles: your project, your home, and the snapshot store are denied, and child processes inherit the walls. Evidence and verify workers go further — fully offline.</p>
         </div>
         <div class="guard">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#b8f04a" stroke-width="1.6"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8a849" stroke-width="1.6"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
           <span class="g-key">YOUR REPO</span>
           <h3>Zero Git pollution</h3>
           <p>All snapshots live in an app-owned bare store with read-only alternates. Your personal <code>.git</code>, branches, and stash are never written.</p>
         </div>
         <div class="guard">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#b8f04a" stroke-width="1.6"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8a849" stroke-width="1.6"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
           <span class="g-key">CONCURRENCY</span>
           <h3>Write leases</h3>
           <p>Main-process leases stop two writers from editing one tree during critical operations. Editors save and re-acquire before every checkpoint.</p>
         </div>
         <div class="guard">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#b8f04a" stroke-width="1.6"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8a849" stroke-width="1.6"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
           <span class="g-key">SPEED</span>
           <h3>APFS copy-on-write forks (macOS)</h3>
           <p>Candidate workspaces materialize in milliseconds without duplicating <code>node_modules</code>. Forking feels instant because it is.</p>
         </div>
         <div class="guard">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#b8f04a" stroke-width="1.6"><path d="M3 12a9 9 0 109-9"/><path d="M3 4v5h5"/><path d="M12 7v5l3 3"/></svg>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8a849" stroke-width="1.6"><path d="M3 12a9 9 0 109-9"/><path d="M3 4v5h5"/><path d="M12 7v5l3 3"/></svg>
           <span class="g-key">RECOVERY</span>
           <h3>Crash-proof promotion</h3>
           <p>Merges write an atomic pre-image journal before touching a byte. Kill the power mid-promote; the next launch rolls back cleanly.</p>
         </div>
         <div class="guard">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#b8f04a" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h0a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51h0a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v0a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8a849" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h0a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51h0a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v0a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
           <span class="g-key">PRIVACY</span>
           <h3>Everything stays local</h3>
           <p>Events, sessions, snapshots, and evidence runs live on your disk. No cloud relay, no telemetry, no account required.</p>

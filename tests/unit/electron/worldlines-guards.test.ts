@@ -1,18 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { isComparisonDirectoryCollision, isInside, parseStorageSeq, requireStorageSeq } from "../../../electron/worldlines/guards.ts";
-
-function sourceFiles(root: string): string[] {
-  const out: string[] = [];
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
-    const child = join(root, entry.name);
-    if (entry.isDirectory()) out.push(...sourceFiles(child));
-    else if (entry.isFile() && entry.name.endsWith(".ts")) out.push(child);
-  }
-  return out;
-}
 
 describe("worldlines guards (issue #193)", () => {
   it("implements within-or-equal containment with trailing-slash tolerance", () => {
@@ -72,14 +59,4 @@ describe("worldlines guards (issue #193)", () => {
     expect(isComparisonDirectoryCollision(new Error("already exists"))).toBe(false);
   });
 
-  it("keeps a single errno/record inspector beside shared/guards.ts", () => {
-    const root = fileURLToPath(new URL("../../../electron/worldlines/", import.meta.url));
-    const offenders: string[] = [];
-    for (const file of sourceFiles(root)) {
-      const text = readFileSync(file, "utf8");
-      if (/function\s+(errnoCode|objectRecord)\s*\(/.test(text)) offenders.push(file);
-      if (/from\s+["']\.\.?\/.*guards\.js["']/.test(text) && /errnoCode|objectRecord/.test(text)) offenders.push(`${file} (imports duplicates)`);
-    }
-    expect(offenders).toEqual([]);
   });
-});

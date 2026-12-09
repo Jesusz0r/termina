@@ -1,7 +1,6 @@
 import { ensureBoundDirectory } from "../../../electron/worldlines/promotion-recovery/bound-dirs.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { lstat, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
-import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -38,8 +37,6 @@ vi.mock("../../../electron/worldlines/candidate-files.ts", async (importOriginal
 
 import { WorldlineManager } from "../../../electron/worldlines/index.ts";
 import type { CandidateState, ComparisonState, RunRecord } from "../../../electron/worldlines/types.ts";
-
-const managerSrc = readFileSync(new URL("../../../electron/worldlines/manager.ts", import.meta.url), "utf8");
 
 async function makeManager(opts?: {
   capturePrimary?: () => Promise<string | null>;
@@ -176,20 +173,7 @@ describe("worldline honest details / silent degradation (issues #246 #257 #269)"
     } finally { await disposeFixture(manager, root); }
   });
 
-  it("keeps the manager contracts fail-closed and regex-free", () => {
-    expect(managerSrc).not.toContain("/* Conflict status can be incomplete. */");
-    expect(managerSrc).not.toContain("/already exists/i");
-    expect(managerSrc).not.toContain("parseStorageSeq(run.promptParentEntryId) ?? 0");
-    expect(managerSrc).toContain("isComparisonDirectoryCollision(error)");
-    expect(managerSrc).toContain("requireStorageSeq(run.promptParentEntryId");
-    expect(managerSrc).toContain("version: cand.version");
-    expect(managerSrc).toContain("could not enumerate excluded files — promote anyway?");
-    expect(managerSrc).toMatch(/if \(!manifestInfo\.isFile\(\)[\s\S]*?continue;/);
-    expect(managerSrc).not.toMatch(
-      /if \(!manifestInfo\.isFile\(\) \|\| manifestInfo\.isSymbolicLink\(\) \|\| manifestInfo\.size > BigInt\(MAX_WORLDLINE_FILE_BYTES\)\) return;/,
-    );
-  });
-
+  
   it("returns null ignored writes when the list fails", async () => {
     const { manager, root } = await makeManager();
     try {

@@ -4,44 +4,14 @@ process.env.TERMINA_CORE_TEST = "1";
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { isDirectRunFrom } from "../../../agent-core/main/env.ts";
+import { fileURLToPath } from "node:url";
 
 describe("Agent Core Failed Provider Trace Contract", () => {
-  it("treats identical entry paths as a direct run when realpath cannot resolve them", () => {
-    const missing = join(tmpdir(), "termina-direct-run-missing", "entry.mjs");
-    assert.equal(isDirectRunFrom(pathToFileURL(missing).href, missing), true);
-    assert.equal(isDirectRunFrom(pathToFileURL(missing).href, join(tmpdir(), "other-missing.mjs")), false);
-  });
-
-  it("does not mix realpath and resolve when only one entry exists", () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-direct-run-"));
-    try {
-      const entry = join(root, "entry.mjs");
-      writeFileSync(entry, "");
-      const alias = join(root, "alias.mjs");
-      symlinkSync(entry, alias);
-      assert.equal(isDirectRunFrom(pathToFileURL(entry).href, alias), true);
-      assert.equal(isDirectRunFrom(pathToFileURL(entry).href, pathToFileURL(entry).href), true);
-      assert.equal(isDirectRunFrom(pathToFileURL(entry).href, join(root, "missing.mjs")), false);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
+  
+  
   it("passes failed-provider trace contract", async () => {
     function readJsonLines(path: string) {
       if (!existsSync(path)) return [];

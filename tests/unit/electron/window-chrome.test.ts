@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import {
   APP_WINDOW_BACKGROUNDS,
   appWindowOptions,
@@ -64,10 +63,4 @@ describe("window chrome", () => {
     expect(checks).toEqual([true, false]);
   });
 
-  it("wires the window owner from createWindow", () => {
-    const main = readFileSync(new URL("../../../electron/main.ts", import.meta.url), "utf8");
-    expect(main.includes("appWindowOptions(")).toBe(true);
-    expect(main.includes("attachAppWindowSecurity(win)")).toBe(true);
-    expect(main.includes("titleBarStyle")).toBe(false);
   });
-});

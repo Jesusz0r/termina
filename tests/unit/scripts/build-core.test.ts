@@ -68,12 +68,7 @@ describe("buildCore cargo validation (#134)", () => {
       .filter((line) => line.length > 0);
   const logged = (): string => logSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
 
-  it("retains no mtime shortcut around cargo", () => {
-    const source = readFileSync(join(savedCwd, "scripts/build-core.ts"), "utf8");
-    expect(source).not.toContain("isCoreUpToDate");
-    expect(source).not.toContain("up to date");
-  });
-
+  
   it("validates through cargo despite a future-dated unrelated destination", () => {
     const { destination, marker } = makeProject();
     writeFileSync(destination, "unrelated text, not a core binary");

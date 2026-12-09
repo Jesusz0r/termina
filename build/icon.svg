@@ -1,22 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#151a0d"/>
-      <stop offset="1" stop-color="#0b0d09"/>
+      <stop offset="0" stop-color="#161b24"/>
+      <stop offset="1" stop-color="#0b0d11"/>
     </linearGradient>
     <radialGradient id="glow" cx="0.5" cy="0.45" r="0.6">
-      <stop offset="0" stop-color="#b8f04a" stop-opacity="0.14"/>
-      <stop offset="1" stop-color="#b8f04a" stop-opacity="0"/>
+      <stop offset="0" stop-color="#e8a849" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#e8a849" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect x="40" y="40" width="944" height="944" rx="210" fill="url(#bg)"/>
   <rect x="40" y="40" width="944" height="944" rx="210" fill="url(#glow)"/>
   <!-- prompt chevron: two candidate worldlines converging on the winner -->
-  <path d="M300 316 L548 512 L300 708" fill="none" stroke="#b8f04a" stroke-width="76" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="300" cy="316" r="62" fill="#b8f04a"/>
-  <circle cx="300" cy="708" r="50" fill="#0f120b" stroke="#b8f04a" stroke-width="40"/>
-  <circle cx="548" cy="512" r="88" fill="#b8f04a"/>
+  <path d="M300 316 L548 512 L300 708" fill="none" stroke="#e8a849" stroke-width="76" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="300" cy="316" r="62" fill="#e8a849"/>
+  <circle cx="300" cy="708" r="50" fill="#0b0d11" stroke="#e8a849" stroke-width="40"/>
+  <circle cx="548" cy="512" r="88" fill="#e8a849"/>
   <!-- cursor -->
-  <rect x="640" y="652" width="168" height="64" rx="14" fill="#b8f04a"/>
-  <rect x="40" y="40" width="944" height="944" rx="210" fill="none" stroke="#333c26" stroke-width="6"/>
+  <rect x="640" y="652" width="168" height="64" rx="14" fill="#e8a849"/>
+  <rect x="40" y="40" width="944" height="944" rx="210" fill="none" stroke="#252b36" stroke-width="6"/>
 </svg>

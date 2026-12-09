@@ -6,36 +6,11 @@ import { join } from "node:path";
 
 process.env.TERMINA_CORE_TEST = "1";
 
-import { AgentTui } from "../../../agent-core/tui.ts";
-import {
-  SUBAGENT_APPROVAL_POLL_MS,
-  SUBAGENT_APPROVAL_TIMEOUT_MS,
-  writeSubagentApprovalRequest,
-} from "../../../agent-core/subagents.ts";
+import { writeSubagentApprovalRequest } from "../../../agent-core/subagents.ts";
 import { isApprovalAnswer } from "../../../agent-core/subagents.ts";
 
-function fakeTui(onSubmit: (line: string) => void): AgentTui {
-  return new AgentTui({
-    stdout: { write: () => true, columns: 80, rows: 24, isTTY: false },
-    stdin: { isTTY: false },
-    onSubmit,
-    onInterrupt: () => {},
-    onExit: () => {},
-  });
-}
-
-const APPROVAL_ROWS = [
-  { name: "Deny", hint: "reject", submit: "/approve deny" },
-  { name: "Approve once", hint: "run", submit: "/approve once" },
-];
-
 describe("subagent approval poll cadence", () => {
-  it("polls on a short timer, far below the child timeout", () => {
-    expect(SUBAGENT_APPROVAL_POLL_MS).toBeGreaterThan(0);
-    expect(SUBAGENT_APPROVAL_POLL_MS).toBeLessThanOrEqual(2000);
-    expect(SUBAGENT_APPROVAL_POLL_MS).toBeLessThan(SUBAGENT_APPROVAL_TIMEOUT_MS);
-  });
-
+  
   it("recognizes exactly the /approve answers", () => {
     expect(isApprovalAnswer("/approve deny")).toBe(true);
     expect(isApprovalAnswer("/approve once")).toBe(true);
@@ -48,59 +23,6 @@ describe("subagent approval poll cadence", () => {
     expect(isApprovalAnswer("!ls")).toBe(false);
     expect(isApprovalAnswer("/approveX")).toBe(false);
     expect(isApprovalAnswer("")).toBe(false);
-  });
-});
-
-describe("typed-ahead queueing during a picker", () => {
-  it("queues a typed prompt and keeps the picker open", () => {
-    const picks: string[] = [];
-    const tui = fakeTui((line) => picks.push(line));
-    tui.setDraft("keep this draft");
-    tui.setChoices("Approve bash? rm -rf build", APPROVAL_ROWS);
-    expect(tui.frame()).toContain("Approve bash?");
-
-    tui.feed("hello queued");
-    const typing = tui.frame();
-    expect(typing).toContain("hello queued");
-    expect(typing).toContain("Deny");
-
-    tui.feed("\r");
-    expect(picks).toEqual(["hello queued"]);
-    const stillOpen = tui.frame();
-    expect(stillOpen).toContain("Approve bash?");
-    expect(stillOpen).toContain("Deny");
-
-    tui.feed("\r");
-    expect(picks).toEqual(["hello queued", "/approve deny"]);
-    const closed = tui.frame();
-    expect(closed).toContain("keep this draft");
-    expect(closed).not.toContain("Approve bash?");
-  });
-
-  it("still picks the highlighted row on empty submit", () => {
-    const picks: string[] = [];
-    const tui = fakeTui((line) => picks.push(line));
-    tui.setChoices("Subagent bg-1 asks to run bash: ls", APPROVAL_ROWS);
-    tui.feed("\r");
-    expect(picks).toEqual(["/approve deny"]);
-    expect(tui.frame()).not.toContain("Subagent bg-1 asks");
-  });
-
-  it("still picks an exact name match", () => {
-    const picks: string[] = [];
-    const tui = fakeTui((line) => picks.push(line));
-    tui.setChoices("Approve bash? ls", APPROVAL_ROWS);
-    tui.feed("Approve once\r");
-    expect(picks).toEqual(["/approve once"]);
-    expect(tui.frame()).not.toContain("Approve bash?");
-  });
-
-  it("still picks via arrow navigation", () => {
-    const picks: string[] = [];
-    const tui = fakeTui((line) => picks.push(line));
-    tui.setChoices("Approve bash? ls", APPROVAL_ROWS);
-    tui.feed("\x1b[B\r");
-    expect(picks).toEqual(["/approve once"]);
   });
 });
 

@@ -539,19 +539,24 @@ let branchReqSeq = 0;
 function paintTopbarProjectMeta(view: ProjectView | undefined): void {
   if (!view) {
     topbarProjectMeta.textContent = "no project";
+    topbarProjectMeta.title = "";
     topbarProjectMeta.hidden = false;
     return;
   }
   const isWorldline = view.workspace.root !== view.cwd;
   const cached = branchByRoot.get(view.workspace.root);
   if (isWorldline) {
-    topbarProjectMeta.textContent = cached ? `${cached} · ${pathBasename(view.workspace.root)}` : pathBasename(view.workspace.root);
+    const label = cached ? `${cached} · ${pathBasename(view.workspace.root)}` : pathBasename(view.workspace.root);
+    topbarProjectMeta.textContent = label;
+    topbarProjectMeta.title = label;
     topbarProjectMeta.hidden = false;
   } else if (cached) {
     topbarProjectMeta.textContent = cached;
+    topbarProjectMeta.title = cached;
     topbarProjectMeta.hidden = false;
   } else {
     topbarProjectMeta.textContent = "";
+    topbarProjectMeta.title = "";
     topbarProjectMeta.hidden = true;
   }
 }

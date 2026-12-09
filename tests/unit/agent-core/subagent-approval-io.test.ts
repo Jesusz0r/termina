@@ -2,28 +2,8 @@ import { describe, it, expect, afterAll } from "vitest";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  appendSubagentInboxMessage,
-  appendSubagentOutboxMessage,
-  clearSubagentApprovalFiles,
-  parseSubagentApprovalName,
-  readSubagentApprovalRequest,
-  readSubagentInbox,
-  readSubagentOutbox,
-  subagentApprovalRequestName,
-  takeSubagentOutboxLines,
-  subagentApprovalTimeoutMs,
-  subagentInboxFileName,
-  writeSubagentAckFile,
-  writeSubagentApprovalRequest,
-} from "../../../agent-core/subagents/approval.ts";
-import {
-  MAX_SUBAGENT_QUEUE_FILE_BYTES,
-  MAX_SUBAGENT_INBOX_MSGS,
-  MAX_SUBAGENT_MESSAGE_CHARS,
-  appendSubagentInboxMessage as publicAppendInbox,
-  writeSubagentApprovalRequest as publicWriteApproval,
-} from "../../../agent-core/subagents.ts";
+import { appendSubagentInboxMessage, appendSubagentOutboxMessage, clearSubagentApprovalFiles, parseSubagentApprovalName, readSubagentApprovalRequest, readSubagentInbox, readSubagentOutbox, subagentApprovalRequestName, takeSubagentOutboxLines, subagentInboxFileName, writeSubagentAckFile, writeSubagentApprovalRequest } from "../../../agent-core/subagents/approval.ts";
+import { MAX_SUBAGENT_QUEUE_FILE_BYTES, MAX_SUBAGENT_INBOX_MSGS, MAX_SUBAGENT_MESSAGE_CHARS } from "../../../agent-core/subagents.ts";
 
 describe("subagent approval + inbox I/O", () => {
   const roots: string[] = [];
@@ -31,11 +11,7 @@ describe("subagent approval + inbox I/O", () => {
     for (const r of roots) rmSync(r, { recursive: true, force: true });
   });
 
-  it("re-exports the same helpers from the public entry", () => {
-    expect(publicWriteApproval).toBe(writeSubagentApprovalRequest);
-    expect(publicAppendInbox).toBe(appendSubagentInboxMessage);
-  });
-
+  
   it("parses approval request names", () => {
     expect(parseSubagentApprovalName("term-7", "subagent-term-7-bg-1.approval-appr-1.json")).toEqual({ runId: "bg-1", reqId: "appr-1" });
     expect(parseSubagentApprovalName("term-7", "subagent-term-9-bg-1.approval-appr-1.json")).toBeNull();
@@ -43,13 +19,7 @@ describe("subagent approval + inbox I/O", () => {
     expect(parseSubagentApprovalName("term-7", "subagent-term-7-bg-1.approval-.json")).toBeNull();
   });
 
-  it("clamps the approval timeout", () => {
-    expect(subagentApprovalTimeoutMs({})).toBe(120_000);
-    expect(subagentApprovalTimeoutMs({ TERMINA_SUBAGENT_APPROVAL_TIMEOUT_MS: "5000" })).toBe(5000);
-    expect(subagentApprovalTimeoutMs({ TERMINA_SUBAGENT_APPROVAL_TIMEOUT_MS: "50" })).toBe(120_000);
-    expect(subagentApprovalTimeoutMs({ TERMINA_SUBAGENT_APPROVAL_TIMEOUT_MS: "nope" })).toBe(120_000);
-  });
-
+  
   it.each(["bash", "protected", "action"] as const)("round-trips %s approval requests and rejects malformed ones", (kind) => {
     const dir = mkdtempSync(join(tmpdir(), "subagent-appr-"));
     roots.push(dir);

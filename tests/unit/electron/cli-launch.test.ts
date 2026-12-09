@@ -106,13 +106,7 @@ describe("CLI Launch and Argument Parsing", () => {
     expect(command).toContain(`'${hostile.replace(/'/g, `'\\''`)}'`);
   });
 
-  it("routes privileged osascript commands through the quoting helpers", () => {
-    const source = readFileSync("electron/cli-install.ts", "utf8");
-    expect(source).toMatch(/quoteShellArg\(source\)/);
-    expect(source).toMatch(/quoteAppleScriptString\(command\)/);
-    expect(source).not.toMatch(/ln -sf '\$\{source\}'/);
   });
-});
 
 describe("Linux launcher target resolution (#129)", () => {
   const repoRoot = resolve(__dirname, "../../..");

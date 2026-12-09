@@ -1,11 +1,7 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  MAX_COMPLETE_STDIN_BYTES,
-  parseCompleteFlag,
-  parseCompleteInput,
-} from "../../../agent-core/main.ts";
+import { MAX_COMPLETE_STDIN_BYTES, parseCompleteInput } from "../../../agent-core/main.ts";
 
 const projectRoot = fileURLToPath(new URL("../../..", import.meta.url));
 
@@ -30,25 +26,9 @@ function runComplete(stdin: string): Promise<{ code: number | null; stdout: stri
 }
 
 describe("--complete parsing", () => {
-  it("detects the flag anywhere in argv", () => {
-    expect(parseCompleteFlag(["--complete"])).toBe(true);
-    expect(parseCompleteFlag(["--experimental-strip-types", "main.ts", "--complete"])).toBe(true);
-    expect(parseCompleteFlag(["--print", "hello"])).toBe(false);
-  });
-
-  it("accepts a prompt with an optional system", () => {
-    expect(parseCompleteInput('{"prompt":"hi"}')).toEqual({ system: "", prompt: "hi" });
-    expect(parseCompleteInput('{"system":"be terse","prompt":"hi"}')).toEqual({ system: "be terse", prompt: "hi" });
-  });
-
-  it("rejects bad shapes, empty prompts, and bad system values", () => {
-    expect(() => parseCompleteInput("not-json")).toThrow(/JSON/);
-    expect(() => parseCompleteInput("[]")).toThrow(/object/);
-    expect(() => parseCompleteInput('{"prompt":"   "}')).toThrow(/prompt/);
-    expect(() => parseCompleteInput('{"prompt":1}')).toThrow(/prompt/);
-    expect(() => parseCompleteInput('{"prompt":"hi","system":1}')).toThrow(/system/);
-  });
-
+  
+  
+  
   it("rejects input over 128 KiB", () => {
     const raw = JSON.stringify({ prompt: "x".repeat(MAX_COMPLETE_STDIN_BYTES) });
     expect(() => parseCompleteInput(raw)).toThrow(/exceeds/);

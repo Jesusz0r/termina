@@ -11,7 +11,7 @@ use crate::promote_fs::{
     PromotionExpectedState, PromotionIdentity, PromotionObservedLeaf, PromotionObservedState,
     issue_promotion_root_capability, observe_promotion_leaf, open_promotion_bound_root,
     open_promotion_parent, parse_promotion_expected, promotion_components_for,
-    promotion_directory_capability_result, promotion_directory_identity_matches,
+    promotion_directory_identity_matches,
     promotion_directory_is_empty, promotion_expected_matches, promotion_identity_from_value,
     promotion_mkdir_at, promotion_path_with_components, promotion_set_mode,
     promotion_sha256_hex, promotion_test_pause, promotion_write_all,
@@ -418,7 +418,11 @@ pub(crate) fn op_promotion_bound_clone_tree(req: &Value) -> Result<Value, String
                 return Ok(json!({
                     "result": {
                         "mode": "clonefile",
-                        "identity": promotion_directory_capability_result(identity, &capability),
+                        "identity": {
+                            "dev": identity.dev.to_string(),
+                            "ino": identity.ino.to_string(),
+                        },
+                        "capability": capability,
                         "bytes": 0,
                         "entries": 0,
                         "workBytes": 0,
@@ -490,7 +494,11 @@ pub(crate) fn op_promotion_bound_clone_tree(req: &Value) -> Result<Value, String
     Ok(json!({
         "result": {
             "mode": "copy",
-            "identity": promotion_directory_capability_result(identity, &capability),
+            "identity": {
+                "dev": identity.dev.to_string(),
+                "ino": identity.ino.to_string(),
+            },
+            "capability": capability,
             "bytes": budget.bytes,
             "entries": budget.entries,
             "workBytes": budget.work_bytes,
@@ -553,6 +561,9 @@ mod tests {
         .expect("clone tree succeeds");
         #[cfg(target_os = "macos")]
         assert_eq!(cloned["result"]["mode"], json!("clonefile"));
+        assert!(cloned["result"]["identity"]["dev"].is_string());
+        assert!(cloned["result"]["identity"]["ino"].is_string());
+        assert!(!cloned["result"]["capability"].as_str().unwrap_or("").is_empty());
 
         let dst_file = dst_parent.join("node_modules/pkg/index.js");
         assert_eq!(fs::read(&dst_file).expect("read cloned file"), b"v1");
@@ -603,6 +614,9 @@ mod tests {
         }))
         .expect("forced fallback copy succeeds");
         assert_eq!(fallback["result"]["mode"], json!("copy"));
+        assert!(fallback["result"]["identity"]["dev"].is_string());
+        assert!(fallback["result"]["identity"]["ino"].is_string());
+        assert!(!fallback["result"]["capability"].as_str().unwrap_or("").is_empty());
         assert_eq!(
             fs::read(dst_parent.join("fallback_nm/pkg/index.js")).expect("read fallback file"),
             b"v1"

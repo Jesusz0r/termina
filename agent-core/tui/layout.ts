@@ -268,8 +268,10 @@ export function boxContentRow(content: string, cols: number): string {
 /** Place the right box border at the last column without space-fill. */
 export function paintBoxContentRow(content: string, cols: number, sgr = "", fillBg = false): string {
   const inner = clip(content, inputWrapWidth(cols));
-  const fill = fillBg ? "\x1b[K" : "";
-  return `${sgr}│ ${inner}${fill}\x1b[${Math.max(1, cols)}G│\x1b[0m`;
+  if (fillBg) {
+    return `${sgr}│ ${inner}\x1b[K\x1b[${Math.max(1, cols)}G│\x1b[0m`;
+  }
+  return `\x1b[90m│\x1b[0m ${sgr}${inner}\x1b[0m\x1b[${Math.max(1, cols)}G\x1b[90m│\x1b[0m`;
 }
 
 

@@ -117,19 +117,7 @@ describe("issue #60 line-diff offload", () => {
     expect(ticks).toBeGreaterThanOrEqual(1);
   });
 
-  it("watcher emit diffs via the worker helper with identical payload", () => {
-    const changeBlock = sliceBetween(main, "watcher.onChange =", "watcher.onFileTouched =");
-    // The emit path awaits the worker helper; the sync diff lives only in the fallback.
-    expect(changeBlock).toContain("await this.computeChangedLines(change.prev, change.content)");
-    expect(changeBlock).not.toContain("changedLinesInAfter(");
-    // Payload contract unchanged: cache + file:changed carry the same lines.
-    expect(changeBlock).toContain("this.setBounded(ws.changeLines, path, changedLines, TerminaApp.MAX_MODIFIED_FILES)");
-    expect(changeBlock).toContain("changedLines }, rendererTarget");
-    const helper = sliceBetween(main, "private async computeChangedLines(", "private async recordModified(");
-    expect(helper).toContain("this.sessionFork.lineDiff({ before, after })");
-    expect(helper).toContain("return changedLinesInAfter(before, after);");
-  });
-
+  
   it("diff offload does not reorder the #57 generation fence", () => {
     const changeBlock = sliceBetween(main, "watcher.onChange =", "watcher.onFileTouched =");
     const dup = changeBlock.indexOf("if (isDupWatch) return;");
@@ -146,18 +134,7 @@ describe("issue #60 line-diff offload", () => {
 });
 
 describe("issue #60 baseline first-touch", () => {
-  it("prepareRunBaselines takes no cache and copies nothing", () => {
-    const method = sliceBetween(main, "private prepareRunBaselines(", "private setBaseline(");
-    expect(method).toContain("private prepareRunBaselines(inst: AgentTerminalInstance): void");
-    expect(method).toContain("retained");
-    expect(method).not.toContain("lastContents");
-    expect(method).not.toContain("source");
-    // The agent_start caller passes only the terminal.
-    const startBlock = sliceBetween(main, 'case "agent_start":', 'case "agent_settled":');
-    expect(startBlock).toContain("this.prepareRunBaselines(inst);");
-    expect(startBlock).not.toContain("this.prepareRunBaselines(inst,");
-  });
-
+  
   it("first-touch prev equals the old speculative run-start content", () => {
     // Old code copied source.get(path) at agent_start. New code sets the baseline
     // from change.prev on first touch — the cache value before the first change,

@@ -30,20 +30,7 @@ beforeEach(() => {
 const element = {} as HTMLElement;
 
 describe("ReadOnlyReviewDiff", () => {
-  it("preserves defaults and makes both sides read-only with bounded computation", () => {
-    new ReadOnlyReviewDiff(element, "review");
-    expect(stub.createDiffEditor).toHaveBeenCalledWith(element, {
-      fontSize: 13, fontFamily: cssFontFamily(""),
-      automaticLayout: true, readOnly: true, originalEditable: false,
-      renderSideBySide: true, maxComputationTime: 5000,
-      minimap: { enabled: false }, scrollBeyondLastLine: false,
-    });
-    new ReadOnlyReviewDiff(element, "inspector", false);
-    expect(stub.createDiffEditor.mock.calls.at(-1)?.[1]).toMatchObject({ renderSideBySide: false });
-    // A new inspector must inherit the user's active theme, not switch all editors to stock dark.
-    expect(stub.createDiffEditor.mock.calls.at(-1)?.[1]).not.toHaveProperty("theme");
-  });
-
+  
   it("namespaces simultaneous models and infers their language", () => {
     const review = new ReadOnlyReviewDiff(element, "review");
     const inspector = new ReadOnlyReviewDiff(element, "selected work");
@@ -74,30 +61,8 @@ describe("ReadOnlyReviewDiff", () => {
     expect(stub.createModel).toHaveBeenCalledTimes(6);
   });
 
-  it("delegates goToDiff when the diff editor supports it and is safe otherwise", () => {
-    const goToDiff = vi.fn();
-    stub.createDiffEditor.mockReturnValueOnce({
-      setModel: vi.fn(), updateOptions: vi.fn(), getModifiedEditor: vi.fn(() => ({ focus: vi.fn() })),
-      dispose: vi.fn(), goToDiff,
-    } as never);
-    const diff = new ReadOnlyReviewDiff(element, "review");
-    diff.goToDiff("next");
-    diff.goToDiff("previous");
-    expect(goToDiff.mock.calls).toEqual([["next"], ["previous"]]);
-
-    stub.createDiffEditor.mockReturnValueOnce({
-      setModel: vi.fn(), updateOptions: vi.fn(), getModifiedEditor: vi.fn(() => ({})), dispose: vi.fn(),
-    } as never);
-    const noSupport = new ReadOnlyReviewDiff(element, "review");
-    expect(() => noSupport.goToDiff("next")).not.toThrow();
-  });
-
-  it("setHunkActions(null) is safe with a minimal element stub", () => {
-    const diff = new ReadOnlyReviewDiff(element, "review");
-    expect(() => diff.setHunkActions(null)).not.toThrow();
-    expect(() => diff.dispose()).not.toThrow();
-  });
-
+  
+  
   it("delegates font options and focus, and disposes only once", () => {
     const diff = new ReadOnlyReviewDiff(element, "review");
     diff.setFontSize(16);

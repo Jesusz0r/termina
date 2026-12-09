@@ -3,18 +3,18 @@ import type { ThemeId } from "../shared/types";
 import { THEME_TOKENS, type ThemeTokens } from "./theme-tokens.gen";
 
 const CORE_EXTENDED: Record<ThemeId, string[]> = {
-  dark: ["#16324a", "#163a28", "#4a1818"],
-  light: ["#c5ddf6", "#c5e6d0", "#f5c8c8"],
+  dark: ["#211b12", "#11221b", "#291417"],
+  light: ["#f6ead6", "#def2e6", "#fbe1e1"],
   "high-contrast": ["#003366", "#004422", "#550000"],
-  atom: ["#1c3148", "#1e3a2a", "#4a2024"],
+  atom: ["#142136", "#11241c", "#2b1519"],
 };
 
 /** Slots below read the generated styles.css tokens where the value is that
  *  token; the remaining literals are ANSI-only hues with no token counterpart
  *  (each written once per theme and shared with its bright twin). */
 function darkTerminal(t: ThemeTokens): ITheme {
-  const magenta = "#c586c0";
-  const cyan = "#56d4dd";
+  const magenta = t.purple;
+  const cyan = "#5cc8d4";
   return {
     background: t.bg,
     foreground: t.text,
@@ -25,7 +25,7 @@ function darkTerminal(t: ThemeTokens): ITheme {
     red: t.red,
     green: t.green,
     yellow: t.yellow,
-    blue: t.purple,
+    blue: t.accent,
     magenta,
     cyan,
     white: t.text,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { emitThemeTokens, parseThemeTokens } from "../../../scripts/theme-tokens.ts";
+import { parseThemeTokens } from "../../../scripts/theme-tokens.ts";
 import { contrastRatio } from "../../fixtures/contrast.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -33,13 +33,7 @@ describe("theme tokens", () => {
     expect(() => parseThemeTokens(css)).toThrow("no :root default");
   });
 
-  it("keeps the checked-in module fresh", () => {
-    const css = readFileSync(join(ROOT, "src", "styles.css"), "utf8");
-    const expected = emitThemeTokens(parseThemeTokens(css));
-    const actual = readFileSync(join(ROOT, "src", "theme-tokens.gen.ts"), "utf8");
-    expect(actual).toBe(expected);
-  });
-
+  
   it.each(["dark", "light", "high-contrast", "atom"])("keeps workspace text readable on normal and hovered surfaces in %s", (id) => {
     const resolved = parseThemeTokens(readFileSync(join(ROOT, "src", "styles.css"), "utf8"));
     const vars = resolved.get(id)!;

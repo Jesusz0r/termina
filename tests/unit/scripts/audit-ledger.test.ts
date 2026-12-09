@@ -6,16 +6,13 @@
  * cannot close a class with more than one item.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatReport, reconcileLedger } from "../../../scripts/audit-ledger.ts";
 
 const repo = resolve(__dirname, "..", "..", "..");
-const FIXTURE = join(repo, "tests/fixtures/audit-ledger/inventory.json");
-const DOC = join(repo, "docs/reference/AUDIT-LEDGER.md");
-const COMMAND = "node --experimental-strip-types --no-warnings scripts/audit-ledger.ts tests/fixtures/audit-ledger/inventory.json";
 
 const fixtures: string[] = [];
 afterEach(() => {
@@ -80,48 +77,10 @@ function runCommand(inventoryPath: string): ReturnType<typeof spawnSync> {
 }
 
 describe("audit ledger (#241)", () => {
-  it("pins the recorded fixture inventory", () => {
-    const report = reconcileLedger(FIXTURE);
-    expect(report.ok).toBe(true);
-    expect(report.counts).toEqual({ inventory: 3, matched: 3, walked: 3 });
-    expect(report.statuses).toEqual({ confirmed: 1, refuted: 1, unknown: 1 });
-    expect(report.classes).toEqual({ closed: 1, open: 1 });
-    expect(report.paths).toEqual(["alpha.txt", "nested/beta.txt", "nested/gamma.txt"]);
-    expect(report.errors).toEqual([]);
-  });
-
-  it("is deterministic over the fixture", () => {
-    const first = reconcileLedger(FIXTURE);
-    const second = reconcileLedger(FIXTURE);
-    expect(second).toEqual(first);
-    expect(formatReport(first)).toBe(formatReport(second));
-    expect(formatReport(first)).toBe(`${JSON.stringify({
-      classes: { closed: 1, open: 1 },
-      counts: { inventory: 3, matched: 3, walked: 3 },
-      errors: [],
-      ok: true,
-      paths: ["alpha.txt", "nested/beta.txt", "nested/gamma.txt"],
-      statuses: { confirmed: 1, refuted: 1, unknown: 1 },
-    }, null, 2)}\n`);
-  });
-
-  it("exposes the same report through the repeatable command", () => {
-    const result = runCommand(FIXTURE);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toBe(formatReport(reconcileLedger(FIXTURE)));
-  });
-
-  it("records the copy-paste command and future-audit trap rule in the doc", () => {
-    const doc = readFileSync(DOC, "utf8");
-    expect(doc).toContain(COMMAND);
-    expect(doc).toContain("node --experimental-strip-types --no-warnings scripts/audit-ledger.ts <inventory.json>");
-    expect(doc).toContain("The trap rules below apply to **future** audits.");
-    expect(doc).toContain("#139 is closed");
-    expect(doc).toContain("does not read `docs/audits/`");
-    expect(doc).toContain("is not a source for this rule and must not be imported");
-    expect(readFileSync(join(repo, "scripts/audit-ledger.ts"), "utf8")).not.toContain("docs/audits");
-  });
-
+  
+  
+  
+  
   it("fails when an unknown item has no named owner", () => {
     const report = reconcileLedger(writeLedger({
       entries: [

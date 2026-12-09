@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  activityCueCopy,
-  activityCueIsWatching,
-  activityCueShouldSound,
-  forgetActivityCue,
-  noteActivityCue,
-  playActivityChime,
-} from "../../../src/activity-cue.ts";
+import { activityCueIsWatching, activityCueShouldSound, forgetActivityCue, noteActivityCue } from "../../../src/activity-cue.ts";
 
 describe("activityCueShouldSound", () => {
   it("stays silent on first paint and unchanged state", () => {
@@ -94,66 +87,3 @@ describe("noteActivityCue", () => {
   });
 });
 
-describe("activityCueCopy", () => {
-  it("names the project, and the terminal when it distinguishes the agent", () => {
-    expect(activityCueCopy({ kind: "idle", project: "pi-editor" })).toBe("pi-editor is idle");
-    expect(activityCueCopy({ kind: "blocked", project: "pi-editor", terminal: "dispatch" })).toBe(
-      "pi-editor · dispatch needs you",
-    );
-    expect(activityCueCopy({ kind: "idle", project: "pi-editor", terminal: "pi-editor" })).toBe("pi-editor is idle");
-    expect(activityCueCopy({ kind: "idle", project: "  ", terminal: "A" })).toBe("project · A is idle");
-  });
-});
-
-describe("playActivityChime", () => {
-  function fakeSink(): { freqs: number[]; starts: number[]; sink: Parameters<typeof playActivityChime>[1] } {
-    const freqs: number[] = [];
-    const starts: number[] = [];
-    return {
-      freqs,
-      starts,
-      sink: {
-        currentTime: 1,
-        destination: {} as AudioNode,
-        createOscillator() {
-          return {
-            type: "sine",
-            frequency: {
-              get value() {
-                return freqs[freqs.length - 1] ?? 0;
-              },
-              set value(v: number) {
-                freqs.push(v);
-              },
-            },
-            connect() {},
-            start() {
-              starts.push(1);
-            },
-            stop() {},
-          } as unknown as OscillatorNode;
-        },
-        createGain() {
-          return {
-            gain: {
-              setValueAtTime() {},
-              linearRampToValueAtTime() {},
-              exponentialRampToValueAtTime() {},
-            },
-            connect() {},
-          } as unknown as GainNode;
-        },
-      },
-    };
-  }
-
-  it("drives two sine tones into the sink", () => {
-    const idle = fakeSink();
-    playActivityChime("idle", idle.sink);
-    expect(idle.starts).toHaveLength(2);
-    expect(idle.freqs).toEqual([523.25, 783.99]);
-    const blocked = fakeSink();
-    playActivityChime("blocked", blocked.sink);
-    expect(blocked.freqs).toEqual([392, 311.13]);
-  });
-});

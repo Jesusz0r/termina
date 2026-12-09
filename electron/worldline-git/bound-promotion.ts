@@ -522,7 +522,7 @@ export async function boundPromotionCloneTree(options: {
     throw new Error("invalid bound promotion tree clone result");
   }
   const identity = decodePromotionIdentity(result.identity, "bound promotion clone directory identity");
-  const capability = (result.identity as Record<string, unknown>)?.capability;
+  const capability = result.capability;
   if (typeof capability === "string" && capability.length > 0) identity.capability = capability;
   return {
     mode: result.mode,

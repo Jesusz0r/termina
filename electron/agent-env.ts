@@ -30,6 +30,7 @@ const AGENT_ENV_DENY_EXACT = new Set([
   "LD_LIBRARY_PATH",
   "TERMINA_CORE_RESUME",
   "TERMINA_CORE_READ_ONLY",
+  "TERMINA_CORE_COMPANION",
 ]);
 
 /** Host variable prefixes that never reach an agent child. */

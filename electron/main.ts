@@ -3552,6 +3552,11 @@ class TerminaApp {
       const defaultEffort = this.usableAgentThinking(this.preferences.defaultEffort ?? null);
       if (defaultEffort) env.TERMINA_CORE_EFFORT = defaultEffort;
       else delete env.TERMINA_CORE_EFFORT;
+      // Explicit remote-resolution opt-in, minted per spawn from the
+      // companion preference. Absent, the agent emits no prompt/command
+      // text in intervention sidecar events and watches no remote ack.
+      if (this.preferences.companionEnabled) env.TERMINA_CORE_COMPANION = "1";
+      else delete env.TERMINA_CORE_COMPANION;
       const pin = this.usableAgentModel(opts?.model) ?? this.copiedCoreModel(opts?.fromTerminalId);
       if (pin) {
         const cut = pin.indexOf("/");

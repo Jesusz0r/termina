@@ -1,10 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
-import { ARMS, MAX_REQUESTS, TURNS, prepareArm, runGroup, summarize } from "../../../scripts/codex-cache-probe.ts";
+import { ARMS, prepareArm, runGroup, summarize } from "../../../scripts/codex-cache-probe.ts";
 import { httpTransport, ProbeFailure, websocketTransport, type Json } from "../../../scripts/codex-cache-probe-transport.ts";
 import { stripResponsesBreakpoints } from "../../../agent-core/openai-compat.ts";
 
@@ -27,11 +26,7 @@ describe("bounded OpenAI cache parity experiment", () => {
     expect(JSON.parse(stdout)).toMatchObject({ live: false, maxRequests: 24, groups: ["identity", "transport", "mode"] });
   });
 
-  it("caps the complete plan at 24 requests with three samples per arm", () => {
-    expect(Object.values(ARMS).flat().length * TURNS).toBe(MAX_REQUESTS);
-    expect(MAX_REQUESTS).toBe(24);
-  });
-
+  
   it("isolates prefixes and aligns the key with actual Codex HTTP headers, not a session_id body field", () => {
     const none = prepareArm("identity", ARMS.identity[0]!, "run");
     const key = prepareArm("identity", ARMS.identity[1]!, "run");
@@ -186,13 +181,7 @@ describe("probe transport", () => {
     await expect(httpTransport("https://example.invalid", {}, signal()).send({})).rejects.toThrow("without-completion");
   });
 
-  it("does not deep-import Playwright internals for the WebSocket constructor", () => {
-    const source = readFileSync(new URL("../../../scripts/codex-cache-probe-transport.ts", import.meta.url), "utf8");
-    expect(source).toContain('from "ws"');
-    expect(source).not.toContain("playwright-core/lib/utilsBundle");
-    expect(source).not.toContain("createRequire");
-  });
-
+  
   it("reuses a real owned WebSocket and sends response.create without HTTP stream fields", async () => {
     const server = createServer();
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

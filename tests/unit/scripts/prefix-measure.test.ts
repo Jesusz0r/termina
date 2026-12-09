@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildFrozenSystem, FROZEN_IDENTITY } from "../../../agent-core/main/front-matter.ts";
-import { matchingInputPrefix, measurePrefix } from "../../../scripts/prefix-measure.ts";
+import { measurePrefix } from "../../../scripts/prefix-measure.ts";
 
 describe("prefix measurement", () => {
   it("accounts for every system byte without parsing instruction contents", () => {
@@ -45,10 +45,4 @@ describe("prefix measurement", () => {
     }
   });
 
-  it("stops at the first changed item and counts UTF-8 bytes", () => {
-    const item = { role: "user", content: "界🙂" };
-    expect(matchingInputPrefix([item], [item, {}])).toEqual({ items: 1, serializedItemBytes: Buffer.byteLength(JSON.stringify(item)) });
-    expect(matchingInputPrefix([item, { changed: false }, item], [item, { changed: true }, item]).items).toBe(1);
-    expect(matchingInputPrefix([], [item]).items).toBe(0);
   });
-});

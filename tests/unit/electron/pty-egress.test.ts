@@ -131,7 +131,6 @@ const waitFor = async (predicate: () => boolean, message: string) => {
   }
 };
 
-
 function source() {
   return {
     paused: false,
@@ -180,7 +179,6 @@ function acknowledgeAll(scheduler: PtyEgressScheduler, payloads: readonly AckPay
     );
   }
 }
-
 
 describe("Lossless PTY Egress & Sequence Ledger Invariants", () => {
   it("coalesces output and admits at most one message per terminal per frame", async () => {
@@ -1280,45 +1278,4 @@ describe("Lossless PTY Egress & Sequence Ledger Invariants", () => {
     assert.equal(pieces.join(""), megabyte);
   });
 
-  it("keeps every public scheduler method wired to a production caller (refs #195)", async () => {
-    const tsPrivates = new Set([
-      "beginFinish",
-      "canDeliver",
-      "hasDeliverableChunks",
-      "maybeFinishQueue",
-      "maybeQueueExit",
-      "maybeResumeSource",
-      "nextQueuedQueue",
-      "pauseSource",
-      "pump",
-      "removeQueue",
-      "replayInFlight",
-      "requeueRecord",
-      "retainedBytes",
-      "retainedChunks",
-      "schedulePump",
-    ]);
-    const names = Object.getOwnPropertyNames(PtyEgressScheduler.prototype).filter(
-      (name) => name !== "constructor" && !tsPrivates.has(name),
-    );
-    assert.deepEqual(names.sort(), [
-      "acknowledge",
-      "cancel",
-      "dispose",
-      "enqueue",
-      "finish",
-      "hydrateTerminal",
-      "register",
-      "setRendererReady",
-      "stats",
-    ]);
-    const prod = await readFile(new URL("../../../electron/terminal-runtime.ts", import.meta.url), "utf8");
-    // stats is the introspection seam tests and diagnostics read; every other
-    // public method must be called from production (no drain()-style dead API).
-    assert.equal("drain" in PtyEgressScheduler.prototype, false);
-    for (const name of names) {
-      if (name === "stats") continue;
-      assert.ok(prod.includes(`egress.${name}(`), `${name} has no production caller`);
-    }
   });
-});

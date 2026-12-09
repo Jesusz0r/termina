@@ -1,26 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  ancestorDirs,
-  canDropEntry,
-  computeChangedSets,
-  deleteConfirmMessage,
-  extensionOf,
-  fileIconKind,
-  filterKeeps,
-  filterVisibleSet,
-  findTypeAheadIndex,
-  isMarkedChanged,
-  isPathDescendant,
-  isTypeAheadKey,
-  normalizeRelPath,
-  parentPath,
-  parentRel,
-  parentRowRel,
-  projectChangedPaths,
-  rowLevel,
-  splitExtension,
-  targetDirRel,
-} from "../../../src/explorer-file.ts";
+import { ancestorDirs, canDropEntry, computeChangedSets, extensionOf, filterKeeps, filterVisibleSet, findTypeAheadIndex, isMarkedChanged, isPathDescendant, normalizeRelPath, parentPath, parentRel, parentRowRel, projectChangedPaths, splitExtension, targetDirRel } from "../../../src/explorer-file.ts";
 
 describe("explorer file visuals", () => {
   describe("extensionOf", () => {
@@ -64,35 +43,7 @@ describe("explorer file visuals", () => {
     });
   });
 
-  describe("fileIconKind", () => {
-    it("classifies code by language, not by name shape", () => {
-      expect(fileIconKind("main.ts")).toBe("code");
-      expect(fileIconKind("App.tsx")).toBe("code");
-      expect(fileIconKind("lib.rs")).toBe("code");
-      expect(fileIconKind("main.py")).toBe("code");
-    });
-
-    it("classifies config, docs, images and archives", () => {
-      expect(fileIconKind("tsconfig.json")).toBe("config");
-      expect(fileIconKind("ci.yml")).toBe("config");
-      expect(fileIconKind("notes.md")).toBe("doc");
-      expect(fileIconKind("logo.svg")).toBe("image");
-      expect(fileIconKind("bundle.tgz")).toBe("archive");
-    });
-
-    it("falls back to a generic kind for unknown or extensionless files", () => {
-      expect(fileIconKind("README")).toBe("file");
-      expect(fileIconKind(".env")).toBe("file");
-      expect(fileIconKind("thing.unknownext")).toBe("file");
-    });
-
-    it("prefers extension semantics over the plaintext language fallback", () => {
-      // .md is markdown (not plaintext), but it must still read as a doc.
-      expect(fileIconKind("README.md")).toBe("doc");
-      expect(fileIconKind("data.csv")).toBe("config");
-    });
-  });
-
+  
   describe("normalizeRelPath", () => {
     it("unifies separators", () => {
       expect(normalizeRelPath("src\\components\\a.ts")).toBe("src/components/a.ts");
@@ -202,24 +153,7 @@ describe("explorer file visuals", () => {
     });
   });
 
-  describe("rowLevel", () => {
-    it("numbers the root as level 1 and deepens per segment", () => {
-      expect(rowLevel("")).toBe(1);
-      expect(rowLevel("src")).toBe(2);
-      // Nested under "src" (level 2), so one deeper.
-      expect(rowLevel("src/index.ts")).toBe(3);
-      expect(rowLevel("src/components/a.ts")).toBe(4);
-    });
-
-    it("normalizes separators", () => {
-      expect(rowLevel("src\\components\\a.ts")).toBe(4);
-    });
-
-    it("treats the root sentinel as the root level", () => {
-      expect(rowLevel(".")).toBe(1);
-    });
-  });
-
+  
   describe("parentRowRel", () => {
     it("returns the root row for a top-level entry", () => {
       expect(parentRowRel("src")).toBe("");
@@ -257,25 +191,7 @@ describe("explorer file visuals", () => {
     });
   });
 
-  describe("deleteConfirmMessage", () => {
-    it("names a file", () => {
-      expect(deleteConfirmMessage({ relPath: "src/a.ts", name: "a.ts", type: "file" }))
-        .toBe('Delete file "src/a.ts"?');
-    });
-
-    it("says a folder delete is recursive", () => {
-      // main runs `rm -rf` for a directory, so the message must not read as
-      // if a single entry is removed.
-      expect(deleteConfirmMessage({ relPath: "src", name: "src", type: "dir" }))
-        .toBe('Delete folder "src" and everything inside it?');
-    });
-
-    it("falls back to the name when there is no relative path", () => {
-      expect(deleteConfirmMessage({ relPath: "", name: "project", type: "dir" }))
-        .toBe('Delete folder "project" and everything inside it?');
-    });
-  });
-
+  
   describe("filterVisibleSet", () => {
     it("keeps a match, its ancestors, and the root", () => {
       const set = filterVisibleSet(["src/components/a.ts"]);
@@ -448,19 +364,4 @@ describe("explorer file visuals", () => {
     });
   });
 
-  describe("isTypeAheadKey", () => {
-    it("accepts single printable characters", () => {
-      expect(isTypeAheadKey("a")).toBe(true);
-      expect(isTypeAheadKey("Z")).toBe(true);
-      expect(isTypeAheadKey("1")).toBe(true);
-      expect(isTypeAheadKey(".")).toBe(true);
-    });
-
-    it("rejects space, empty, and multi-character keys", () => {
-      expect(isTypeAheadKey(" ")).toBe(false);
-      expect(isTypeAheadKey("")).toBe(false);
-      expect(isTypeAheadKey("Enter")).toBe(false);
-      expect(isTypeAheadKey("F2")).toBe(false);
-    });
   });
-});

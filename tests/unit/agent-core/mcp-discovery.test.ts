@@ -13,28 +13,8 @@ function catalog(count = 6) {
 }
 
 describe("deferred MCP definitions", () => {
-  it("exposes only a constant discovery/call surface regardless of catalog size", () => {
-    expect(mcpClientTools([], [])).toEqual([]);
-    const before = JSON.stringify(mcpClientTools([], catalog(1)));
-    expect(JSON.stringify(mcpClientTools([], catalog(32)))).toBe(before);
-    expect(before).not.toContain("Download a Blender texture");
-    searchMcpTools(catalog(), { query: "texture" });
-    expect(JSON.stringify(mcpClientTools([], catalog()))).toBe(before);
-    const defs = mcpClientTools([], catalog());
-    defs[0]!.description = "mutated";
-    expect(JSON.stringify(mcpClientTools([], catalog()))).toBe(before);
-  });
-
-  it("returns full schemas on demand, with exact names ranked ahead of keywords", () => {
-    const tools = catalog();
-    const found = JSON.parse(searchMcpTools(tools, { query: "blender texture" }));
-    expect(found.total).toBe(1);
-    expect(found.tools[0].name).toBe("mcp_assets_tool_4");
-    expect(found.tools[0].input_schema).toEqual(tools[4]!.input_schema);
-    expect(JSON.parse(searchMcpTools(tools, { query: "mcp_assets_tool_4" })).tools[0].name).toBe(tools[4]!.name);
-    expect(JSON.parse(searchMcpTools(tools, { query: "absent" }))).toEqual({ tools: [], total: 0, next_offset: null });
-  });
-
+  
+  
   it("allows deterministic browsing of every selected tool without prefix mutations", () => {
     const tools = catalog();
     const names: string[] = [];

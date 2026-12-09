@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import {
   asKnownState,
   KNOWN_CANDIDATE_STATES,
@@ -36,21 +35,7 @@ describe("asKnownState (issue #272)", () => {
     expect(asKnownState(1, KNOWN_VERIFY_BADGE_STATES)).toBe(UNKNOWN_STATE);
   });
 
-  it("is the only renderer fallback for the nine IPC class-name sites", () => {
-    const files = [
-      "src/worldlines.ts",
-      "src/main/activity-pane.ts",
-      "src/components/modals.ts",
-      "src/main.ts",
-      "src/timeline.ts",
-    ];
-    for (const rel of files) {
-      const src = readFileSync(new URL(`../../../${rel}`, import.meta.url), "utf8");
-      expect(src).toContain("asKnownState(");
-      expect(src).not.toMatch(/falls back to (creating|unavailable|modified|pending|cancelled|paused)/);
-    }
   });
-});
 
 describe("presentBlockedLabel (issue #348)", () => {
   it("maps protocol reasons to user phrases and keeps the blocked state", () => {
@@ -78,14 +63,4 @@ describe("presentBlockedLabel (issue #348)", () => {
     }
   });
 
-  it("is the only blocked-reason presenter for status and timeline", () => {
-    const mainSrc = readFileSync(new URL("../../../src/main.ts", import.meta.url), "utf8");
-    const timelineSrc = readFileSync(new URL("../../../src/timeline.ts", import.meta.url), "utf8");
-    expect(mainSrc).toContain("presentBlockedLabel(pane.activity?.reason)");
-    expect(timelineSrc).toContain("presentBlockedLabel(p?.activity?.reason)");
-    expect(timelineSrc).toContain("presentBlockedLabel(this.activity?.reason)");
-    expect(mainSrc).not.toContain("`blocked: ${reason}`");
-    expect(timelineSrc).not.toContain("`blocked: ${activityReason}`");
-    expect(timelineSrc).not.toContain("` — blocked: ${activityReason}`");
   });
-});

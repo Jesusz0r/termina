@@ -70,8 +70,8 @@
   }
 
   const TUI_SCRIPT: TuiLine[] = [
-    { cls: "dim", text: "$ pi" },
-    { cls: "dim", text: "✳ session ready — your model · plan mode off" },
+    { cls: "dim", text: "▸ termina" },
+    { cls: "dim", text: "session ready · your model · medium" },
     { cls: "user", text: "add token caching to the auth middleware", type: true },
     { cls: "agent", text: "Reading the middleware and auth module first…", pauseAfter: 900 },
     { cls: "tool", text: "⚙ read_file  src/middleware.ts (84 lines)", pauseAfter: 700 },

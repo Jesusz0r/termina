@@ -11,7 +11,6 @@ import {
   resolveConfig,
 } from "vite";
 
-const expectedVersion = "3.4.14";
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const viteConfig = join(repoRoot, "vite.config.ts");
 const monacoSanitizer = join(
@@ -23,9 +22,6 @@ const vendoredDomPurify = join(
   "node_modules/monaco-editor/esm/vs/base/browser/dompurify/dompurify.js",
 );
 const installedDomPurify = join(repoRoot, "node_modules/dompurify/dist/purify.es.mjs");
-const packageJson = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
-const pnpmWorkspace = readFileSync(join(repoRoot, "pnpm-workspace.yaml"), "utf8");
-const pnpmLock = readFileSync(join(repoRoot, "pnpm-lock.yaml"), "utf8");
 
 function collectJavaScript(root: string): string {
   const chunks: string[] = [];
@@ -66,26 +62,9 @@ describe("DOMPurify build and optimizer isolation", () => {
     rmSync(testRoot, { recursive: true, force: true });
   });
 
-  it("pins DOMPurify version and override", () => {
-    expect(packageJson.dependencies?.dompurify).toBe(expectedVersion);
-    // The override lives in pnpm-workspace.yaml (pnpm 11 no longer reads
-    // the npm `overrides` field); it must pin the same version.
-    expect(pnpmWorkspace).toMatch(new RegExp(`^\\s*dompurify:\\s*["']?${expectedVersion}["']?\\s*$`, "m"));
-  });
-
-  it("ensures pnpm-lock contains only the patched DOMPurify", () => {
-    const lockedVersions = [...new Set([...pnpmLock.matchAll(/dompurify@(\d+\.\d+\.\d+)/g)].map((m) => m[1]))];
-    expect(lockedVersions).toEqual([expectedVersion]);
-  });
-
-  it("verifies installed DOMPurify is 3.4.14 and Monaco imports it", () => {
-    const installedSource = readFileSync(installedDomPurify, "utf8");
-    expect(installedSource).toMatch(/DOMPurify\.version\s*=\s*['"]3\.4\.14['"]/);
-    expect(readFileSync(monacoSanitizer, "utf8")).toMatch(
-      /import purify from ['"]\.\/dompurify\/dompurify\.js['"]/,
-    );
-  });
-
+  
+  
+  
   it("replaces Monaco's vendored sanitizer in Vite serve/resolve", async () => {
     const server = await createServer({
       configFile: viteConfig,

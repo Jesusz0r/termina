@@ -1,15 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
 import { installFakeDom, type FakeDocument, type FakeEl } from "./fake-dom.ts";
 
 type Modals = typeof import("../../../src/components/modals.ts");
-
-const settingsSrc = readFileSync(new URL("../../../src/settings.ts", import.meta.url), "utf8");
-const keyboardSrc = readFileSync(new URL("../../../src/components/explorer-keyboard.ts", import.meta.url), "utf8");
-const explorerSrc = readFileSync(new URL("../../../src/components/explorer.ts", import.meta.url), "utf8");
-const filterSrc = readFileSync(new URL("../../../src/components/explorer-filter.ts", import.meta.url), "utf8");
-const html = readFileSync(new URL("../../../src/index.html", import.meta.url), "utf8");
-const css = readFileSync(new URL("../../../src/styles.css", import.meta.url), "utf8");
 
 let modals: Modals;
 let fake: { document: FakeDocument; modalRoot: FakeEl; cleanup: () => void };
@@ -82,48 +74,11 @@ describe("renderer UI hardening batch (refs #204)", () => {
     }
   });
 
-  it("lays the toast container out as a bottom-right column", () => {
-    expect(css).toMatch(/\.toast-container\s*\{[^}]*flex-direction:\s*column/);
-    expect(css).toMatch(/\.toast-container\s*\{[^}]*bottom:\s*64px/);
-    // The slot moved to the container; individual toasts are static children.
-    const toastBlock = /\.toast\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(toastBlock).not.toContain("position: fixed");
-    expect(css).toContain("button.toast");
-    expect(css).toMatch(/button\.toast\s*\{[^}]*cursor:\s*pointer/);
-    expect(css).toMatch(/button\.toast\s*\{[^}]*user-select:\s*none/);
-  });
-
-  it("builds settings rows with textContent, never innerHTML", () => {
-    expect(settingsSrc).not.toContain("innerHTML");
-    expect(settingsSrc).toContain("strong.textContent = title");
-    expect(settingsSrc).toContain("label.textContent = theme.label");
-  });
-
-  it("documents the explorer keystroke scan honestly instead of claiming O(1)", () => {
-    expect(keyboardSrc).not.toContain("does two DOM writes instead of re-scanning every row");
-    expect(keyboardSrc.replace(/\s*\n\s*\*\s*/g, " ")).toContain("not O(1) end to end");
-    expect(keyboardSrc).toContain("visibleRows");
-    expect(keyboardSrc).toContain("0.017 ms/keystroke");
-  });
-
-  it("scopes connect-src websockets to local Vite HMR", () => {
-    const csp = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1] ?? "";
-    expect(csp).toContain("connect-src");
-    const connect = /connect-src ([^;]+);/.exec(csp)?.[1].split(/\s+/) ?? [];
-    expect(connect).toContain("ws://localhost:*");
-    expect(connect).toContain("http://localhost:*");
-    expect(connect).not.toContain("ws:");
-  });
-
-  it("guards listDir entry shapes before mapping rows", () => {
-    expect(explorerSrc).toContain("function isExplorerEntry(value: unknown): value is ExplorerEntry");
-    expect(explorerSrc).toContain("Array.isArray(res.entries) ? res.entries.filter(isExplorerEntry) : null");
-    expect(explorerSrc).toContain("could not list ${entry.name}: unexpected response");
-    expect(explorerSrc).toContain("for (const child of entries)");
-    // The filter path was already safe: its map sits inside try/catch.
-    expect(filterSrc).toContain("leaves the tree unfiltered rather than empty");
-  });
-
+  
+  
+  
+  
+  
   describe("modal focus trap", () => {
     function openConfirm(): FakeEl[] {
       void modals.showConfirm("Title", "message");

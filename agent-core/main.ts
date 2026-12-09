@@ -1387,7 +1387,11 @@ let permissionMode: PermissionMode = process.env.TERMINA_CORE_APPROVE === "all" 
 const approvalPicker = new ApprovalPicker(
   () => surface,
   (event) => sidecar.logEvent({ ...event }),
-  eventsDir && terminalId
+  // Remote resolution is explicit opt-in only: Electron mints
+  // TERMINA_CORE_COMPANION=1 at spawn when the companion preference is on.
+  // Without it no watcher is wired, the ack channel stays unwatched, and
+  // intervention events carry no prompt/command text.
+  eventsDir && terminalId && sessionEnvironment.TERMINA_CORE_COMPANION === "1"
     ? (requestId, onAnswer) => {
         let stopped = false;
         void waitForAck(eventsDir, terminalId, requestId, 24 * 60 * 60_000, bridgeId, {

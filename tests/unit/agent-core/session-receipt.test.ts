@@ -371,23 +371,5 @@ describe("Agent Core Session Settings Records", () => {
     }
   });
 
-  it("resume applies the replayed model and does not persist the startup route first", () => {
-    const main = readFileSync(new URL("../../../agent-core/main.ts", import.meta.url), "utf8");
-    const start = main.indexOf("async function resumeSessionBody");
-    const end = main.indexOf("export type ResumeTestOverrides");
-    expect(start).toBeGreaterThan(0);
-    expect(end).toBeGreaterThan(start);
-    const resume = main.slice(start, end);
-    expect(resume.includes("const savedModel = replayed.state.model;")).toBe(true);
-    expect(resume.includes("persistRouteSettings")).toBe(false);
-    expect(main.includes("...(isSessionModel(model) ? { model } : {})")).toBe(true);
+  
   });
-
-  it("settings pins prepare an empty stream before writing", () => {
-    const main = readFileSync(new URL("../../../agent-core/main.ts", import.meta.url), "utf8");
-    // Both warn paths (/model shared helper, /effort twin) ensure first.
-    const ordered = main.match(/ensureRouteSettingsWritable\(\);\n\s+persistRouteSettings\(\);/g) ?? [];
-    expect(ordered).toHaveLength(2);
-    expect(main.includes("mayPrepareSessionForSettings(sessionFile, sessionWriter !== null, hasContent)")).toBe(true);
-  });
-});

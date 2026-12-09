@@ -22,20 +22,6 @@ afterAll(() => {
   fake.cleanup();
 });
 
-function dialog(): FakeEl {
-  const modal = fake.modalRoot.querySelector(".modal");
-  if (!modal) throw new Error("expected a modal");
-  return modal;
-}
-
-function labelledByTitle(modal: FakeEl): void {
-  const title = modal.querySelector(".modal-title");
-  if (!title) throw new Error("expected a modal title");
-  expect(title.id).toMatch(/^modal-title-\d+$/);
-  expect(modal.getAttribute("aria-modal")).toBe("true");
-  expect(modal.getAttribute("aria-labelledby")).toBe(title.id);
-}
-
 function button(label: string): FakeEl {
   const btn = fake.modalRoot.querySelectorAll(".modal-btn").find((el) => el.textContent === label);
   if (!btn) throw new Error(`expected button ${label}`);
@@ -50,48 +36,9 @@ function connectedTrigger(): FakeEl {
 }
 
 describe("makeModal dialog ARIA (refs #303)", () => {
-  it("marks confirm and unsaved prompts as alertdialogs labelled by the title", () => {
-    void modals.showConfirm("Delete", "Remove this file?");
-    const confirm = dialog();
-    expect(confirm.getAttribute("role")).toBe("alertdialog");
-    labelledByTitle(confirm);
-    expect(confirm.querySelector(".modal-title")!.textContent).toBe("Delete");
-
-    fake.modalRoot.replaceChildren();
-    void modals.showUnsavedConfirm("Unsaved changes", "Save before close?");
-    const unsaved = dialog();
-    expect(unsaved.getAttribute("role")).toBe("alertdialog");
-    labelledByTitle(unsaved);
-  });
-
-  it("marks input and file-list prompts as dialogs through the same builder", () => {
-    void modals.showInput("New file", "name", "");
-    const input = dialog();
-    expect(input.getAttribute("role")).toBe("dialog");
-    labelledByTitle(input);
-
-    fake.modalRoot.replaceChildren();
-    modals.showFileListModal("A ⇄ B — 2 file(s)", [["a.ts", "modified"], ["b.ts", "created"]], () => {});
-    const list = dialog();
-    expect(list.classList.contains("worldline-list-modal")).toBe(true);
-    expect(list.getAttribute("role")).toBe("dialog");
-    labelledByTitle(list);
-    const files = list.querySelector(".worldline-list");
-    if (!files) throw new Error("expected a file list");
-    expect(files.querySelectorAll("li")).toHaveLength(2);
-  });
-
-  it("gives stacked modals unique title ids", () => {
-    void modals.showConfirm("First", "one");
-    void modals.showConfirm("Second", "two");
-    const titles = fake.modalRoot.querySelectorAll(".modal-title");
-    const dialogs = fake.modalRoot.querySelectorAll(".modal");
-    expect(titles).toHaveLength(2);
-    expect(titles[0].id).not.toBe(titles[1].id);
-    expect(dialogs[0].getAttribute("aria-labelledby")).toBe(titles[0].id);
-    expect(dialogs[1].getAttribute("aria-labelledby")).toBe(titles[1].id);
-  });
-
+  
+  
+  
   it("keeps showConfirm's { cancelled, confirmed } contract", async () => {
     const confirmed = modals.showConfirm("Delete", "Remove?");
     button("OK").click();

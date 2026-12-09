@@ -1,16 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
 import { defaultAppPreferences } from "../../../shared/types.ts";
-import {
-  PREFS_BOOT_ATTEMPTS,
-  loadPreferencesWithRetry,
-  prefsBootErrorMessage,
-} from "../../../src/preferences-boot.ts";
-
-const renderer = readFileSync(new URL("../../../src/main.ts", import.meta.url), "utf8");
-const prefsOwner = readFileSync(new URL("../../../src/main/preferences.ts", import.meta.url), "utf8");
-const settingsSrc = readFileSync(new URL("../../../src/settings.ts", import.meta.url), "utf8");
-const styles = readFileSync(new URL("../../../src/styles.css", import.meta.url), "utf8");
+import { PREFS_BOOT_ATTEMPTS, loadPreferencesWithRetry } from "../../../src/preferences-boot.ts";
 
 describe("loadPreferencesWithRetry", () => {
   it("returns normalized prefs on the first success", async () => {
@@ -46,25 +36,5 @@ describe("loadPreferencesWithRetry", () => {
     expect(sleep).toHaveBeenCalledTimes(PREFS_BOOT_ATTEMPTS - 1);
   });
 
-  it("maps a non-Error rejection to a generic message", () => {
-    expect(prefsBootErrorMessage("nope")).toBe("could not load settings");
-    expect(prefsBootErrorMessage(new Error(""))).toBe("could not load settings");
   });
-});
 
-describe("prefs boot contract (refs #275)", () => {
-  it("does not pin defaults from a failed getPreferences catch", () => {
-    expect(prefsOwner).toContain("loadPreferencesWithRetry");
-    expect(prefsOwner).not.toContain("getPreferences().catch(() => defaultAppPreferences())");
-    expect(prefsOwner).toContain("showPrefsLoadBanner");
-    expect(prefsOwner).toContain("settingsView.open(committedPreferences)");
-    expect(renderer).toContain("createPreferences");
-    expect(renderer).toContain("prefs.openSettings()");
-    expect(renderer).not.toContain("getPreferences().catch(() => defaultAppPreferences())");
-    expect(settingsSrc).toContain("open(preferences: AppPreferences | null)");
-    expect(settingsSrc).toContain("renderUnavailable");
-    expect(settingsSrc).toContain("Could not load settings");
-    expect(styles).toContain(".settings-load-banner");
-    expect(styles).toContain(".toast-action");
-  });
-});

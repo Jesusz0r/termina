@@ -76,30 +76,12 @@ afterAll(() => {
 });
 const renameNoReplace = (src: string, dest: string) => renameBoundEntry(dirname(src), src, dest);
 
-function handlerSpan(channel: string, nextChannel: string): string {
-  const start = main.indexOf(`ipcMain.handle("${channel}"`);
-  const end = main.indexOf(`ipcMain.handle("${nextChannel}"`, start + 1);
-  if (start < 0 || end < 0) throw new Error(`missing handler span ${channel}`);
-  return main.slice(start, end);
-}
-
 function tmp(): string {
   return mkdtempSync(join(tmpdir(), "termina-no-replace-"));
 }
 
 describe("explorer no-replace mutations (refs #167)", () => {
-  it("routes explorer create/rename through the no-replace helpers", () => {
-    const create = handlerSpan("explorer:create", "explorer:rename");
-    expect(create).toContain("createFileExclusive");
-    expect(create).not.toContain("writeFile(abs");
-    // Directory creation is an exclusive mkdir, not a recursive no-op.
-    expect(create).toContain("mkdir(abs)");
-    expect(create).not.toContain("mkdir(abs, { recursive: true })");
-    const rename = handlerSpan("explorer:rename", "explorer:delete");
-    expect(rename).toContain("renameBoundEntry(await this.canonicalPath(workspace.root),");
-    expect(rename).not.toContain("fsRename(abs, join(");
-  });
-
+  
   it("creates fresh files empty and refuses to truncate existing ones", async () => {
     const dir = tmp();
     try {

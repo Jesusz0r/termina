@@ -1726,10 +1726,10 @@ export class AgentTui {
     const endRow = Math.min(displayWrapped.length, Math.max(displayPos.row + 1, draftBudget));
     const startRow = Math.max(0, endRow - draftBudget);
     const inputShown = displayWrapped.slice(startRow, endRow);
-    lines.push(boxBorderRow(cols, "┌", "─", "┐"));
+    lines.push(boxBorderRow(cols, "╭", "─", "╮"));
     if (showAttach) lines.push(boxContentRow(attachLabel, cols));
     for (let i = 0; i < draftBudget; i++) lines.push(boxContentRow(inputShown[i] ?? "", cols));
-    lines.push(boxBorderRow(cols, "└", "─", "┘"));
+    lines.push(boxBorderRow(cols, "╰", "─", "╯"));
     for (let i = 0; i < layout.slash; i++) {
       const c = shownSlash[i];
       const selected = slashStart + i === this.slashIndex;
@@ -1755,7 +1755,14 @@ export class AgentTui {
     const painted: string[] = [];
     for (let i = 0; i < rows; i++) {
       const raw = lines[i] ?? clip("", cols);
-      if (i === titleRow) painted.push(paintHighlightRow(raw, cols, "\x1b[30;104m"));
+      if (i === titleRow) {
+        const mark = " ▸ ";
+        if (raw.startsWith(mark)) {
+          painted.push(`\x1b[1;34m${mark}\x1b[0;90m${raw.slice(mark.length)}\x1b[0m`);
+        } else {
+          painted.push(`\x1b[90m${raw}\x1b[0m`);
+        }
+      }
       else if (i === rows - 1 || i === titleRow - 1) {
         painted.push(`\x1b[90m${raw}\x1b[0m`);
       } else if (i === inputTop || i === contentTop + layout.input) {
@@ -1763,7 +1770,7 @@ export class AgentTui {
         painted.push(`\x1b[90m${raw}\x1b[0m`);
       } else if (i >= slashTop && i < slashTop + layout.slash) {
         const si = i - slashTop;
-        painted.push(si === this.slashIndex - slashStart ? paintHighlightRow(raw, cols, "\x1b[30;104m") : `\x1b[90m${raw}\x1b[0m`);
+        painted.push(si === this.slashIndex - slashStart ? paintHighlightRow(raw, cols, "\x1b[7;34m") : `\x1b[90m${raw}\x1b[0m`);
       } else if (i >= contentTop && i < contentTop + layout.input) {
         if (showAttach && i === contentTop) {
           painted.push(paintBoxContentRow(attachLabel, cols, "\x1b[36m"));

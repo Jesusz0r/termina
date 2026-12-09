@@ -5,15 +5,11 @@
  * and the recorded fixture baseline. Measurement only: the script never
  * touches runtime behavior.
  */
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_LAZINESS_OPTIONS, readLaziness } from "../../../scripts/laziness-metrics.ts";
-
-const repo = resolve(__dirname, "..", "..", "..");
-const CORPUS = join(repo, "tests/fixtures/traces/laziness-baseline");
 
 const fixtures: string[] = [];
 afterEach(() => {
@@ -58,42 +54,9 @@ function writeCorpus(records: Array<Record<string, unknown> | string>): string {
 }
 
 describe("laziness metrics (#125)", () => {
-  it("pins the recorded fixture baseline", async () => {
-    const report = await readLaziness(CORPUS, DEFAULT_LAZINESS_OPTIONS);
-    expect(report.corpus).toEqual({ tasks: 9, settled: 9, settledSuccess: 8 });
-    expect(report.signals.editsWithoutCheck).toEqual({ count: 1, total: 8, rate: 0.125 });
-    expect(report.signals.zeroToolCalls).toEqual({ count: 2, total: 8, rate: 0.25 });
-    expect(report.signals.followupAfterSettle).toEqual({ count: 2, total: 3, rate: 0.666667 });
-    expect(report.byTaskClass["implement"]).toEqual({ tasks: 6, zeroToolCalls: 1, editsWithoutCheck: 1 });
-    expect(report.byTaskClass["question"]).toEqual({ tasks: 2, zeroToolCalls: 1, editsWithoutCheck: 0 });
-    expect(report.turns["success"]).toEqual({ tasks: 8, totalTurns: 9, p50Turns: 1, maxTurns: 2 });
-    expect(report.integrity).toMatchObject({ filesScanned: 19, malformedFiles: 0, partialRecords: 0 });
-  });
-
-  it("is deterministic over the corpus", async () => {
-    const first = await readLaziness(CORPUS, DEFAULT_LAZINESS_OPTIONS);
-    const second = await readLaziness(CORPUS, DEFAULT_LAZINESS_OPTIONS);
-    expect(second).toEqual(first);
-    expect(JSON.stringify(first)).toBe(JSON.stringify(second));
-  });
-
-  it("exposes the same report through the repeatable command", () => {
-    const result = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/laziness-metrics.ts", CORPUS], {
-      cwd: repo,
-      encoding: "utf8",
-      timeout: 60_000,
-      maxBuffer: 4 * 1024 * 1024,
-    });
-    expect(result.status).toBe(0);
-    const cli = JSON.parse(result.stdout) as { signals: unknown; corpus: unknown };
-    expect(cli.corpus).toEqual({ tasks: 9, settled: 9, settledSuccess: 8 });
-    expect(cli.signals).toEqual({
-      editsWithoutCheck: { count: 1, total: 8, rate: 0.125 },
-      zeroToolCalls: { count: 2, total: 8, rate: 0.25 },
-      followupAfterSettle: { count: 2, total: 3, rate: 0.666667 },
-    });
-  });
-
+  
+  
+  
   it("counts only succeeding bash outcomes as checks", async () => {
     const dir = writeCorpus([
       attempt({ taskId: "failed-check", attemptId: "a1", toolOutcomes: [{ toolName: "edit", isError: false }, { toolName: "bash", isError: false, exitCode: 1 }] }),

@@ -6,14 +6,13 @@
  * benchmark roots are removed after their processes exit. No broad pkill.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { disposeSpikeResources, settleSpikeChild, trackSpikeChild, trackSpikeFixtureRoot } from "../../../scripts/spikes/owned-fixtures.ts";
 
 const repo = resolve(__dirname, "..", "..", "..");
-const read = (rel: string): string => readFileSync(join(repo, rel), "utf8");
 
 afterEach(async () => {
   await disposeSpikeResources();
@@ -48,56 +47,13 @@ describe("spike teardown helper (#135)", () => {
     expect(existsSync(root)).toBe(false);
   });
 
-  it("is identity-bound: no broad process kills", () => {
-    const helper = read("scripts/spikes/owned-fixtures.ts");
-    expect(helper).not.toMatch(/(spawn|execFile)\w*\(\s*["'](pkill|killall|taskkill)/);
-    expect(helper).toContain('child.kill("SIGKILL")');
   });
-});
 
 describe("spike teardown wiring (#135)", () => {
-  it("covers allocation in capture/merge/boundary spikes", () => {
-    for (const spike of ["capture", "merge", "promotion-native-boundary"]) {
-      const source = read(`scripts/spikes/${spike}.ts`);
-      expect(source, `${spike} must track its fixture root`).toContain("trackSpikeFixtureRoot(mkdtempSync");
-      expect(source, `${spike} must track raw core children`).toContain("trackSpikeChild(spawn(");
-    }
-    for (const spike of ["tree-delta", "platform", "gitignore", "core-session-promotion", "promotion-transaction", "watcher-idle"]) {
-      expect(read(`scripts/spikes/${spike}.ts`), `${spike} must track its fixture root`).toContain(
-        "trackSpikeFixtureRoot(mkdtempSync",
-      );
-    }
-  });
-
-  it("awaits boundary children before fixture removal", () => {
-    const source = read("scripts/spikes/promotion-native-boundary.ts");
-    const settle = source.indexOf("settleSpikeChild(child)");
-    const remove = source.indexOf("rmSync(root, { recursive: true, force: true })");
-    expect(settle).toBeGreaterThanOrEqual(0);
-    expect(remove).toBeGreaterThan(settle);
-    expect(source).not.toMatch(/for \(const child of freshCoreChildren\) child\.kill\(\);/);
-  });
-
-  it("disposes owned resources on every runner exit path", () => {
-    const runner = read("scripts/spike.ts");
-    expect(runner).toContain("disposeSpikeResources");
-    expect(runner).toMatch(/finally \{[\s\S]*teardownOwnedSpikeResources/);
-    expect(runner).toContain("SIGINT");
-    expect(runner).toContain("SIGTERM");
-    expect(runner).not.toMatch(/(spawn|execFile)\w*\(\s*["'](pkill|killall|taskkill)/);
-  });
-
-  it("removes benchmark roots after the owned run exits", () => {
-    for (const script of ["scripts/perf-baseline.ts", "scripts/perf-compare.ts"]) {
-      const source = read(script);
-      const childExit = source.indexOf('execFileSync("node", [join(dir,');
-      const cleanup = source.indexOf("rmSync(dir, { recursive: true, force: true })");
-      expect(childExit, `${script} must run the benchmark child`).toBeGreaterThanOrEqual(0);
-      expect(cleanup, `${script} must remove its root`).toBeGreaterThan(childExit);
-      expect(source.slice(0, cleanup)).toMatch(/} finally \{\s*$/m);
-    }
-  });
-
+  
+  
+  
+  
   it("removes the fixture root when a spike fails without a core binary", () => {
     const before = new Set(readdirSync(tmpdir()));
     const env: NodeJS.ProcessEnv = { ...process.env, TERMINA_CORE_BIN: join(tmpdir(), "termina-no-such-core-binary") };

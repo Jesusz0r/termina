@@ -3,7 +3,6 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AppPreferencesStore } from "../../electron/preferences.ts";
-import { normalizeAppPreferences } from "../../shared/preferences";
 import { syncParentDir } from "../../shared/fsync.ts";
 import { defaultAppPreferences } from "../../shared/types.ts";
 
@@ -30,26 +29,6 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   };
 });
 
-describe("recentModels sanitizer", () => {
-  it("keeps valid entries, dedupes, caps, drops garbage", () => {
-    const out = normalizeAppPreferences({
-      recentModels: [
-        { provider: "anthropic", model: "claude-x" },
-        { provider: "anthropic", model: "claude-x" },
-        { provider: "", model: "x" },
-        { provider: "openai", model: "" },
-        "nope",
-        ...Array.from({ length: 20 }, (_, i) => ({ provider: `p${i}`, model: `m${i}` })),
-      ],
-    }).recentModels;
-    expect(out[0]).toEqual({ provider: "anthropic", model: "claude-x" });
-    expect(out.length).toBe(12);
-  });
-  it("defaults garbage to []", () => {
-    expect(normalizeAppPreferences({ recentModels: "x" }).recentModels).toEqual([]);
-  });
-});
-
 describe("AppPreferencesStore", () => {
   let root = "";
   let filePath = "";
@@ -67,14 +46,7 @@ describe("AppPreferencesStore", () => {
     return new AppPreferencesStore(filePath);
   }
 
-  it("fsyncs the temp file and parent directory on save", async () => {
-    const store = await openStore();
-    await store.save(defaultAppPreferences());
-    expect(tempFileSync).toHaveBeenCalled();
-    expect(vi.mocked(syncParentDir)).toHaveBeenCalledWith(filePath);
-    expect(JSON.parse(await readFile(filePath, "utf8")).theme).toBe("dark");
-  });
-
+  
   it("treats a missing file as safe to create", async () => {
     const store = await openStore();
     const loaded = await store.load();

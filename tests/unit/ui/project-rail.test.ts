@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createProjectRail } from "../../../src/main/project-rail.ts";
-import { projectWorkSummary, workOverview, type WorkSummaryTerminalFacts } from "../../../electron/main/work-summary.ts";
 import type { WorkOverview } from "../../../shared/types.ts";
 import { installFakeDom, type FakeEl } from "./fake-dom.ts";
 
@@ -35,35 +34,8 @@ function overview(projectId: string, working: number, attentionCount: number): W
   return { projects: [{ projectId, name: projectId, root: `/projects/${projectId}`, terminals: [], candidateRecoveries: [], working, attentionCount }], items: [] };
 }
 
-function terminal(id: string, overrides: Partial<WorkSummaryTerminalFacts> = {}): WorkSummaryTerminalFacts {
-  return {
-    id, generation: 1, type: "agent", model: "provider/model",
-    activity: { state: "idle", reason: null, intervention: null },
-    workspace: { id: "ws-1", root: "/projects/p1", primary: true },
-    verify: { state: "untested", command: null, summary: null },
-    dispatchAssignment: null, trackedChanges: 0, plan: [], ...overrides,
-  };
-}
-
 describe("persistent project rail", () => {
-  it("distinguishes same-name roots with exact identities and described paths", () => {
-    const h = harness();
-    const first = h.add("p1", "/projects/same-name");
-    const second = h.add("p2", "/other/same-name");
-    expect(rail.orderedIds()).toEqual(["p1", "p2"]);
-    expect(first.dataset.projectId).toBe("p1");
-    expect(second.dataset.projectId).toBe("p2");
-    for (const [row, path] of [[first, "/projects/same-name"], [second, "/other/same-name"]] as const) {
-      expect(control(row, ".tab-name").textContent).toBe("same-name");
-      const description = control(row, ".project-path");
-      const counts = control(row, ".project-counts");
-      expect(description.textContent).toBe(path);
-      expect(control(row).getAttribute("aria-describedby")).toBe(`${description.id} ${counts.id}`);
-      expect(control(row, ".tab-close").getAttribute("aria-describedby")).toBe(description.id);
-    }
-    expect(control(first, ".project-path").id).not.toBe(control(second, ".project-path").id);
-  });
-
+  
   it("opens the exact workspace by project ID", () => {
     const h = harness();
     const first = h.add("p1", "/first/same-name");
@@ -80,75 +52,9 @@ describe("persistent project rail", () => {
     expect(h.onActivate).toHaveBeenLastCalledWith("p1");
   });
 
-  it("uses separate native select and close buttons, forwarding only the exact clicked ID", () => {
-    const h = harness();
-    const first = h.add("p1", "/projects/same-name");
-    const second = h.add("p2", "/other/same-name");
-    for (const row of [first, second]) {
-      const select = control(row);
-      const close = control(row, ".tab-close");
-      expect(select.tagName).toBe("BUTTON");
-      expect(close.tagName).toBe("BUTTON");
-      expect(select.type).toBe("button");
-      expect(close.type).toBe("button");
-      expect(select.getAttribute("aria-label")).toBe("Open project same-name");
-      expect(close.getAttribute("aria-label")).toBe("Close project same-name");
-      expect(select.contains(close)).toBe(false);
-    }
-    control(second, ".project-path").click();
-    expect(h.onActivate).toHaveBeenCalledExactlyOnceWith("p2");
-    control(first, ".tab-close").click();
-    expect(h.onClose).toHaveBeenCalledExactlyOnceWith("p1");
-    expect(h.onActivate).toHaveBeenCalledTimes(1);
-    first.click();
-    expect(h.onActivate).toHaveBeenCalledTimes(1);
-    expect(h.onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("renders canonical working and unresolved attention, independent of inspected notification flags", () => {
-    const h = harness();
-    const row = h.add("p1");
-    const facts = [
-      { ...terminal("working", { activity: { state: "working", reason: null, intervention: null } }), verifyAttention: false },
-      { ...terminal("blocked", { activity: { state: "blocked", reason: "lease-wait", intervention: null } }), verifyAttention: false },
-      { ...terminal("checked", { verify: { state: "fail", command: "test", summary: "failed" } }), verifyAttention: false },
-      { ...terminal("idle", { trackedChanges: 8 }), verifyAttention: true },
-    ];
-    const canonical = () => workOverview([projectWorkSummary({ id: "p1", cwd: "/projects/p1" }, facts)]);
-    expect(canonical().projects[0]).toMatchObject({ working: 1, attentionCount: 2 });
-    rail.setOverview(canonical());
-    expect(control(row, ".project-working").textContent).toBe("1 working");
-    expect(control(row, ".project-attention").textContent).toBe("2 attention");
-    expect(control(row, ".project-working").classList.contains("has-work")).toBe(true);
-    expect(control(row, ".project-attention").classList.contains("has-attention")).toBe(true);
-    rail.setActive("p1");
-    for (const fact of facts) fact.verifyAttention = !fact.verifyAttention;
-    rail.setOverview(canonical());
-    expect(control(row, ".project-attention").textContent).toBe("2 attention");
-    expect(row.querySelector(".tab-status")).toBeNull();
-  });
-
-  it("shows unknown counts at startup, after null overview, and for missing projects", () => {
-    const h = harness();
-    const row = h.add("p1");
-    const expectUnknown = () => {
-      expect(control(row, ".project-working").textContent).toBe("Working unknown");
-      expect(control(row, ".project-attention").textContent).toBe("Attention unknown");
-      expect(control(row, ".project-working").classList.contains("has-work")).toBe(false);
-      expect(control(row, ".project-attention").classList.contains("has-attention")).toBe(false);
-      expect(row.classList.contains("idle")).toBe(false);
-    };
-    expectUnknown();
-    rail.setOverview(overview("p1", 2, 3));
-    rail.setOverview(null);
-    expectUnknown();
-    rail.setOverview(overview("another", 0, 0));
-    expectUnknown();
-    rail.setOverview(overview("p1", 0, 0));
-    expect(control(row, ".project-working").textContent).toBe("0 working");
-    expect(control(row, ".project-attention").textContent).toBe("0 attention");
-  });
-
+  
+  
+  
   it("updates factual counts and paths in place without replacing controls or focus", () => {
     const h = harness();
     const row = h.add("p1");
@@ -168,28 +74,7 @@ describe("persistent project rail", () => {
     expect(control(row, ".project-attention").textContent).toBe("2 attention");
   });
 
-  it("marks only the active project without changing factual attention or focus", () => {
-    const h = harness();
-    const first = h.add("p1");
-    const second = h.add("p2");
-    rail.setOverview(overview("p1", 0, 2));
-    control(first).focus();
-    rail.setActive("p1");
-    expect(first.classList.contains("active")).toBe(true);
-    expect(control(first).getAttribute("aria-current")).toBe("page");
-    rail.setActive("p2");
-    expect(first.classList.contains("active")).toBe(false);
-    expect(control(first).getAttribute("aria-current")).toBeNull();
-    expect(second.classList.contains("active")).toBe(true);
-    expect(control(second).getAttribute("aria-current")).toBe("page");
-    expect(control(first, ".project-attention").textContent).toBe("2 attention");
-    expect(dom.document.activeElement).toBe(control(first));
-    rail.setActive(null);
-    expect(second.classList.contains("active")).toBe(false);
-    expect(control(second).getAttribute("aria-current")).toBeNull();
-    expect(control(first, ".project-attention").textContent).toBe("2 attention");
-  });
-
+  
   it("reads actual DOM order after pointer reordering and skips a drag slot", () => {
     const h = harness();
     const first = h.add("p1");

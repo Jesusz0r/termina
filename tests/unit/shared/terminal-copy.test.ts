@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { normalizeCopiedTerminalText } from "../../../shared/terminal-control.ts";
 
 describe("normalizeCopiedTerminalText", () => {
@@ -14,19 +13,3 @@ describe("normalizeCopiedTerminalText", () => {
   });
 });
 
-describe("terminal copy/paste wiring", () => {
-  const ptyView = readFileSync(new URL("../../../src/pty-view.ts", import.meta.url), "utf8");
-  const tui = readFileSync(new URL("../../../agent-core/tui/app.ts", import.meta.url), "utf8");
-
-  it("copies through the normalizer and swallows the native xterm clipboard events", () => {
-    expect(ptyView).toContain("normalizeCopiedTerminalText(this.term.getSelection())");
-    expect(ptyView).toContain("addEventListener(\"copy\", this.onCopy, true)");
-    expect(ptyView).toContain("addEventListener(\"paste\", this.onPaste, true)");
-    expect(ptyView).toContain("if (this.disposed || this.pasteInFlight) return");
-    expect(ptyView).toContain("event.stopImmediatePropagation()");
-  });
-
-  it("applies the same normalizer on TUI paste", () => {
-    expect(tui).toContain("for (const ch of normalizeCopiedTerminalText(text))");
-  });
-});

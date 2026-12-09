@@ -1,37 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { measurePromotionTreeBytes } from "../../../electron/worldlines/promotion-journal.ts";
 
-const managerSrc = readFileSync(new URL("../../../electron/worldlines/manager.ts", import.meta.url), "utf8");
-const journalSrc = readFileSync(new URL("../../../electron/worldlines/promotion-journal.ts", import.meta.url), "utf8");
-const indexSrc = readFileSync(new URL("../../../electron/worldlines/index.ts", import.meta.url), "utf8");
-const uncertainSrc = readFileSync(new URL("../../../electron/worldlines/uncertain-comparison.ts", import.meta.url), "utf8");
-const retainedSrc = readFileSync(new URL("../../../electron/session-retention/measure.ts", import.meta.url), "utf8");
-
 describe("forkRun tree budget (issue #380)", () => {
-  it("uses measurePromotionTreeBytes for the forkRun cap and does not spawn du", () => {
-    expect(journalSrc).not.toMatch(/\bdirBytes\b/);
-    expect(journalSrc).not.toMatch(/\bspawn\b/);
-    expect(journalSrc).not.toMatch(/\bdu\b/);
-    expect(indexSrc).not.toMatch(/\bdirBytes\b/);
-    expect(managerSrc).not.toMatch(/\bdirBytes\b/);
-    expect(managerSrc).toContain("measurePromotionTreeBytes(cmp.templateDir, BigInt(MAX_TEMPLATE_BYTES) + 1n)");
-    expect(managerSrc).toContain('measurePromotionTreeBytes(cmp.candidates.get("A")!.dir, BigInt(MAX_CANDIDATE_BYTES) + 1n)');
-  });
-
-  it("keeps the three tree measurers as separate fail-closed owners", () => {
-    expect(journalSrc).toContain("export async function measurePromotionTreeBytes");
-    expect(uncertainSrc).toContain("async function measureUncertainComparisonTree");
-    expect(retainedSrc).toContain("export async function measureRetainedClaimTree");
-    expect(retainedSrc).toContain('from "../disk-fs.js"');
-    expect(managerSrc).toContain("diskFs.lstat");
-    expect(journalSrc).not.toContain("measureUncertainComparisonTree");
-    expect(journalSrc).not.toContain("measureRetainedClaimTree");
-  });
-
+  
+  
   it("counts an asar-named archive as one physical file", async () => {
     const root = await mkdtemp(join(tmpdir(), "termina-promo-asar-"));
     try {

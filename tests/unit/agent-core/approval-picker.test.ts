@@ -70,12 +70,20 @@ describe("ApprovalPicker programmatic resolution", () => {
     expect(picker.answerRemote(capturedRequestId, "/approve deny")).toBe(false);
   });
 
-  it("sets resolvableRemotely=false without a remote watcher and cleans up when TUI answers first", async () => {
+  it("omits prompt, choices, and remote flag without a remote watcher and cleans up when TUI answers first", async () => {
     const events: Array<Record<string, unknown>> = [];
     const ui = fakeSurface(true);
     const picker = new ApprovalPicker(ui.surface, (event) => events.push({ ...event }));
     const pending = picker.ask("Allow?", [{ name: "Deny", hint: "no", submit: "/approve deny" }]);
-    expect(events[0]).toMatchObject({ t: "intervention_requested", resolvableRemotely: false });
+    // No explicit remote opt-in: the sidecar event is minimal, so no prompt
+    // or command text leaks and absence of the flag fails closed downstream
+    // (`resolvableRemotely !== true` is rejected by Electron's companion gate).
+    expect(events[0]).toEqual({
+      t: "intervention_requested",
+      requestId: expect.any(String),
+      kind: "permission",
+      since: expect.any(Number),
+    });
     expect(picker.answer("/approve deny")).toBe(true);
     expect(await pending).toBe("/approve deny");
   });

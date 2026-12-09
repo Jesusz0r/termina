@@ -420,7 +420,12 @@ TUI. Permission policy and serialization remain in `agent-core/main.ts`.
 - Only a successfully displayed picker emits `intervention_requested`, with a
   bounded `requestId`, `kind: "permission"`, and producer epoch milliseconds
   `since`. Queued prompts and headless parent-approval channels are not human
-  intervention events. Prompt text and command content stay in the TUI.
+  intervention events. Prompt text and command content stay in the TUI: the
+  event carries a sanitized `promptSummary`, offered `choices`, and
+  `resolvableRemotely: true` only when the caller explicitly wired a remote
+  watcher (Electron mints `TERMINA_CORE_COMPANION=1` at spawn only when the
+  companion preference is on); otherwise it stays minimal and fails closed
+  for remote resolution.
 - Answer, cancellation, teardown, and a child's original approval deadline pair
   the request with `intervention_resolved` using the same identity. Cancellation
   also invalidates queued human prompts and cleans up their child requests.

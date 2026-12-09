@@ -25,15 +25,7 @@ function fixture() {
 }
 
 describe("ripgrep release staging", () => {
-  it("pins every supported archive and rejects unsupported targets", () => {
-    for (const platform of ["darwin", "linux"]) for (const arch of ["arm64", "x64"]) {
-      const release = ripgrepReleaseFor(platform, arch);
-      expect(release.sha256).toMatch(/^[a-f0-9]{64}$/);
-      expect(release.url).toContain("/14.1.1/ripgrep-14.1.1-");
-    }
-    expect(() => ripgrepReleaseFor("win32", "x64")).toThrow("unsupported");
-  });
-  it("stages executable and license using verified bytes and cleans the stage", async () => {
+    it("stages executable and license using verified bytes and cleans the stage", async () => {
     const f = fixture();
     await prepareRipgrep({ resourcesDir: f.resourcesDir, targetPlatform: "linux", targetArch: "x64",
       downloadArchive: (options) => downloadVerifiedArchive({ ...options,

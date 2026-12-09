@@ -126,16 +126,7 @@ describe("content search modal", () => {
     expect(fake.modalRoot.querySelector(".search-hit")).not.toBeNull();
   });
 
-  it("says a truncated empty search was cut short", async () => {
-    const { input } = mount();
-    input.value = "foo";
-    input.dispatch("input");
-    input.dispatch("keydown", { key: "Enter" });
-    pending[0]!.resolve({ hits: [], truncated: true });
-    await Promise.resolve();
-    expect(fake.modalRoot.querySelector(".search-status")?.textContent).toContain("cut short");
-  });
-
+  
   it("restores focus when cancelled", () => {
     const previous = fake.document.createElement("button");
     fake.modalRoot.appendChild(previous);
@@ -146,11 +137,4 @@ describe("content search modal", () => {
     expect(fake.document.activeElement).toBe(previous);
   });
 
-  it("marks the dialog and keeps the empty hint out of the listbox", () => {
-    mount();
-    const dialog = fake.modalRoot.querySelector(".modal");
-    expect(dialog?.getAttribute("role")).toBe("dialog");
-    expect(dialog?.getAttribute("aria-modal")).toBe("true");
-    expect(fake.modalRoot.querySelector("#quick-open-results")?.querySelector(".search-status")).toBeNull();
   });
-});

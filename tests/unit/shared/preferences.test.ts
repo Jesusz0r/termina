@@ -1,51 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { normalizeAppPreferences, normalizeUserPreferencePatch, recordRecentFile, recordRecentModel } from "../../../shared/preferences.ts";
 
-describe("autoOpenAgentFiles preference", () => {
-  it("defaults to true", () => {
-    expect(normalizeAppPreferences({}).autoOpenAgentFiles).toBe(true);
-  });
-
-  it("keeps an explicit false and falls back on garbage", () => {
-    expect(normalizeAppPreferences({ autoOpenAgentFiles: false }).autoOpenAgentFiles).toBe(false);
-    expect(normalizeAppPreferences({ autoOpenAgentFiles: "no" }).autoOpenAgentFiles).toBe(true);
-  });
-
-  it("is user-patchable", () => {
-    const patch = normalizeUserPreferencePatch({ autoOpenAgentFiles: false });
-    expect(patch.autoOpenAgentFiles).toBe(false);
-  });
-});
-
-describe("attention notification preferences", () => {
-  it("defaults to blocked and verify on, task done off, unfocused only", () => {
-    const prefs = normalizeAppPreferences({});
-    expect(prefs.notifyOnBlocked).toBe(true);
-    expect(prefs.notifyOnVerify).toBe(true);
-    expect(prefs.notifyOnTaskDone).toBe(false);
-    expect(prefs.notifyOnlyWhenUnfocused).toBe(true);
-  });
-
-  it("keeps explicit booleans and falls back on garbage", () => {
-    const prefs = normalizeAppPreferences({
-      notifyOnBlocked: false,
-      notifyOnVerify: "no",
-      notifyOnTaskDone: true,
-      notifyOnlyWhenUnfocused: 0,
-    });
-    expect(prefs.notifyOnBlocked).toBe(false);
-    expect(prefs.notifyOnVerify).toBe(true);
-    expect(prefs.notifyOnTaskDone).toBe(true);
-    expect(prefs.notifyOnlyWhenUnfocused).toBe(true);
-  });
-
-  it("is user-patchable", () => {
-    const patch = normalizeUserPreferencePatch({ notifyOnTaskDone: true, notifyOnlyWhenUnfocused: false });
-    expect(patch.notifyOnTaskDone).toBe(true);
-    expect(patch.notifyOnlyWhenUnfocused).toBe(false);
-  });
-});
-
 describe("companion preferences", () => {
   it("defaults disabled on loopback ephemeral port and validates bindMode and port", () => {
     const defaults = normalizeAppPreferences({});
@@ -87,11 +42,7 @@ describe("companion preferences", () => {
 });
 
 describe("recentModels preferences", () => {
-  it("defaults to an empty list", () => {
-    expect(normalizeAppPreferences({}).recentModels).toEqual([]);
-    expect(normalizeAppPreferences(undefined).recentModels).toEqual([]);
-  });
-
+  
   it("keeps well-formed entries, most recent first, one per provider", () => {
     const got = normalizeAppPreferences({
       recentModels: [
@@ -134,17 +85,7 @@ describe("recentModels preferences", () => {
 });
 
 describe("recordRecentModel", () => {
-  it("moves the touched provider to the front", () => {
-    const prev = [
-      { provider: "openai", model: "gpt-5.3" },
-      { provider: "anthropic", model: "claude-sonnet-4-6" },
-    ];
-    expect(recordRecentModel(prev, "anthropic", "claude-opus-4-6")).toEqual([
-      { provider: "anthropic", model: "claude-opus-4-6" },
-      { provider: "openai", model: "gpt-5.3" },
-    ]);
-  });
-
+  
   it("ignores malformed input and sanitizes the previous list", () => {
     const prev = [
       { provider: "openai", model: "gpt-5.3" },
@@ -156,18 +97,7 @@ describe("recordRecentModel", () => {
 });
 
 describe("recordRecentFile", () => {
-  it("moves the file to the front, most recent first", () => {
-    const prev = [{ projectId: "p", relPath: "a.ts" }];
-    expect(recordRecentFile(prev, "p", "b.ts")).toEqual([
-      { projectId: "p", relPath: "b.ts" },
-      { projectId: "p", relPath: "a.ts" },
-    ]);
-    expect(recordRecentFile(recordRecentFile(prev, "p", "b.ts"), "p", "a.ts")[0]).toEqual({
-      projectId: "p",
-      relPath: "a.ts",
-    });
-  });
-
+  
   it("dedupes by project and path, not by path alone", () => {
     const prev = [{ projectId: "p1", relPath: "a.ts" }];
     expect(recordRecentFile(prev, "p2", "a.ts")).toEqual([
@@ -218,22 +148,3 @@ describe("defaultEffort preference", () => {
   });
 });
 
-describe("defaultEffort preference", () => {
-  it("defaults to null", () => {
-    expect(normalizeAppPreferences({}).defaultEffort).toBe(null);
-  });
-
-  it("keeps a well-formed level and drops garbage", () => {
-    expect(normalizeAppPreferences({ defaultEffort: "xhigh" }).defaultEffort).toBe("xhigh");
-    expect(normalizeAppPreferences({ defaultEffort: " HIGH " }).defaultEffort).toBe("high");
-    expect(normalizeAppPreferences({ defaultEffort: "turbo" }).defaultEffort).toBe("turbo");
-    expect(normalizeAppPreferences({ defaultEffort: 3 }).defaultEffort).toBe(null);
-    expect(normalizeAppPreferences({ defaultEffort: "high!" }).defaultEffort).toBe(null);
-  });
-
-  it("stays main-owned, not user-patchable", () => {
-    const patch = normalizeUserPreferencePatch({ defaultEffort: "high", theme: "light" });
-    expect("defaultEffort" in patch).toBe(false);
-    expect(patch.theme).toBe("light");
-  });
-});

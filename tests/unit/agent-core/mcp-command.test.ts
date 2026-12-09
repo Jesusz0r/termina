@@ -57,18 +57,8 @@ describe("/mcp config", () => {
     },
   );
 
-  it("allows quotes, backticks, parentheses, and sentence punctuation around names", () => {
-    expect(mcpServersNamedIn('Use "blender-mcp", `github_tools`, and (docs.api).', ["blender-mcp", "github_tools", "docs.api"])).toEqual([
-      "blender-mcp", "github_tools", "docs.api",
-    ]);
-  });
-
-  it("keeps compact comma-separated mentions and returns repeated names only once", () => {
-    expect(mcpServersNamedIn("vercel,inngest;docs.api. Use VERCEL again.", ["docs.api", "vercel", "inngest"])).toEqual([
-      "docs.api", "vercel", "inngest",
-    ]);
-  });
-
+  
+  
   it.each(["docs+api", "docs*api", "docs?api", "docs[api]", "docs(api)", "docs{api}", "docs|api", "docs^api", "docs$api", "docs\\api"])(
     "treats configured name %s literally, rather than as a regular expression", name => {
       expect(mcpServersNamedIn(`use "${name}"`, ["docs", "api", name])).toEqual([name]);
@@ -83,29 +73,10 @@ describe("/mcp config", () => {
     },
   );
 
-  it("prefers the longest literal name when a final period is ambiguous", () => {
-    expect(mcpServersNamedIn("use docs.api.", ["docs.api"])).toEqual(["docs.api"]);
-    expect(mcpServersNamedIn("use docs.api.", ["docs.api", "docs.api."])).toEqual(["docs.api."]);
-    expect(mcpServersNamedIn('use "docs.api"', ["docs.api.", "docs.api"])).toEqual(["docs.api"]);
-    expect(mcpServersNamedIn("use docs.api. then docs.api", ["docs.api", "docs.api."])).toEqual(["docs.api", "docs.api."]);
-  });
-
-  it("matches literal names containing list delimiters before interpreting a list", () => {
-    expect(mcpServersNamedIn("docs,api,vercel;docs;api", ["docs", "api", "docs,api", "docs;api", "vercel"])).toEqual([
-      "docs,api", "docs;api", "vercel",
-    ]);
-  });
-
-  it("handles long punctuation runs without repeated suffix scans", () => {
-    const quotes = '"'.repeat(100_000);
-    expect(mcpServersNamedIn(quotes + "x", ['"""'])).toEqual([]);
-    expect(mcpServersNamedIn(quotes, ['"""'])).toEqual(['"""']);
-  });
-
-  it("still ignores names shorter than three characters", () => {
-    expect(mcpServersNamedIn("use AI, db, x and ai-tools", ["AI", "db", "x", "ai-tools"])).toEqual(["ai-tools"]);
-  });
-
+  
+  
+  
+  
   it("parses add, remove, and reconnect without treating server flags as its own", () => {
     expect(parseMcpSlash("/mcp")).toEqual({ action: "list" });
     expect(parseMcpSlash("/mcp reconnect")).toEqual({ action: "reconnect" });

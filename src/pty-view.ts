@@ -317,8 +317,8 @@ export class PtyView {
   /** Plain-text scrollback search; decorations use the current theme. */
   private searchOptions(): ISearchOptions {
     const theme = terminalTheme(this.themeId, this.engine);
-    const match = theme.selectionBackground ?? "#333c26";
-    const active = theme.cursor ?? "#b8f04a";
+    const match = theme.selectionBackground ?? "#2a3344";
+    const active = theme.cursor ?? "#e8a849";
     return {
       regex: false,
       caseSensitive: false,
