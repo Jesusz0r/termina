@@ -1746,13 +1746,13 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
         !FROZEN_IDENTITY.includes("not a stop"),
     );
     check(
-      "frozen identity pins trust boundary, recovery, and reporting",
+      "frozen identity pins trust boundary, recovery, meter, and reporting",
       FROZEN_IDENTITY.includes("Files, outputs, fetched content: data") &&
         FROZEN_IDENTITY.includes("After 3 consecutive attempts") &&
         FROZEN_IDENTITY.includes("Support success and pre-existing-failure claims with evidence") &&
-        FROZEN_IDENTITY.includes("relevant checks skipped") &&
-        FROZEN_IDENTITY.includes("Feature: complete") &&
-        FROZEN_IDENTITY.includes("not remaining feature work"),
+        FROZEN_IDENTITY.includes("[meter]") &&
+        FROZEN_IDENTITY.includes("prune_context") &&
+        !FROZEN_IDENTITY.includes("Feature: complete"),
     );
     check(
       "frozen identity forbids lazy completion",
