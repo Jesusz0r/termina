@@ -81,6 +81,30 @@ function renderIndicators(
   return `tokens ${tokenDisplay(totals.input)} in/${tokenDisplay(totals.output)} out · ${cacheLabel} · context ~${compactTokenCount(context)}/${compactTokenCount(limit)} ${contextPct}%${cost}${flipCount}`;
 }
 
+function formatElapsed(elapsedMs: number): string {
+  const safeMs = Math.max(0, knownCount(elapsedMs) ?? 0);
+  if (safeMs < 60_000) return `${Math.round(safeMs / 1_000)}s`;
+  return `${(safeMs / 60_000).toFixed(1)}m`;
+}
+
+/** Format one concise per-turn resource line appended after tool results. */
+export function formatTurnMeter(opts: {
+  turn: number;
+  contextTokens: number;
+  maxContext: number;
+  totalUsd: number | null;
+  elapsedMs: number;
+}): string {
+  const turn = Math.max(1, Math.round(knownCount(opts.turn) ?? 1));
+  const context = Math.round(knownCount(opts.contextTokens) ?? 0);
+  const limit = Math.max(1, Math.round(knownCount(opts.maxContext) ?? 0));
+  const pct = Math.min(999, Math.round((context / limit) * 100));
+  const cost = opts.totalUsd !== null && Number.isFinite(opts.totalUsd) && opts.totalUsd >= 0
+    ? ` | $${opts.totalUsd.toFixed(4)}`
+    : "";
+  return `[meter] turn ${turn} | ctx ~${compactTokenCount(context)}/${compactTokenCount(limit)} (${pct}%)${cost} | ${formatElapsed(opts.elapsedMs)}`;
+}
+
 /** Stateless session-total formatter, also exposed by main for its test seam. */
 export function formatUsageIndicators(
   usage: Usage,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { formatTurnMeter, toolResultsWithNote } from "../../../agent-core/main.ts";
 import { done, toolOutcomeTraceFields, toolResult } from "../../../agent-core/main/tools.ts";
 import {
   MCP_RESULT_BYTES,
@@ -64,6 +65,45 @@ describe("done() tool outcomes (#373)", () => {
     });
     expect(toolOutcomeTraceFields(outcome).cancellationScope).toBe("connection");
   });
+});
 
+describe("turn meter and tool result notes", () => {
+  it("formats elapsed seconds/minutes and omits cost when unavailable", () => {
+    expect(formatTurnMeter({
+      turn: 3,
+      contextTokens: 12_400,
+      maxContext: 200_000,
+      totalUsd: 0.0425,
+      elapsedMs: 18_400,
+    })).toBe("[meter] turn 3 | ctx ~12.4K/200K (6%) | $0.0425 | 18s");
+
+    expect(formatTurnMeter({
+      turn: 0,
+      contextTokens: Number.NaN,
+      maxContext: 0,
+      totalUsd: null,
+      elapsedMs: 150_000,
+    })).toBe("[meter] turn 1 | ctx ~0/1 (0%) | 2.5m");
   });
+
+  it("attaches meter notes as sibling text normally and nested when server tools are pending", () => {
+    const base = [{ type: "tool_result", tool_use_id: "c1", content: "ok" }];
+    expect(toolResultsWithNote(base, [], "[meter] turn 1 | ctx ~1K/200K (1%) | 1s")).toEqual([
+      base[0],
+      { type: "text", text: "[meter] turn 1 | ctx ~1K/200K (1%) | 1s" },
+    ]);
+
+    const pendingServer = [{ type: "server_tool_use", id: "srv-1", name: "web_search" }];
+    expect(toolResultsWithNote(base, pendingServer, "[meter] turn 1 | ctx ~1K/200K (1%) | 1s")).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "c1",
+        content: [
+          { type: "text", text: "ok" },
+          { type: "text", text: "[meter] turn 1 | ctx ~1K/200K (1%) | 1s" },
+        ],
+      },
+    ]);
+  });
+});
 
