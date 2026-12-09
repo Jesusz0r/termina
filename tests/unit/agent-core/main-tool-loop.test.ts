@@ -429,4 +429,35 @@ describe("real tool loop regressions", () => {
       expectPaired(result.messages);
     });
   });
+
+  it("executes bash timeout_s, emits per-turn [meter], and applies durable prune_context without breaking cache prefix", async () => {
+    await scenario(`
+      if (turn === 1) return [{ name: "read_file", input: { path: "big.txt" } }];
+      if (turn === 2) return [{ name: "bash", input: { command: "printf ok", timeout_s: 15 } }];
+      if (turn === 3) return [{ name: "prune_context", input: { keep_recent: 2 } }];
+      return [];
+    `, ({ requests, messages, sessionRecords }) => {
+      const results = toolResults(messages);
+      expect(results).toHaveLength(3);
+      expect(results[1]?.content).toContain("ok");
+      expect(results[2]?.content).toContain("pruned 1 block");
+
+      const pruneRevisions = sessionRecords.filter((row) => row.type === "revision" && row.kind === "prune");
+      expect(pruneRevisions).toHaveLength(1);
+      expect(pruneRevisions[0]!.targets).toHaveLength(1);
+
+      expect(requests).toHaveLength(4);
+      for (const req of requests) {
+        expect(req.instructions).toBe(requests[0]!.instructions);
+        expect(req.tools).toEqual(requests[0]!.tools);
+      }
+
+      expect(JSON.stringify(requests[1]!.input)).toContain("[meter] turn 1 |");
+      expect(JSON.stringify(requests[2]!.input)).toContain("[meter] turn 2 |");
+      const serializedTurn4 = JSON.stringify(requests[3]!.input);
+      expect(serializedTurn4).toContain("[meter] turn 3 |");
+      expect(serializedTurn4).not.toContain("x".repeat(2_000));
+      expectPaired(messages);
+    }, 40_000, { "big.txt": "x".repeat(2_600) });
+  });
 });

@@ -5,6 +5,7 @@
 import type { AgentTui, TranscriptHandle } from "../tui.ts";
 import { toolResultText } from "../tool-output.ts";
 import { displayToolOutput, formatToolAnnounce, toolTranscriptDetail, toolTranscriptOutput, type ToolUse } from "./tools.ts";
+import { TURN_METER_PREFIX } from "./usage-indicators.ts";
 
 export type ContentBlock = Record<string, unknown> & {
   type: string;
@@ -95,6 +96,9 @@ export function renderHistoryTranscript(
       else process.stdout.write(content);
       continue;
     }
+    const hasToolResult = content.some(
+      (block) => Boolean(block) && typeof block === "object" && (block.type === "tool_result" || block.type === "web_search_tool_result"),
+    );
     for (const block of content) {
       if (!block || typeof block !== "object") continue;
       if (block.type === "redacted_thinking") continue;
@@ -108,6 +112,7 @@ export function renderHistoryTranscript(
       if (block.type === "text") {
         const text = String(block.text ?? "");
         if (!text) continue;
+        if (message.role === "user" && hasToolResult && text.startsWith(TURN_METER_PREFIX)) continue;
         if (message.role === "user") paintUserEcho(tui, text);
         else if (tui) tui.appendAssistant(text);
         else process.stdout.write(text);

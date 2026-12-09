@@ -4819,7 +4819,7 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
             { type: "tool_use", id: "t1", name: "read_file", input: { path: "a.ts" } },
           ],
         },
-        { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "ok file" }] },
+        { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "ok file" }, { type: "text", text: "[meter] turn 1 | ctx ~1K/200K (1%) | 1s" }] },
         { role: "assistant", content: [{ type: "text", text: "done reading" }] },
       ],
       resumeTui,
@@ -4833,6 +4833,7 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
         resumeFrame.includes("◆") &&
         resumeFrame.includes("done") &&
         !resumeFrame.includes("ok file") &&
+        !resumeFrame.includes("[meter]") &&
         resumeFrame.includes("done reading") &&
         resumeFrame.includes("▸ Thinking") &&
         !resumeFrame.includes("resume-think") &&
