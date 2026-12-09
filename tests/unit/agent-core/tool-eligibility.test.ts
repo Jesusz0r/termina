@@ -3,7 +3,7 @@ import { mcpDiscoveryDeclared, planTurnRejectsTool, readOnlyRejectsTool, session
 
 describe("tool eligibility", () => {
   it("admits only local inspection for research children without restricting ordinary workers", () => {
-    for (const name of ["read_file", "read_files", "grep", "glob"]) {
+    for (const name of ["read_file", "read_files", "grep", "glob", "prune_context"]) {
       expect(readOnlyRejectsTool(name), name).toBe(false);
     }
     for (const name of ["write_file", "edit", "bash", "fetch", "web_search", "browser", "spawn_subagent", "message_subagent", "search_mcp_tools", "call_mcp_tool", "mcp_anything"]) {
@@ -15,6 +15,7 @@ describe("tool eligibility", () => {
     expect(sessionOmitsTool("bash", { worldlineCandidate: false, subagentToolsVisible: true })).toBe(false);
     expect(planTurnRejectsTool("bash")).toBe(true);
     expect(planTurnRejectsTool("read_file")).toBe(false);
+    expect(planTurnRejectsTool("prune_context")).toBe(false);
     expect(planTurnRejectsTool("search_mcp_tools")).toBe(true);
   });
 

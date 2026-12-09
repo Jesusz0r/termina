@@ -5,11 +5,12 @@ import * as session from "../../../agent-core/session.ts";
 const {
   estimateReclaimTokens,
   makePruneRevision,
+  planManualPruneStubs,
   planPruneStubs,
   pruneCooldownHolds,
   recoveryPlan,
 } = reclaim;
-const { sessionBlockBytes, sessionBlockHash, validateSessionReclaimReceipt } = session;
+const { applySessionRecord, createReplayState, sessionBlockBytes, sessionBlockHash, validateSessionReclaimReceipt } = session;
 
 describe("Agent Core Reclaim Contract", () => {
   const largeUnicode = `${"x".repeat(2_200)}${"é".repeat(48)}\nline two\n`;
@@ -277,5 +278,29 @@ describe("Agent Core Reclaim Contract", () => {
     expect(pruneCooldownHolds({ baseTotal: 60_000, reclaimedTokens: -1 }, 70_000, 5_000)).toBe(false);
     expect(pruneCooldownHolds(cooldown, NaN, 5_000)).toBe(false);
     expect(pruneCooldownHolds(cooldown, 70_000, -1)).toBe(false);
+  });
+
+  it("plans model-initiated prune stubs below HIGH_WATER while protecting recent messages", () => {
+    const manual = planManualPruneStubs(messages as any, { protectRecentMessages: 2 });
+    expect(manual.map((pick) => [pick.sseq, pick.blockIndex, pick.action])).toEqual([
+      [41, 0, "stub"],
+      [42, 0, "stub"],
+    ]);
+
+    const revision = makePruneRevision("rev-manual", manual);
+    const replay = createReplayState();
+    for (const msg of messages) {
+      applySessionRecord(replay, { type: "message", storageSeq: msg.sseq, message: { role: msg.role, content: msg.content } } as any);
+    }
+    const applied = applySessionRecord(replay, { ...revision, storageSeq: 60 });
+    expect(applied.ok).toBe(true);
+    expect(
+      replay.messages.slice(0, 2).every((m) => typeof m.content !== "string" && Boolean((m.content[0] as any)?.stubbed)),
+    ).toBe(true);
+
+    expect(planManualPruneStubs([
+      { role: "user", sseq: 1, content: "hi" },
+      { role: "assistant", sseq: 2, content: [{ type: "tool_result", tool: "read_file", content: largeUnicode }] },
+    ], { protectRecentMessages: 2 })).toEqual([]);
   });
 });
