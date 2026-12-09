@@ -38,5 +38,6 @@ Throwaway spikes with no `package.json` / CI owner were deleted (#325): `core-la
 One opt-in diagnostic. It prints its own usage, spends at most a few cents, touches no session state, and is intentionally **not** wired into `package.json`, CI, or any request path.
 
 - `codex-cache-probe.ts` + `codex-cache-probe-transport.ts` — Codex cache identity/transport/mode matrix (has unit tests). Keep-reason: `agent-core/auth/cache-identity.ts` still cites this live evidence, and the experiment is not a CI gate. Delete it when that contract is fully encoded in `agent-core/` tests.
+- `bench-compare.ts` — opt-in A/B benchmark runner comparing `dist-electron/agent-core.mjs -p` against `opencode run --format json` across identical tasks in isolated Git worktrees (reuses `trace-baseline.ts` and `laziness-metrics.ts`; not wired into `package.json` or CI).
 
 Per-provider one-offs were deleted (#325): `codex-breakpoint-probe`, `codex-comparison-probe`, `opencode-cache-probe`, `xai-cache-probe`. Their session-header contracts live in `agent-core/auth/cache-identity.ts`.

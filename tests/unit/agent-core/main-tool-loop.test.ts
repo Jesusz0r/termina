@@ -321,7 +321,7 @@ describe("real tool loop regressions", () => {
       if (turn === 4) return [{ name: "read_file", input: { path: "file.txt" } }];
       if (turn === 5) return [{ name: "edit", input: { path: "file.txt", old_text: "original", new_text: "fixed" } }];
       return [];`, (result) => {
-      expect(result.requests, result.output).toHaveLength(6);
+      expect(result.requests, result.output).toHaveLength(7);
       expect(JSON.stringify(result.requests)).not.toContain("Settle gate");
       expect(result.events.find((row) => row.t === "agent_settled")?.error).toBeNull();
       expect(result.traces.some((row) => row.status === "stalled")).toBe(false);
@@ -330,11 +330,12 @@ describe("real tool loop regressions", () => {
     });
   });
 
-  it("settles when the model finishes after edits, without extra review turns", async () => {
+  it("settles after one verification nudge when the model finishes after edits, without extra review turns", async () => {
     await scenario(`if (turn === 1) return [{ name: "edit", input: { path: "file.txt", old_text: "original", new_text: "v1" } }];
       if (turn === 2) return [{ name: "edit", input: { path: "file.txt", old_text: "v1", new_text: "v2" } }];
       return [];`, (result) => {
-      expect(result.requests).toHaveLength(3);
+      expect(result.requests).toHaveLength(4);
+      expect(JSON.stringify(result.requests[3]!.input)).toContain("verification check");
       expect(JSON.stringify(result.requests)).not.toContain("code-review critic");
       expect(JSON.stringify(result.requests)).not.toContain("Settle gate");
       expect(result.events.find((row) => row.t === "agent_settled")?.error).toBeNull();
@@ -452,7 +453,15 @@ describe("real tool loop regressions", () => {
         expect(req.tools).toEqual(requests[0]!.tools);
       }
 
-      expect(JSON.stringify(requests[1]!.input)).toContain("[meter] turn 1 |");
+      const req2Input = requests[1]!.input as Row[];
+      const meterOutputs = req2Input.filter(
+        (item) => item.type === "function_call_output" && JSON.stringify(item.output).includes("[meter] turn 1 |"),
+      );
+      expect(meterOutputs).toHaveLength(1);
+      const spuriousMeterUsers = req2Input.filter(
+        (item) => item.role === "user" && JSON.stringify(item).includes("[meter]"),
+      );
+      expect(spuriousMeterUsers).toHaveLength(0);
       expect(JSON.stringify(requests[2]!.input)).toContain("[meter] turn 2 |");
       const serializedTurn4 = JSON.stringify(requests[3]!.input);
       expect(serializedTurn4).toContain("[meter] turn 3 |");

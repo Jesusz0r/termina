@@ -10,6 +10,7 @@ export function consumeAgentSessionEnvironment(): Readonly<Record<string, string
   const names = [
     "SELT_EVENTS_DIR",
     "SELT_TERMINAL_ID",
+    "SELT_TRACE_DIR",
     "SELT_CORE_SESSION_ID",
     "SELT_CORE_SESSION_FILE",
     "SELT_CORE_RESUME",

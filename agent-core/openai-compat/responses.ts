@@ -5,6 +5,7 @@
  * Split from agent-core/openai-compat.ts (issue #38).
  */
 import { applyCacheOpts, blockText, hasToolResultImages, imageDataUrl, unmatchedToolCallError } from "./completions.ts";
+import { TURN_METER_PREFIX } from "../main/usage-indicators.ts";
 import { supportsToolResultImages, type CompletionsOpts, type KernelMessage, type ToolDef } from "./types.ts";
 
 
@@ -191,19 +192,32 @@ export function toResponsesInput(messages: KernelMessage[], provider = "openai")
       continue;
     }
     const parts: Array<Record<string, unknown>> = [];
+    let lastOutput: Record<string, unknown> | null = null;
     for (const b of m.content) {
       if (b.type === "tool_result") {
         const callId = String(b.tool_use_id ?? b.toolUseId ?? b.call_id ?? b.id ?? "");
         if (!callId) continue;
         const at = openCalls.indexOf(callId);
         if (at >= 0) openCalls.splice(at, 1);
-        out.push({
+        lastOutput = {
           type: "function_call_output",
           call_id: callId,
           output: toolResultOutput(b, provider),
-        });
+        };
+        out.push(lastOutput);
       } else if (b.type === "text") {
-        parts.push({ type: "input_text", text: blockText(b) });
+        const txt = blockText(b);
+        if (lastOutput && txt.startsWith(TURN_METER_PREFIX) && Array.isArray(lastOutput.output)) {
+          const outParts = lastOutput.output as Array<Record<string, unknown>>;
+          const tail = outParts[outParts.length - 1];
+          if (tail && tail.type === "input_text" && typeof tail.text === "string") {
+            tail.text = `${tail.text}\n${txt}`;
+          } else {
+            outParts.push({ type: "input_text", text: txt });
+          }
+        } else {
+          parts.push({ type: "input_text", text: txt });
+        }
       } else if (b.type === "image") {
         const url = imageDataUrl(b);
         if (url) parts.push({ type: "input_image", image_url: url });

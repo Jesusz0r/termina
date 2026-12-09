@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 const pins = {
   SELT_EVENTS_DIR: "/unused/events",
   SELT_TERMINAL_ID: "term-parent",
+  SELT_TRACE_DIR: "/unused/traces",
   SELT_CORE_SESSION_ID: "core-parent",
   SELT_CORE_SESSION_FILE: "/unused/session.jsonl",
   SELT_CORE_RESUME: "1",
@@ -26,7 +27,7 @@ describe("agent child environment isolation", () => {
         const child = execFileSync(process.execPath, ['-e', 'const keys = ' + JSON.stringify(keys) + '; console.log(JSON.stringify({pins: keys.filter(key => process.env[key] !== undefined), configurable: process.env.SELT_CORE_BIN}))'], {encoding:'utf8'});
         console.log(child.trim());`;
       const result = execFileSync(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", script], {
-        env: { ...process.env, ...pins, SELT_EVENTS_DIR: join(root, "events"), SELT_CORE_SESSION_FILE: join(root, "session.jsonl"), HOME: root, SELT_CORE_BIN: "/custom/core" }, encoding: "utf8",
+        env: { ...process.env, ...pins, SELT_EVENTS_DIR: join(root, "events"), SELT_TRACE_DIR: join(root, "traces"), SELT_CORE_SESSION_FILE: join(root, "session.jsonl"), HOME: root, SELT_CORE_BIN: "/custom/core" }, encoding: "utf8",
       });
       expect(JSON.parse(result.trim())).toEqual({ pins: [], configurable: "/custom/core" });
     } finally { rmSync(root, { recursive: true, force: true }); }

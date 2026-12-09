@@ -425,6 +425,8 @@ const OUTPUT_CAP = 16_384;
 const THINKING_OUTPUT_CAP = 64_000;
 /** Consecutive server-tool pause_turn resumptions before treating the stream as wedged. */
 const MAX_PAUSE_TURN_CONTINUATIONS = 5;
+/** Single verification nudge when the model stops after file edits without a passing bash check. */
+const MAX_UNVERIFIED_EDIT_NUDGES = 1;
 /** Trailing tool-output span never reclaimed (fraction of usable, clamped). */
 const PROTECT_MIN = 4_000;
 const PROTECT_MAX = 40_000;
@@ -631,7 +633,7 @@ const traceRunId = `run-${randomUUID()}`;
 const sidecar = createSidecarWriter({ eventsDir, terminalId, bridgeId });
 const canonicalCwd = freezeCwd(process.cwd());
 const frontMatter = createFrontMatter({ canonicalCwd });
-const tracesDir = tracesDirFor(eventsDir, terminalId) ?? "";
+const tracesDir = sessionEnvironment.SELT_TRACE_DIR?.trim() || tracesDirFor(eventsDir, terminalId) || "";
 let streamPrepared = false;
 
 let traceRuntime: TraceRuntime | null = null;
@@ -4888,6 +4890,8 @@ async function runPrompt(
   let resumePaused = false;
   let pendingServerTools = false;
   let pauseTurnContinuations = 0;
+  let runEditedSinceCheck = false;
+  let unverifiedEditNudges = 0;
   let lastPlanText = "";
   let cacheCostCompactionAttempted = false;
   let toolLoopTracker = emptyToolLoopTracker();
@@ -5088,6 +5092,22 @@ async function runPrompt(
         // during this generation is still unread; settling here would drop it.
         if (!interrupted && drainSubagentInbox()) continue;
         if (!interrupted && await waitForSubagentTurns()) continue;
+        if (
+          !interrupted &&
+          !planToolsRestricted &&
+          !isReadOnlySession() &&
+          runEditedSinceCheck &&
+          unverifiedEditNudges < MAX_UNVERIFIED_EDIT_NUDGES
+        ) {
+          unverifiedEditNudges += 1;
+          pushMessage("user", [
+            {
+              type: "text",
+              text: "You edited project files but have not run a verification check since your last edit. Finish any remaining requested changes or tests and run a focused verification check before concluding.",
+            },
+          ]);
+          continue;
+        }
         break;
       }
       // Client tools are progress: only a consecutive pause streak is a wedge.
@@ -5220,6 +5240,18 @@ async function runPrompt(
           entryId: String(storageSeq), ...toolOutcomeTraceFields(outcomes[i]!),
         });
       }
+      const traceOutcomes = outcomes.map((outcome, index) => toolOutcomeTraceInput(uses[index]!, outcome));
+      for (const traceOutcome of traceOutcomes) {
+        if ((traceOutcome.toolName === "edit" || traceOutcome.toolName === "write_file") && traceOutcome.isError !== true) {
+          runEditedSinceCheck = true;
+        } else if (
+          traceOutcome.toolName === "bash" &&
+          traceOutcome.isError !== true &&
+          (traceOutcome.exitCode === 0 || traceOutcome.exitCode === null || traceOutcome.exitCode === undefined)
+        ) {
+          runEditedSinceCheck = false;
+        }
+      }
       await writeMainTrace({
         status: stalled ? "stalled" : "ok",
         seqBefore,
@@ -5229,7 +5261,7 @@ async function runPrompt(
         cache: traceCache,
         started: callStarted,
         attempt: result.traceAttempt,
-        toolOutcomes: outcomes.map((outcome, index) => toolOutcomeTraceInput(uses[index]!, outcome)),
+        toolOutcomes: traceOutcomes,
       });
       if (stalled && !hasQueuedSteering()) {
         taskFailure = `stalled: tool loop continued after recovery guidance (${uses.map((u) => u.name).join(", ")})`;

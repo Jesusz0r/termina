@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -234,6 +234,65 @@ describe("Agent Core Main Process Execution & Policy Verification", () => {
 
     it("accepts valid empty object arguments", async () => {
       await runToolScenario("valid-empty-object", { args: "{}", expectFailure: false });
+    });
+  });
+
+  describe("Standalone Print Mode Trace Recording", () => {
+    it("records trace-v2 attempts and settlement via SELT_TRACE_DIR without waiting on Electron preflight ack", async () => {
+      const traceDir = join(root, "standalone-traces");
+      mkdirSync(traceDir, { recursive: true });
+      const finalBody = [
+        sseEvent({ type: "response.output_text.delta", delta: "ok" }),
+        sseEvent({ type: "response.completed", response: { status: "completed", output: [], usage: { input_tokens: 12, output_tokens: 4 } } }),
+      ].join("");
+      const childScript = `
+        globalThis.fetch = async (input) => {
+          if (String(input) === "https://models.dev/api.json") {
+            return new Response(JSON.stringify({}), { status: 200, headers: { "content-type": "application/json" } });
+          }
+          return new Response(${JSON.stringify(finalBody)}, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        };
+        process.argv = [process.execPath, new URL(${JSON.stringify(mainUrl)}).pathname, "-p", "standalone trace probe"];
+        await import(${JSON.stringify(mainUrl)});
+      `;
+      const env = { ...process.env };
+      delete env.SELT_EVENTS_DIR;
+      delete env.SELT_TERMINAL_ID;
+      const child = spawn(process.execPath, ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", childScript], {
+        cwd: process.cwd(),
+        env: {
+          ...env,
+          SELT_CORE_TEST: "1",
+          SELT_CORE_PROVIDER: "openai",
+          SELT_CORE_MODEL: "gpt-5.6-sol",
+          SELT_TRACE_DIR: traceDir,
+          OPENAI_API_KEY: "standalone-trace-test-key",
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let output = "";
+      child.stdout.on("data", (chunk) => { output += chunk; });
+      child.stderr.on("data", (chunk) => { output += chunk; });
+      const exit = await new Promise<{ code: number | null; signal: string | null }>((resolve) => {
+        const timer = setTimeout(() => {
+          child.kill("SIGKILL");
+          resolve({ code: -1, signal: "SIGKILL" });
+        }, 12_000);
+        child.on("exit", (code, signal) => {
+          clearTimeout(timer);
+          resolve({ code, signal });
+        });
+      });
+      expect(exit.code, output).toBe(0);
+      expect(output).not.toContain("preflight timed out");
+      const records = readdirSync(traceDir)
+        .filter((name) => /^turn-\d+\.json$/.test(name))
+        .map((name) => JSON.parse(readFileSync(join(traceDir, name), "utf8")));
+      expect(records.some((record) => record.recordType === "attempt")).toBe(true);
+      expect(records.some((record) => record.recordType === "task-settled" && record.outcome?.status === "success")).toBe(true);
     });
   });
 });

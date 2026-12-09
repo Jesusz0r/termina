@@ -318,4 +318,16 @@ describe("settleTraceTask No Quiet Wins gate (#237)", () => {
     expect(settledRow?.outcome).toMatchObject({ status: "success" });
     expect(settledRow?.criticalClass).toBeNull();
   }, 60_000);
+
+  it("recovers via the single verification nudge when the model runs bash on the next turn", async () => {
+    const result = await settleScenario(`
+      if (turn === 1) return [{ name: "edit", input: { path: "file.txt", old_text: "original", new_text: "changed" } }];
+      if (turn === 2) return [];
+      if (turn === 3) return [{ name: "bash", input: { command: "true" } }];
+      return [];
+    `);
+    const settledRow = result.traces.find((row) => row.recordType === "task-settled");
+    expect(settledRow?.outcome).toMatchObject({ status: "success" });
+    expect(settledRow?.criticalClass).toBeNull();
+  }, 60_000);
 });
