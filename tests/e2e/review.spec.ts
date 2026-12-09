@@ -210,11 +210,11 @@ test.describe("Diff Review Mode & Revert Lifecycle", () => {
     // 2. main refuses the operation too (the safety net behind that button).
     const refused = await page.evaluate(async (path) => {
       const w = window as unknown as Record<string, unknown> & {
-        termina: { reviewRevert(terminalId: string, path: string): Promise<{ ok: boolean; error?: string }> };
+        selt: { reviewRevert(terminalId: string, path: string): Promise<{ ok: boolean; error?: string }> };
         __panes: Map<string, { instanceId: string }>;
       };
       const pane = [...w.__panes.values()][0]!;
-      return w.termina.reviewRevert(pane.instanceId, path);
+      return w.selt.reviewRevert(pane.instanceId, path);
     }, absPath);
     expect(refused.ok).toBe(false);
     expect(refused.error).toContain("baseline");
@@ -269,9 +269,9 @@ test.describe("Diff Review Mode & Revert Lifecycle", () => {
     const baselineOf = (): Promise<{ status: string; baseline?: string | null }> =>
       page.evaluate(async ({ instanceId, absPath }: { instanceId: string; absPath: string }) => {
         const w = window as unknown as Record<string, unknown> & {
-          termina: { reviewBaseline(terminalId: string, path: string): Promise<{ status: string; baseline?: string | null }> };
+          selt: { reviewBaseline(terminalId: string, path: string): Promise<{ status: string; baseline?: string | null }> };
         };
-        return w.termina.reviewBaseline(instanceId, absPath);
+        return w.selt.reviewBaseline(instanceId, absPath);
       }, target);
     await expect.poll(async () => (await baselineOf()).baseline, { timeout: 15_000 }).toBe(original);
 
@@ -296,9 +296,9 @@ test.describe("Diff Review Mode & Revert Lifecycle", () => {
     // 4. The baseline is consumed: a second revert is refused and the file is untouched.
     const again = await page.evaluate(async ({ instanceId, absPath }: { instanceId: string; absPath: string }) => {
       const w = window as unknown as Record<string, unknown> & {
-        termina: { reviewRevert(terminalId: string, path: string): Promise<{ ok: boolean; error?: string }> };
+        selt: { reviewRevert(terminalId: string, path: string): Promise<{ ok: boolean; error?: string }> };
       };
-      return w.termina.reviewRevert(instanceId, absPath);
+      return w.selt.reviewRevert(instanceId, absPath);
     }, target);
     expect(again.ok).toBe(false);
     expect(again.error).toContain("baseline");

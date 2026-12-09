@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { comparisonManifestFor, parseComparisonManifest } from "../../../electron/worldlines/comparison-manifest.ts";
 import type { ComparisonState } from "../../../electron/worldlines/types.ts";
 
-const path = join(tmpdir(), "termina-manifest-candidate");
+const path = join(tmpdir(), "selt-manifest-candidate");
 const candidate = { pid: null, lstart: null, paths: [path] };
 const manifest = {
   id: "cmp-1", sourceRunId: "run-1", createdAt: 1, status: "creating", expectedCandidates: 1,

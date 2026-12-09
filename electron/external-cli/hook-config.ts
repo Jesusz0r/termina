@@ -25,7 +25,7 @@ export function hookConfig(events: readonly string[], command: string, timeout: 
   return { hooks };
 }
 
-function withoutTerminaHooks(existing: Record<string, unknown>): Record<string, unknown> {
+function withoutSeltHooks(existing: Record<string, unknown>): Record<string, unknown> {
   const hooks: Record<string, unknown> = {};
   for (const [event, groups] of Object.entries(existing)) {
     if (!Array.isArray(groups)) {
@@ -45,7 +45,7 @@ export function mergeHookEvents(
   timeout: number,
   name?: string,
 ): Record<string, unknown> {
-  const hooks = withoutTerminaHooks(isRecord(existing) ? existing : {});
+  const hooks = withoutSeltHooks(isRecord(existing) ? existing : {});
   for (const event of events) {
     const groups = Array.isArray(hooks[event]) ? [...hooks[event]] : [];
     groups.push(commandGroup(command, timeout, name));

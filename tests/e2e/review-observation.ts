@@ -13,7 +13,7 @@ export async function observeReviewWrites(page: Page, owner: ProjectWorkspaceRef
     let finish!: () => void;
     const done = new Promise<void>((resolve) => { finish = resolve; });
     const expected = new Map(Object.entries(files));
-    const off = window.termina.onFileChanged((event) => {
+    const off = window.selt.onFileChanged((event) => {
       if (event.projectId !== owner.projectId || event.workspaceId !== owner.workspaceId
         || !expected.has(event.relPath) || expected.get(event.relPath) !== event.content) return;
       expected.delete(event.relPath);

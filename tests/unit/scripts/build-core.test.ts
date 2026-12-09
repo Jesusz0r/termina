@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildCore } from "../../../scripts/build-core.ts";
 
-const ENV_KEYS = ["CARGO", "CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "TERMINA_SKIP_CORE_BUILD", "FAKE_CARGO_MARKER"] as const;
+const ENV_KEYS = ["CARGO", "CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "SELT_SKIP_CORE_BUILD", "FAKE_CARGO_MARKER"] as const;
 
 describe("buildCore cargo validation (#134)", () => {
   const savedEnv: Record<string, string | undefined> = {};
@@ -24,7 +24,7 @@ describe("buildCore cargo validation (#134)", () => {
   beforeEach(() => {
     for (const key of ENV_KEYS) savedEnv[key] = process.env[key];
     delete process.env.CARGO_BUILD_TARGET_DIR;
-    delete process.env.TERMINA_SKIP_CORE_BUILD;
+    delete process.env.SELT_SKIP_CORE_BUILD;
     logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
   });
 
@@ -44,7 +44,7 @@ describe("buildCore cargo validation (#134)", () => {
     destination: string;
     marker: string;
   } {
-    const root = mkdtempSync(join(tmpdir(), "termina-build-core-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-build-core-"));
     fixtures.push(root);
     mkdirSync(join(root, "dist-electron"), { recursive: true });
     const targetDir = join(root, "cargo-target");
@@ -52,14 +52,14 @@ describe("buildCore cargo validation (#134)", () => {
     const fakeCargo = join(root, "fake-cargo.sh");
     writeFileSync(
       fakeCargo,
-      `#!/bin/sh\necho "cargo-invoked: $@" >> "$FAKE_CARGO_MARKER"\nmkdir -p "$CARGO_TARGET_DIR/release"\nprintf '${binaryBytes}' > "$CARGO_TARGET_DIR/release/termina-core"\n`,
+      `#!/bin/sh\necho "cargo-invoked: $@" >> "$FAKE_CARGO_MARKER"\nmkdir -p "$CARGO_TARGET_DIR/release"\nprintf '${binaryBytes}' > "$CARGO_TARGET_DIR/release/selt-core"\n`,
     );
     chmodSync(fakeCargo, 0o755);
     process.env.CARGO = fakeCargo;
     process.env.CARGO_TARGET_DIR = targetDir;
     process.env.FAKE_CARGO_MARKER = marker;
     process.chdir(root);
-    return { root, destination: join(root, "dist-electron", "termina-core"), marker };
+    return { root, destination: join(root, "dist-electron", "selt-core"), marker };
   }
 
   const invocations = (marker: string): string[] =>
@@ -81,7 +81,7 @@ describe("buildCore cargo validation (#134)", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toBe("cargo-invoked: build --release --manifest-path core/Cargo.toml");
     expect(readFileSync(destination, "utf8")).toBe("fake-core-binary");
-    expect(logged()).toContain("termina-core built");
+    expect(logged()).toContain("selt-core built");
   });
 
   it("revalidates every build and follows a changed target dir", () => {
@@ -101,7 +101,7 @@ describe("buildCore cargo validation (#134)", () => {
     expect(readFileSync(destination, "utf8")).toBe("binary-from-target-b");
 
     function mkdirsTmp(): string {
-      const dir = mkdtempSync(join(tmpdir(), "termina-build-core-b-"));
+      const dir = mkdtempSync(join(tmpdir(), "selt-build-core-b-"));
       fixtures.push(dir);
       return dir;
     }
@@ -109,28 +109,28 @@ describe("buildCore cargo validation (#134)", () => {
       const fakeCargo = join(targetDir, "..", "fake-cargo-b.sh");
       writeFileSync(
         fakeCargo,
-        `#!/bin/sh\necho "cargo-invoked: $@" >> "${marker}"\nmkdir -p "${targetDir}/release"\nprintf '${binaryBytes}' > "${targetDir}/release/termina-core"\n`,
+        `#!/bin/sh\necho "cargo-invoked: $@" >> "${marker}"\nmkdir -p "${targetDir}/release"\nprintf '${binaryBytes}' > "${targetDir}/release/selt-core"\n`,
       );
       chmodSync(fakeCargo, 0o755);
       return fakeCargo;
     }
   });
 
-  it("preserves the TERMINA_SKIP_CORE_BUILD trusted-reuse boundary", () => {
+  it("preserves the SELT_SKIP_CORE_BUILD trusted-reuse boundary", () => {
     const { destination } = makeProject();
     writeFileSync(destination, "trusted staged binary");
-    process.env.TERMINA_SKIP_CORE_BUILD = "1";
+    process.env.SELT_SKIP_CORE_BUILD = "1";
     process.env.CARGO = join(tmpdir(), "cargo-must-not-run");
 
     buildCore();
 
     expect(readFileSync(destination, "utf8")).toBe("trusted staged binary");
-    expect(logged()).toContain("reused (TERMINA_SKIP_CORE_BUILD)");
+    expect(logged()).toContain("reused (SELT_SKIP_CORE_BUILD)");
   });
 
   it("builds when the reuse boundary is set but no destination exists", () => {
     const { destination, marker } = makeProject();
-    process.env.TERMINA_SKIP_CORE_BUILD = "1";
+    process.env.SELT_SKIP_CORE_BUILD = "1";
 
     buildCore();
 
@@ -141,7 +141,7 @@ describe("buildCore cargo validation (#134)", () => {
   it("rebuilds under force even with the reuse boundary set", () => {
     const { destination, marker } = makeProject();
     writeFileSync(destination, "trusted staged binary");
-    process.env.TERMINA_SKIP_CORE_BUILD = "1";
+    process.env.SELT_SKIP_CORE_BUILD = "1";
 
     buildCore(true);
 

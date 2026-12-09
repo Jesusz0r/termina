@@ -296,7 +296,7 @@ export class GithubIntakeService {
     const token = await this.resolveAuthToken();
     const headers: Record<string, string> = {
       Accept: "application/vnd.github+json",
-      "User-Agent": "Termina",
+      "User-Agent": "Selt",
       "X-GitHub-Api-Version": "2022-11-28",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };

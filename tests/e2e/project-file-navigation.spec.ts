@@ -56,7 +56,7 @@ interface DelayedActivation {
 
 async function activeProject(page: import("@playwright/test").Page): Promise<string | null> {
   return page.evaluate(async () => {
-    const projects = await window.termina.projectList();
+    const projects = await window.selt.projectList();
     return projects.find((project) => project.active)?.id ?? null;
   });
 }
@@ -80,23 +80,23 @@ for (const nested of [false, true]) {
     const rootB = join(nested ? projectRoot : runRoot, "linked-project");
     mkdirSync(rootB, { recursive: true });
     writeFileSync(join(rootB, "linked-only.txt"), "first line\nsecond line\n");
-    await page.evaluate((cwd) => window.termina.projectOpenPath(cwd), rootB);
+    await page.evaluate((cwd) => window.selt.projectOpenPath(cwd), rootB);
     await expect(page.locator("#explorer-tree").getByText("linked-only.txt", { exact: true })).toBeVisible();
 
-    const projects = await page.evaluate(() => window.termina.projectList());
+    const projects = await page.evaluate(() => window.selt.projectList());
     const projectA = projects.find((project) => realpathSync(project.cwd) === realpathSync(projectRoot))!;
     const projectB = projects.find((project) => realpathSync(project.cwd) === realpathSync(rootB))!;
     expect(projectA).toBeTruthy();
     expect(projectB).toBeTruthy();
-    const instances = await page.evaluate(() => window.termina.getInstances());
+    const instances = await page.evaluate(() => window.selt.getInstances());
     const terminalA = instances.find((instance) => instance.projectId === projectA.id)!;
     const terminalB = instances.find((instance) => instance.projectId === projectB.id)!;
     expect(terminalA).toBeTruthy();
     expect(terminalB).toBeTruthy();
-    expect((await page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), projectB.id))?.terminals
+    expect((await page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), projectB.id))?.terminals
       .find((terminal) => terminal.terminalId === terminalB.id)?.workArea?.kind).toBe("project");
 
-    await page.evaluate((id) => window.termina.projectActivate(id, "entry"), projectA.id);
+    await page.evaluate((id) => window.selt.projectActivate(id, "entry"), projectA.id);
     await expect(page.locator(".project-tab.active .tab-name")).toHaveText("test-project");
     await expect(page.locator("#explorer-tree").getByText("hello.txt", { exact: true })).toBeVisible();
     await followTerminalFileLink(page, terminalA.id, join(projectB.cwd, "linked-only.txt"));
@@ -108,9 +108,9 @@ for (const nested of [false, true]) {
     await expect(page.locator(`.project-editor[data-project="${projectB.id}"] .editor-tab`)).toContainText("linked-only.txt");
     await expectFileOwnerTerminal(page, projectB.id, { id: terminalB.id, generation: terminalB.generation });
 
-    const results = await page.evaluate(() => window.termina.searchFiles("linked-only"));
+    const results = await page.evaluate(() => window.selt.searchFiles("linked-only"));
     expect(results.entries.some((entry) => entry.relPath === "linked-only.txt")).toBe(true);
-    const after = await page.evaluate(() => window.termina.getInstances());
+    const after = await page.evaluate(() => window.selt.getInstances());
     expect(after.some((instance) => instance.id === terminalA.id)).toBe(true);
     expect(after.some((instance) => instance.id === terminalB.id)).toBe(true);
   });
@@ -118,14 +118,14 @@ for (const nested of [false, true]) {
 
 test("a delayed activation reply cannot restore an older owner across main, rail, explorer, editor, terminal and search", async ({ page, projectRoot, runRoot, electronApp }) => {
   await expect(page.locator("#splash")).toBeHidden();
-  const projectA = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
+  const projectA = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
   const rootB = join(runRoot, "newer-owner");
   mkdirSync(rootB);
   writeFileSync(join(rootB, "newer-only.txt"), "newer project source\n");
-  await page.evaluate((cwd) => window.termina.projectOpenPath(cwd), rootB);
+  await page.evaluate((cwd) => window.selt.projectOpenPath(cwd), rootB);
   await expect(page.locator("#explorer-tree").getByText("newer-only.txt", { exact: true })).toBeVisible();
-  const projectB = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
-  const terminalB = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.projectId === projectB.id)!;
+  const projectB = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
+  const terminalB = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.projectId === projectB.id)!;
   await electronApp.evaluate(({ ipcMain }, delayedId) => {
     type Invoke = (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown;
     const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Invoke> })._invokeHandlers;
@@ -161,10 +161,10 @@ test("a delayed activation reply cannot restore an older owner across main, rail
     await expect.poll(() => page.evaluate((id) => (window as unknown as {
       __panes: Map<string, { tabEl: HTMLElement }>;
     }).__panes.get(id)?.tabEl.classList.contains("active"), terminalB.id)).toBe(true);
-    expect((await page.evaluate(() => window.termina.searchFiles("newer-only"))).entries).toEqual(expect.arrayContaining([
+    expect((await page.evaluate(() => window.selt.searchFiles("newer-only"))).entries).toEqual(expect.arrayContaining([
       expect.objectContaining({ relPath: "newer-only.txt" }),
     ]));
-    expect((await page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), projectB.id))?.root).toBe(projectB.cwd);
+    expect((await page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), projectB.id))?.root).toBe(projectB.cwd);
     expect(realpathSync(projectA.cwd)).toBe(realpathSync(projectRoot));
   } finally {
     await electronApp.evaluate(() => {
@@ -180,35 +180,35 @@ for (const nested of [false, true]) {
   for (const osc of [false, true]) {
     test(`real ${osc ? "OSC 8" : "wrapped plaintext"} modifier-click selects the ${nested ? "nested" : "unrelated"} file owner`, async ({ page, projectRoot, runRoot }, testInfo) => {
       await expect(page.locator("#splash")).toBeHidden();
-      const projectA = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
+      const projectA = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
       const rootB = join(nested ? projectRoot : runRoot, "mouse-linked-project");
       mkdirSync(rootB, { recursive: true });
       const file = join(rootB, "linked-only.txt");
       writeFileSync(file, "first line\nsecond line\nthird line\n");
-      await page.evaluate((cwd) => window.termina.projectOpenPath(cwd), rootB);
-      const projectB = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
-      const terminalB = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.projectId === projectB.id)!;
-      expect((await page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), projectB.id))?.terminals
+      await page.evaluate((cwd) => window.selt.projectOpenPath(cwd), rootB);
+      const projectB = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
+      const terminalB = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.projectId === projectB.id)!;
+      expect((await page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), projectB.id))?.terminals
         .find((terminal) => terminal.terminalId === terminalB.id)?.workArea?.kind).toBe("project");
       await page.locator(`#project-tabs .project-tab[data-project-id="${projectA.id}"] .project-select`).click();
-      const shell = await page.evaluate((projectId) => window.termina.createTerminal({ type: "shell", shell: "/bin/bash", projectId }), projectA.id);
+      const shell = await page.evaluate((projectId) => window.selt.createTerminal({ type: "shell", shell: "/bin/bash", projectId }), projectA.id);
       expect(shell).toMatchObject({ ok: true });
       const id = shell.id!;
       await page.locator("#terminal-tabs-list .terminal-tab").filter({ hasText: "bash" }).click();
       await expect.poll(() => page.evaluate((id) => (window as unknown as { __panes: Map<string, { tabEl: HTMLElement }> }).__panes.get(id)?.tabEl.classList.contains("active"), id)).toBe(true);
-      await page.evaluate((id) => window.termina.writeTerminal(id, "stty -echo; printf '\\nGESTURE_READY\\n'\r"), id);
+      await page.evaluate((id) => window.selt.writeTerminal(id, "stty -echo; printf '\\nGESTURE_READY\\n'\r"), id);
       await expect.poll(() => page.evaluate((id) => {
         const term = (window as unknown as { __panes: TerminalPanes }).__panes.get(id)!.view.getTerminal();
         return Array.from({ length: term.rows }, (_, row) => term.buffer.active.getLine(term.buffer.active.viewportY + row)?.translateToString(true))
           .includes("GESTURE_READY");
       }, id)).toBe(true);
       const target = `${realpathSync(file)}:2:3`;
-      const reference = osc ? `\x1b]8;;file://termina.local/?target=${encodeURIComponent(target)}\x1b\\Open fixture\x1b]8;;\x1b\\`
+      const reference = osc ? `\x1b]8;;file://selt.local/?target=${encodeURIComponent(target)}\x1b\\Open fixture\x1b]8;;\x1b\\`
         : target;
       const output = `\x1b[2J\x1b[H界 e\u0301 ${reference}\r\nLINK_OUTPUT_READY\r\n`;
       const escaped = output.replace(/\\/g, "\\\\").replace(/\x1b/g, "\\033").replace(/\r/g, "\\r").replace(/\n/g, "\\n");
       const command = `printf '%b' ${"'" + escaped.replace(/'/g, "'\\''") + "'"}\r`;
-      await page.evaluate(({ id, command }) => window.termina.writeTerminal(id, command), { id, command });
+      await page.evaluate(({ id, command }) => window.selt.writeTerminal(id, command), { id, command });
       const needle = osc ? "Open fixture" : realpathSync(file).slice(0, 10);
       await expect.poll(() => terminalPoint(page, id, needle)).not.toBeNull();
       const point = (await terminalPoint(page, id, needle))!;
@@ -252,9 +252,9 @@ for (const nested of [false, true]) {
         return { content: editor.getModel()?.getValue(), position: editor.getPosition() };
       })).toMatchObject({ content: "first line\nsecond line\nthird line\n", position: { lineNumber: 2, column: 3 } });
       await expectFileOwnerTerminal(page, projectB.id, { id: terminalB.id, generation: terminalB.generation });
-      expect((await page.evaluate(() => window.termina.searchFiles("linked-only"))).entries).toEqual(expect.arrayContaining([expect.objectContaining({ relPath: "linked-only.txt" })]));
-      expect((await page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), projectB.id))?.root).toBe(projectB.cwd);
-      expect((await page.evaluate(() => window.termina.getInstances())).some((instance) => instance.id === id)).toBe(true);
+      expect((await page.evaluate(() => window.selt.searchFiles("linked-only"))).entries).toEqual(expect.arrayContaining([expect.objectContaining({ relPath: "linked-only.txt" })]));
+      expect((await page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), projectB.id))?.root).toBe(projectB.cwd);
+      expect((await page.evaluate(() => window.selt.getInstances())).some((instance) => instance.id === id)).toBe(true);
     });
   }
 }
@@ -264,12 +264,12 @@ test("a background terminal's relative file link activates its owner before open
   const rootB = join(runRoot, "background-link");
   mkdirSync(rootB, { recursive: true });
   writeFileSync(join(rootB, "background-only.txt"), "background project\n");
-  await page.evaluate((cwd) => window.termina.projectOpenPath(cwd), rootB);
+  await page.evaluate((cwd) => window.selt.projectOpenPath(cwd), rootB);
   await expect(page.locator("#explorer-tree").getByText("background-only.txt", { exact: true })).toBeVisible();
-  const projects = await page.evaluate(() => window.termina.projectList());
+  const projects = await page.evaluate(() => window.selt.projectList());
   const projectA = projects.find((project) => realpathSync(project.cwd) === realpathSync(projectRoot))!;
   const projectB = projects.find((project) => realpathSync(project.cwd) === realpathSync(rootB))!;
-  const terminalA = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.projectId === projectA.id)!;
+  const terminalA = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.projectId === projectA.id)!;
   await followTerminalFileLink(page, terminalA.id, "hello.txt");
   await expect.poll(() => activeProject(page)).toBe(projectA.id);
   await expect(page.locator(".project-tab.active .tab-name")).toHaveText("test-project");

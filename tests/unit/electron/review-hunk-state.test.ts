@@ -29,7 +29,7 @@ function fixture(baseline = BASELINE, disk = DISK) {
     modified: new Map([[path, { path, relPath: "file.ts", status: "modified" }]]),
     reviewStates: new Map([[path, stateOf(disk)]]),
   };
-  // Mirrors TerminaApp.setBaseline: an explicit null anchor is retained, an
+  // Mirrors SeltApp.setBaseline: an explicit null anchor is retained, an
   // omitted one is dropped.
   const setBaseline = vi.fn((target: string, value: string | null, stateId?: string | null) => {
     inst.baselines.set(target, value);

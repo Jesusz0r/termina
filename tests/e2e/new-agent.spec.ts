@@ -24,8 +24,8 @@ test.beforeAll(async () => {
     });
   });
   for (const [key, value] of Object.entries({
-    TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol",
-    TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
+    SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol",
+    SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
     OPENAI_API_KEY: "synthetic-new-agent-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
   })) {
     previous.set(key, process.env[key]); process.env[key] = value;
@@ -48,16 +48,16 @@ function records(path: string) {
 }
 
 async function newSession(page: Page, projectId: string, previousIds: string[], runRoot: string) {
-  await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((instances) => instances.length))).toBe(previousIds.length + 1);
-  const instances = await page.evaluate(() => window.termina.getInstances());
+  await expect.poll(() => page.evaluate(() => window.selt.getInstances().then((instances) => instances.length))).toBe(previousIds.length + 1);
+  const instances = await page.evaluate(() => window.selt.getInstances());
   const created = instances.find((instance) => !previousIds.includes(instance.id))!;
   expect(created).toMatchObject({ projectId, type: "agent", busy: false });
-  const project = (await page.evaluate(() => window.termina.projectList())).find((entry) => entry.id === projectId)!;
+  const project = (await page.evaluate(() => window.selt.projectList())).find((entry) => entry.id === projectId)!;
   expect(realpathSync(created.cwd)).toBe(realpathSync(project.cwd));
   const sidecar = join(runRoot, "events", `${created.id}.jsonl`);
   await expect.poll(() => records(sidecar).some((record) => record?.t === "session_ready" && record.ok)).toBe(true);
   expect(records(sidecar).some((record) => record?.t === "agent_start")).toBe(false);
-  expect((await page.evaluate((id) => window.termina.getWorldlines(id), projectId)).find((entry) => entry.terminalId === created.id)).toBeUndefined();
+  expect((await page.evaluate((id) => window.selt.getWorldlines(id), projectId)).find((entry) => entry.terminalId === created.id)).toBeUndefined();
   await expect.poll(() => page.evaluate((id) => {
     const panes = (window as unknown as { __panes: Map<string, { tabEl: HTMLElement }> }).__panes;
     return panes.get(id)?.tabEl.classList.contains("active");
@@ -73,8 +73,8 @@ for (const zoom of [1, 2]) {
       const window = BrowserWindow.getAllWindows()[0]!;
       window.setSize(1000, 720); window.webContents.setZoomFactor(factor);
     }, zoom);
-    const project = (await page.evaluate(() => window.termina.projectList())).find((entry) => entry.active)!;
-    const original = await page.evaluate(() => window.termina.getInstances());
+    const project = (await page.evaluate(() => window.selt.projectList())).find((entry) => entry.active)!;
+    const original = await page.evaluate(() => window.selt.getInstances());
     await expect.poll(() => records(join(runRoot, "events", `${original[0]!.id}.jsonl`)).some((record) => record?.t === "session_ready" && record.ok)).toBe(true);
     const source = readFileSync(join(projectRoot, "hello.txt"), "utf8");
     const chord = process.platform === "darwin" ? "Meta+t" : "Control+t";
@@ -83,7 +83,7 @@ for (const zoom of [1, 2]) {
     const menu = page.getByRole("menu", { name: "New terminal", exact: true });
     await page.keyboard.press(chord);
     await expect(menu).toBeVisible();
-    expect((await page.evaluate(() => window.termina.getInstances())).map((entry) => entry.id)).toEqual(original.map((entry) => entry.id));
+    expect((await page.evaluate(() => window.selt.getInstances())).map((entry) => entry.id)).toEqual(original.map((entry) => entry.id));
     await expect(menu.getByRole("menuitem").first()).toContainText("Agent");
     await page.keyboard.press("Enter");
     const first = await newSession(page, project.id, original.map((entry) => entry.id), runRoot);
@@ -99,17 +99,17 @@ for (const zoom of [1, 2]) {
     const second = await newSession(page, project.id, [...original.map((entry) => entry.id), first.created.id], runRoot);
     expect(second.created.id).not.toBe(first.created.id);
     expect(realpathSync(second.created.cwd)).toBe(realpathSync(project.cwd));
-    const ids = (await page.evaluate(() => window.termina.getInstances())).map((entry) => entry.id);
+    const ids = (await page.evaluate(() => window.selt.getInstances())).map((entry) => entry.id);
     await opener.focus(); await page.keyboard.press("Enter");
     await expect(menu).toBeVisible();
-    const shells = await page.evaluate(() => window.termina.getShells());
+    const shells = await page.evaluate(() => window.selt.getShells());
     await expect(menu.getByRole("menuitem")).toHaveCount(shells.length + 6);
     await expect(menu.getByRole("menuitem").first()).toContainText("Agent");
     expect(shells.length).toBeGreaterThan(0);
     await expect(menu.getByRole("menuitem").first()).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden(); await expect(opener).toBeFocused();
-    expect((await page.evaluate(() => window.termina.getInstances())).map((entry) => entry.id)).toEqual(ids);
+    expect((await page.evaluate(() => window.selt.getInstances())).map((entry) => entry.id)).toEqual(ids);
     await page.keyboard.press("Enter"); await expect(menu).toBeVisible();
     const box = (await menu.boundingBox())!;
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
@@ -117,12 +117,12 @@ for (const zoom of [1, 2]) {
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
     await page.keyboard.press("End"); await expect(menu.getByRole("menuitem").last()).toBeFocused();
     await page.keyboard.press("Enter"); await expect(menu).toBeHidden();
-    await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((instances) => instances.length))).toBe(ids.length + 1);
-    const shell = (await page.evaluate(() => window.termina.getInstances())).find((entry) => !ids.includes(entry.id))!;
+    await expect.poll(() => page.evaluate(() => window.selt.getInstances().then((instances) => instances.length))).toBe(ids.length + 1);
+    const shell = (await page.evaluate(() => window.selt.getInstances())).find((entry) => !ids.includes(entry.id))!;
     expect(shell).toMatchObject({ type: "shell", projectId: project.id });
     expect(realpathSync(shell.cwd!)).toBe(realpathSync(project.cwd));
     const marker = join(projectRoot, "new-agent-shell-marker.txt");
-    await page.evaluate(({ id, text }) => window.termina.writeTerminal(id, text), { id: shell.id, text: "printf '%s\\n' 'shell menu works' > new-agent-shell-marker.txt\r" });
+    await page.evaluate(({ id, text }) => window.selt.writeTerminal(id, text), { id: shell.id, text: "printf '%s\\n' 'shell menu works' > new-agent-shell-marker.txt\r" });
     await expect.poll(() => existsSync(marker) ? readFileSync(marker, "utf8") : "").toBe("shell menu works\n");
     expect(readFileSync(join(projectRoot, "hello.txt"), "utf8")).toBe(source);
     expect(records(join(runRoot, "events", `${original[0]!.id}.jsonl`)).some((record) => record?.t === "agent_start")).toBe(false);
@@ -132,9 +132,9 @@ for (const zoom of [1, 2]) {
 
 test("choosing Agent opens another tab on the same project without replacing terminals or starting a run", async ({ page, electronApp, projectRoot, runRoot }) => {
   await expect(page.locator("#splash")).toBeHidden();
-  const project = (await page.evaluate(() => window.termina.projectList())).find((entry) => entry.active)!;
+  const project = (await page.evaluate(() => window.selt.projectList())).find((entry) => entry.active)!;
   const source = readFileSync(join(projectRoot, "hello.txt"), "utf8");
-  let instances = await page.evaluate(() => window.termina.getInstances());
+  let instances = await page.evaluate(() => window.selt.getInstances());
   const ownerId = instances[0]!.id;
   const chord = process.platform === "darwin" ? "Meta+t" : "Control+t";
   const pickAgent = async (via: "chord" | "menu"): Promise<void> => {
@@ -154,22 +154,22 @@ test("choosing Agent opens another tab on the same project without replacing ter
   for (let index = 0; index < 3; index++) {
     await pickAgent(index < 2 ? "chord" : "menu");
     await newSession(page, project.id, instances.map((entry) => entry.id), runRoot);
-    instances = await page.evaluate(() => window.termina.getInstances());
+    instances = await page.evaluate(() => window.selt.getInstances());
   }
   const identities = instances.map(({ id, generation, cwd, type }) => ({ id, generation, cwd, type }));
   await pickAgent("chord");
   const fourth = await newSession(page, project.id, instances.map((entry) => entry.id), runRoot);
   await expect(page.getByRole("button", { name: "New terminal", exact: true })).toBeEnabled();
-  const retained = (await page.evaluate(() => window.termina.getInstances())).filter((entry) => entry.id !== fourth.created.id);
+  const retained = (await page.evaluate(() => window.selt.getInstances())).filter((entry) => entry.id !== fourth.created.id);
   expect(retained.map(({ id, generation, cwd, type }) => ({ id, generation, cwd, type }))).toEqual(identities);
   await expect(page.locator(".toast-warning")).toHaveCount(0);
   await expect(page.locator(".terminal-menu")).toHaveCount(0);
   await expect(page.locator(".terminal-tab")).toHaveCount(instances.length + 1);
-  const agents = (await page.evaluate(() => window.termina.getInstances())).filter((entry) => entry.type === "agent");
+  const agents = (await page.evaluate(() => window.selt.getInstances())).filter((entry) => entry.type === "agent");
   expect(agents).toHaveLength(5);
   expect(new Set(agents.map((entry) => realpathSync(entry.cwd))).size).toBe(1);
   expect(realpathSync(agents[0]!.cwd)).toBe(realpathSync(project.cwd));
-  expect((await page.evaluate((id) => window.termina.getWorldlines(id), project.id)).filter((entry) => entry.terminalId && agents.some((agent) => agent.id === entry.terminalId))).toEqual([]);
+  expect((await page.evaluate((id) => window.selt.getWorldlines(id), project.id)).filter((entry) => entry.terminalId && agents.some((agent) => agent.id === entry.terminalId))).toEqual([]);
   expect(readFileSync(join(projectRoot, "hello.txt"), "utf8")).toBe(source);
   expect(records(join(runRoot, "events", `${ownerId}.jsonl`)).some((record) => record?.t === "agent_start")).toBe(false);
 });

@@ -1,9 +1,9 @@
-import type { TerminaBridge } from "../../shared/types";
+import type { SeltBridge } from "../../shared/types";
 
 /** Lazy, exact-generation report reader for the workspace Checks panel. */
 export function createCheckDetails(bindings: {
   report: HTMLElement;
-  getVerifyReport: TerminaBridge["getVerifyReport"];
+  getVerifyReport: SeltBridge["getVerifyReport"];
   isCurrent(): boolean;
 }): {
   sync(terminal: { terminalId: string; generation: number } | null, contextKey: string): void;

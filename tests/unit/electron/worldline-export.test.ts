@@ -103,9 +103,9 @@ describe("export unified diff", () => {
 
 describe("export git apply (issue #189)", () => {
   function fixtureRepo(): string {
-    const dir = mkdtempSync(join(tmpdir(), "termina-export-apply-"));
+    const dir = mkdtempSync(join(tmpdir(), "selt-export-apply-"));
     const git = (...args: string[]): void => {
-      execFileSync("git", ["-c", "user.email=test@termina.local", "-c", "user.name=test", "-c", "commit.gpgsign=false", ...args], { cwd: dir, stdio: "pipe" });
+      execFileSync("git", ["-c", "user.email=test@selt.local", "-c", "user.name=test", "-c", "commit.gpgsign=false", ...args], { cwd: dir, stdio: "pipe" });
     };
     git("init", "-q", ".");
     writeFileSync(join(dir, "a-stub.ts"), "y\n");
@@ -186,9 +186,9 @@ describe("export newlines (issue #193)", () => {
   });
 
   it("applies the matrix with byte-exact results, including +x", () => {
-    const dir = mkdtempSync(join(tmpdir(), "termina-export-newlines-"));
+    const dir = mkdtempSync(join(tmpdir(), "selt-export-newlines-"));
     const git = (...args: string[]): void => {
-      execFileSync("git", ["-c", "user.email=test@termina.local", "-c", "user.name=test", "-c", "commit.gpgsign=false", ...args], { cwd: dir, stdio: "pipe" });
+      execFileSync("git", ["-c", "user.email=test@selt.local", "-c", "user.name=test", "-c", "commit.gpgsign=false", ...args], { cwd: dir, stdio: "pipe" });
     };
     try {
       git("init", "-q", ".");

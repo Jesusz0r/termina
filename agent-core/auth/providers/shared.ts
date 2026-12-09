@@ -1,5 +1,5 @@
 export function bearerHeaders(token: string): Record<string, string> {
-  return { "content-type": "application/json", authorization: `Bearer ${token}`, "user-agent": "termina-agent-core/1" };
+  return { "content-type": "application/json", authorization: `Bearer ${token}`, "user-agent": "selt-agent-core/1" };
 }
 
 export function openCodeHeaders(token: string): Record<string, string> {

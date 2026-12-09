@@ -37,7 +37,7 @@ describe("Terminal drop unit tests", () => {
   let gifPath: string;
 
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "termina-drop-"));
+    root = mkdtempSync(join(tmpdir(), "selt-drop-"));
     absA = join(root, "a file.txt");
     absB = join(root, "quote'.txt");
     absC = join(root, "dir");

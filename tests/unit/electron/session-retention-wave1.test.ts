@@ -3,7 +3,7 @@ import { describe, it } from "vitest";
  * Wave 1 session-retention regressions.
  *
  * Uses the actual bundled SessionRetentionOwner with the native core, like
- * session-retention-performance.test.ts. Run with TERMINA_CORE_TEST=1.
+ * session-retention-performance.test.ts. Run with SELT_CORE_TEST=1.
  */
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -35,7 +35,7 @@ function writeBundle(path: string, records = 8) {
 }
 
 async function loadRetentionBundle(work: string) {
-  process.env.TERMINA_CORE_TEST = "1";
+  process.env.SELT_CORE_TEST = "1";
   const retentionBundle = join(work, "session-retention.mjs");
   await build({
     entryPoints: ["electron/session-retention.ts"],
@@ -58,7 +58,7 @@ async function loadRetentionBundle(work: string) {
 
 describe("Session Retention Wave 1 regressions", () => {
   it("rebuilds a ledger with corrupt nested destinations (refs #150)", async () => {
-    const work = mkdtempSync(join(tmpdir(), "termina-retention-wave1-150-"));
+    const work = mkdtempSync(join(tmpdir(), "selt-retention-wave1-150-"));
     try {
       const { SessionRetentionOwner, RETAINED_SESSION_USAGE_LEDGER, disposeWorldlineGitCore } = await loadRetentionBundle(work);
       try {
@@ -92,7 +92,7 @@ describe("Session Retention Wave 1 regressions", () => {
           assert.equal(rebuilt[0]!.runId, "claim-run");
           assert.ok((rebuilt[0]!.bytes ?? 0) > 0, "rebuilt claim was not remeasured from evidence");
           assert.equal(existsSync(join(root, "claim-run")), true, "rebuild erased the destination evidence");
-          assert.equal(existsSync(join(root, ".termina-retained-claim-claim-run.json")), true, "rebuild erased the claim evidence");
+          assert.equal(existsSync(join(root, ".selt-retained-claim-claim-run.json")), true, "rebuild erased the claim evidence");
         }
 
         // The root recovers to a clean on-disk ledger on the next admission.
@@ -113,7 +113,7 @@ describe("Session Retention Wave 1 regressions", () => {
   }, 60000);
 
   it("retries root binding after repair on the same owner (refs #151)", async () => {
-    const work = mkdtempSync(join(tmpdir(), "termina-retention-wave1-151-"));
+    const work = mkdtempSync(join(tmpdir(), "selt-retention-wave1-151-"));
     try {
       const { SessionRetentionOwner, disposeWorldlineGitCore } = await loadRetentionBundle(work);
       try {

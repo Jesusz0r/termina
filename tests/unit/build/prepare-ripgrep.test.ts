@@ -10,7 +10,7 @@ import { downloadVerifiedArchive } from "../../../scripts/prepare-resources.ts";
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "termina-rg-stage-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-rg-stage-"));
   roots.push(root);
   const release = ripgrepReleaseFor("linux", "x64");
   const source = join(root, release.directoryName);

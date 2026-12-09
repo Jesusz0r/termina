@@ -72,7 +72,7 @@ describe("Watcher generation", () => {
   it("fires onChange before onFileTouched once per emit", async () => {
     // The double-callback contract: one emit runs onChange first, so onChange
     // owns the single generation bump and onFileTouched must not add another.
-    const root = mkdtempSync(join(tmpdir(), "termina-watcher-generation-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-watcher-generation-"));
     const fakeWatch = (..._args: any[]) => Object.assign(new EventEmitter(), { close() {} }) as any;
     const watcher = new ProjectWatcher(root, undefined, fakeWatch as any, {
       maxPendingItems: 8,

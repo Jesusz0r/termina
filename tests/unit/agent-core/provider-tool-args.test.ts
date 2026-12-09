@@ -84,15 +84,15 @@ function assertRejected(result: any, reason: RegExp) {
 }
 
 describe("Agent Core Provider Tool Arguments Contract", () => {
-  const originalEnv = process.env.TERMINA_CORE_TEST;
+  const originalEnv = process.env.SELT_CORE_TEST;
 
   beforeAll(() => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
   });
 
   afterAll(() => {
-    if (originalEnv === undefined) delete process.env.TERMINA_CORE_TEST;
-    else process.env.TERMINA_CORE_TEST = originalEnv;
+    if (originalEnv === undefined) delete process.env.SELT_CORE_TEST;
+    else process.env.SELT_CORE_TEST = originalEnv;
   });
 
   describe("Chat Completions and Responses tool argument validation", () => {

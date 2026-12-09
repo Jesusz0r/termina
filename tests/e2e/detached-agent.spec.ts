@@ -65,8 +65,8 @@ test.beforeAll(async () => {
     });
   });
   for (const [key, value] of Object.entries({
-    TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", TERMINA_CORE_APPROVE: "all",
-    TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`, OPENAI_API_KEY: "synthetic-detach-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
+    SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", SELT_CORE_APPROVE: "all",
+    SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`, OPENAI_API_KEY: "synthetic-detach-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
   })) { previous.set(key, process.env[key]); process.env[key] = value; }
 });
 
@@ -87,13 +87,13 @@ test("window close preserves the agent, requires reattached approval and drains 
   const script = "const fs=require('node:fs');fs.writeFileSync('command.pid',String(process.pid));const timer=setInterval(()=>{if(fs.existsSync('finish-command')){clearInterval(timer);if(fs.readFileSync('hello.txt','utf8')!=='approved\\n')process.exit(1);fs.writeFileSync('checked.txt','checked');process.exit(0)}},25)";
   command = `node -e ${quoteShellArg(script)}`;
   await expect(page.locator("#splash")).toBeHidden();
-  const owner = (await page.evaluate(() => window.termina.getInstances())).find(instance => instance.type === "agent")!;
+  const owner = (await page.evaluate(() => window.selt.getInstances())).find(instance => instance.type === "agent")!;
   const events = join(runRoot, "events", `${owner.id}.jsonl`);
   await expect.poll(() => records(events).some(record => record.t === "session_ready")).toBe(true);
   const pid = Number(records(events).find(record => record.t === "session_ready")!.producerPid);
   const identity = readSystemProcessIdentity(pid);
   expect(identity).not.toBeNull();
-  await page.evaluate(id => window.termina.writeTerminal(id, "Inspect, update and check hello.txt.\r"), owner.id);
+  await page.evaluate(id => window.selt.writeTerminal(id, "Inspect, update and check hello.txt.\r"), owner.id);
   await expect.poll(() => held !== null).toBe(true);
   const sessionFile = records(events).find(record => record.t === "agent_start")!.sessionFile;
   expect(typeof sessionFile).toBe("string");
@@ -111,13 +111,13 @@ test("window close preserves the agent, requires reattached approval and drains 
   await electronApp.evaluate(({ app }) => { app.emit("activate"); });
   const reopened = await electronApp.firstWindow();
   await expect(reopened.locator("#splash")).toBeHidden();
-  const same = (await reopened.evaluate(() => window.termina.getInstances())).find(instance => instance.id === owner.id)!;
+  const same = (await reopened.evaluate(() => window.selt.getInstances())).find(instance => instance.id === owner.id)!;
   expect(same.generation).toBe(owner.generation);
   expect(readSystemProcessIdentity(pid)).toBe(identity);
   await expect.poll(() => terminalText(reopened, owner.id)).toContain("Continue after window close?");
   expect(readFileSync(join(projectRoot, "hello.txt"), "utf8")).toBe("hello\n");
   expect(requests).toHaveLength(2);
-  await reopened.evaluate(id => window.termina.writeTerminal(id, "/approve once\r"), owner.id);
+  await reopened.evaluate(id => window.selt.writeTerminal(id, "/approve once\r"), owner.id);
   await expect.poll(() => existsSync(join(projectRoot, "command.pid"))).toBe(true);
   expect(readFileSync(join(projectRoot, "hello.txt"), "utf8")).toBe("approved\n");
   await electronApp.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.close(); });
@@ -140,11 +140,11 @@ test("main-process crash stops the orphan and releases its session and write lea
   const script = "const fs=require('node:fs');fs.writeFileSync('command.pid',String(process.pid));setTimeout(()=>fs.writeFileSync('orphan-write.txt','unexpected'),10000);setInterval(()=>{},1000)";
   command = `node -e ${quoteShellArg(script)}`;
   await expect(page.locator("#splash")).toBeHidden();
-  const owner = (await page.evaluate(() => window.termina.getInstances())).find(instance => instance.type === "agent")!;
+  const owner = (await page.evaluate(() => window.selt.getInstances())).find(instance => instance.type === "agent")!;
   const events = join(runRoot, "events", `${owner.id}.jsonl`);
   await expect.poll(() => records(events).some(record => record.t === "session_ready")).toBe(true);
   const agentPid = Number(records(events).find(record => record.t === "session_ready")!.producerPid);
-  await page.evaluate(id => window.termina.writeTerminal(id, "Run the bounded crash probe.\r"), owner.id);
+  await page.evaluate(id => window.selt.writeTerminal(id, "Run the bounded crash probe.\r"), owner.id);
   await expect.poll(() => existsSync(join(projectRoot, "command.pid"))).toBe(true);
   const commandPid = Number(readFileSync(join(projectRoot, "command.pid"), "utf8"));
   const identities = [agentPid, commandPid].map(pid => ({ pid, identity: readSystemProcessIdentity(pid) }));
@@ -168,16 +168,16 @@ test("main-process crash stops the orphan and releases its session and write lea
   requests.length = 0;
   const restarted = await launchOwnedElectron({
     ...process.env as Record<string, string>, HOME: join(runRoot, "home"), USERPROFILE: join(runRoot, "home"),
-    TERMINA_INITIAL_CWD: projectRoot, TERMINA_EVENTS_DIR: join(runRoot, "events"), TERMINA_WORLDS_DIR: join(runRoot, "worlds"),
-    TERMINA_USER_DATA_DIR: join(runRoot, "user-data"), TERMINA_E2E_RUN_ROOT: runRoot, TERMINA_E2E_HIDDEN: "1", NODE_ENV: "test",
+    SELT_INITIAL_CWD: projectRoot, SELT_EVENTS_DIR: join(runRoot, "events"), SELT_WORLDS_DIR: join(runRoot, "worlds"),
+    SELT_USER_DATA_DIR: join(runRoot, "user-data"), SELT_E2E_RUN_ROOT: runRoot, SELT_E2E_HIDDEN: "1", NODE_ENV: "test",
   }, runRoot);
   try {
     const reattached = await restarted.firstWindow();
     await expect(reattached.locator("#splash")).toBeHidden();
-    const next = (await reattached.evaluate(() => window.termina.getInstances())).find(instance => instance.type === "agent")!;
+    const next = (await reattached.evaluate(() => window.selt.getInstances())).find(instance => instance.type === "agent")!;
     await expect.poll(() => records(events).filter(record => record.t === "session_ready").length).toBe(2);
-    await expect.poll(() => terminalText(reattached, next.id)).toContain("termina");
-    await reattached.evaluate(id => window.termina.writeTerminal(id, "Write recovered to hello.txt and check it.\r"), next.id);
+    await expect.poll(() => terminalText(reattached, next.id)).toContain("selt");
+    await reattached.evaluate(id => window.selt.writeTerminal(id, "Write recovered to hello.txt and check it.\r"), next.id);
     try {
       await expect.poll(() => readFileSync(join(projectRoot, "hello.txt"), "utf8")).toBe("recovered\n");
     } catch (error) {

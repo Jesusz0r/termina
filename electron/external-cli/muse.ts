@@ -28,7 +28,7 @@ export function museConfigDir(env: NodeJS.ProcessEnv = process.env, home = homed
 }
 
 export async function installMuseHooks(configDir: string, command: string): Promise<void> {
-  const managed = join(configDir, "termina-hooks.json");
+  const managed = join(configDir, "selt-hooks.json");
   const settingsPath = join(configDir, "settings.json");
   const current = await readJsonObject(settingsPath, "muse settings are not a JSON object");
   await mkdir(configDir, { recursive: true });

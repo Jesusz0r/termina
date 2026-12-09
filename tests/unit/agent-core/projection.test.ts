@@ -54,7 +54,7 @@ describe("Agent Core Request Projection & Volatile Overlays", () => {
   ];
 
   beforeAll(async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     const mod = await import("../../../agent-core/request-projection.ts");
     projectRequest = mod.projectRequest;
     projectPersistedMessages = mod.projectPersistedMessages;

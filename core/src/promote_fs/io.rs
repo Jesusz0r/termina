@@ -292,7 +292,7 @@ pub(crate) fn promotion_private_identity_valid(
 }
 
 pub(crate) fn promotion_test_pause(req: &Value, stage: &str) -> Result<(), String> {
-    if std::env::var_os("TERMINA_CORE_TEST").is_none() {
+    if std::env::var_os("SELT_CORE_TEST").is_none() {
         return Ok(());
     }
     let Some(hook) = req.get("testHook").and_then(Value::as_object) else {

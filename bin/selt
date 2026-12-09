@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# CLI launcher for Termina.
-# Opens the given directory or file in Termina, defaulting to opening the app.
+# CLI launcher for Selt.
+# Opens the given directory or file in Selt, defaulting to opening the app.
 set -eu
 
 # Best-effort canonical path for identity comparison: resolve symlinks
@@ -43,10 +43,10 @@ resolve_target_path() {
 }
 
 # Resolve the real application executable for non-macOS launches, once. An
-# explicit TERMINA_BIN wins unless it resolves back to this launcher (which
+# explicit SELT_BIN wins unless it resolves back to this launcher (which
 # would exec forever). PATH discovery must never resolve back to this
-# launcher either: the installed launcher is itself named `termina`, so a
-# naive `command -v termina` self-executes forever.
+# launcher either: the installed launcher is itself named `selt`, so a
+# naive `command -v selt` self-executes forever.
 resolve_linux_target() {
   local self="$0"
   case "$self" in
@@ -57,14 +57,14 @@ resolve_linux_target() {
   if [ -n "$self" ]; then
     self_canonical="$(canonical_path "$self")"
   fi
-  if [ -n "${TERMINA_BIN:-}" ] && [ -f "$TERMINA_BIN" ] && [ -x "$TERMINA_BIN" ]; then
-    if [ -z "$self_canonical" ] || [ "$(canonical_path "$TERMINA_BIN")" != "$self_canonical" ]; then
-      echo "$TERMINA_BIN"
+  if [ -n "${SELT_BIN:-}" ] && [ -f "$SELT_BIN" ] && [ -x "$SELT_BIN" ]; then
+    if [ -z "$self_canonical" ] || [ "$(canonical_path "$SELT_BIN")" != "$self_canonical" ]; then
+      echo "$SELT_BIN"
       return 0
     fi
   fi
   local found
-  found="$(command -v termina 2>/dev/null | head -n 1 || true)"
+  found="$(command -v selt 2>/dev/null | head -n 1 || true)"
   if [ -z "$found" ] || [ ! -f "$found" ] || [ ! -x "$found" ]; then
     return 1
   fi
@@ -76,16 +76,16 @@ resolve_linux_target() {
 }
 
 resolve_app_path() {
-  if [ -n "${TERMINA_APP_PATH:-}" ] && [ -d "$TERMINA_APP_PATH" ]; then
-    echo "$TERMINA_APP_PATH"
+  if [ -n "${SELT_APP_PATH:-}" ] && [ -d "$SELT_APP_PATH" ]; then
+    echo "$SELT_APP_PATH"
     return 0
   fi
-  if [ -d "/Applications/Termina.app" ]; then
-    echo "/Applications/Termina.app"
+  if [ -d "/Applications/Selt.app" ]; then
+    echo "/Applications/Selt.app"
     return 0
   fi
-  if [ -d "$HOME/Applications/Termina.app" ]; then
-    echo "$HOME/Applications/Termina.app"
+  if [ -d "$HOME/Applications/Selt.app" ]; then
+    echo "$HOME/Applications/Selt.app"
     return 0
   fi
   local script_source="$0"
@@ -104,17 +104,17 @@ resolve_app_path() {
     echo "$candidate"
     return 0
   fi
-  echo "/Applications/Termina.app"
+  echo "/Applications/Selt.app"
 }
 
 print_help() {
-  echo "Usage: termina [options] [path]"
-  echo "       termina <command> [options]"
+  echo "Usage: selt [options] [path]"
+  echo "       selt <command> [options]"
   echo
-  echo "Open a directory or file in Termina, or run a Termina command."
+  echo "Open a directory or file in Selt, or run a Selt command."
   echo
   echo "Arguments:"
-  echo "  path           Path to directory or file to open (e.g. 'termina .')"
+  echo "  path           Path to directory or file to open (e.g. 'selt .')"
   echo
   echo "Commands:"
   echo "  open <file[:line[:col]]> [--no-focus]  Open a file at a line and column"
@@ -135,7 +135,7 @@ print_version() {
       local ver
       ver="$(defaults read "$app_path/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || true)"
       if [ -n "$ver" ]; then
-        echo "Termina $ver"
+        echo "Selt $ver"
         return 0
       fi
     fi
@@ -146,11 +146,11 @@ print_version() {
     local ver
     ver="$(grep '"version":' "$script_dir/../package.json" | head -n 1 | awk -F'"' '{print $4}' || true)"
     if [ -n "$ver" ]; then
-      echo "Termina $ver"
+      echo "Selt $ver"
       return 0
     fi
   fi
-  echo "Termina"
+  echo "Selt"
 }
 
 case "${1:-}" in
@@ -164,9 +164,9 @@ case "${1:-}" in
     ;;
 esac
 
-# Subcommands run the standalone CLI client with Termina's bundled node so
+# Subcommands run the standalone CLI client with Selt's bundled node so
 # they get real stdout/stderr and exit codes. Help/version above stay
-# top-level only, so `termina open --help` reaches the client.
+# top-level only, so `selt open --help` reaches the client.
 case "${1:-}" in
   open|verify|preview|attention)
     SELF="$0"
@@ -177,11 +177,11 @@ case "${1:-}" in
     REAL_DIR="$(dirname "$(canonical_path "$SELF")")"
 
     CLI_SCRIPT=""
-    for candidate in "$REAL_DIR/termina-cli.mjs" "$REAL_DIR/../dist-electron/termina-cli.mjs"; do
+    for candidate in "$REAL_DIR/selt-cli.mjs" "$REAL_DIR/../dist-electron/selt-cli.mjs"; do
       if [ -f "$candidate" ]; then CLI_SCRIPT="$candidate"; break; fi
     done
     if [ -z "$CLI_SCRIPT" ] && [[ "$OSTYPE" == "darwin"* ]]; then
-      candidate="$(resolve_app_path)/Contents/Resources/bin/termina-cli.mjs"
+      candidate="$(resolve_app_path)/Contents/Resources/bin/selt-cli.mjs"
       if [ -f "$candidate" ]; then CLI_SCRIPT="$candidate"; fi
     fi
 
@@ -195,7 +195,7 @@ case "${1:-}" in
     fi
 
     if [ -z "$CLI_SCRIPT" ] || [ -z "$NODE_BIN" ]; then
-      echo "Error: Termina CLI client not found (expected termina-cli.mjs next to the launcher)." >&2
+      echo "Error: Selt CLI client not found (expected selt-cli.mjs next to the launcher)." >&2
       exit 2
     fi
     exec "$NODE_BIN" "$CLI_SCRIPT" "$@"
@@ -206,13 +206,13 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
   APP_PATH="$(resolve_app_path)"
 
   if [ ! -d "$APP_PATH" ]; then
-    echo "Error: Termina.app not found at $APP_PATH" >&2
-    echo "Please install Termina in /Applications or set TERMINA_APP_PATH." >&2
+    echo "Error: Selt.app not found at $APP_PATH" >&2
+    echo "Please install Selt in /Applications or set SELT_APP_PATH." >&2
     exit 1
   fi
 
   if [ "$#" -eq 0 ]; then
-    # Launch or focus Termina without changing the active folder
+    # Launch or focus Selt without changing the active folder
     open -a "$APP_PATH"
     exit 0
   fi
@@ -224,7 +224,7 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
 else
   LINUX_BIN="$(resolve_linux_target || true)"
   if [ -z "$LINUX_BIN" ]; then
-    echo "Error: Termina executable not found (set TERMINA_BIN to the application executable)" >&2
+    echo "Error: Selt executable not found (set SELT_BIN to the application executable)" >&2
     exit 1
   fi
 

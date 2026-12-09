@@ -10,7 +10,7 @@ test("the project rail navigates exact same-name roots while native Attention st
   const original = await activeProject(page);
   const first = await savedPlanProject(page, projectRoot, runRoot, 1, [[]]);
   await writeFile(join(first.project.cwd, ".gitignore"), "/stages.jsonl\nnode_modules/\n");
-  await writeVerifyPackage(first.project.cwd, { test: "termina-verify-fixture fail" });
+  await writeVerifyPackage(first.project.cwd, { test: "selt-verify-fixture fail" });
   const second = await savedPlanProject(page, projectRoot, runRoot, 2, [[]]);
   expect(basename(first.project.cwd)).toBe(basename(second.project.cwd));
   expect(first.project.cwd).not.toBe(second.project.cwd);
@@ -61,20 +61,20 @@ test("the project rail navigates exact same-name roots while native Attention st
   await attentionPill.click();
   await expect(attention).toBeVisible();
   const beforeHeadingClick = await activeProject(page);
-  const identities = () => page.evaluate(async () => (await window.termina.getInstances())
+  const identities = () => page.evaluate(async () => (await window.selt.getInstances())
     .map(({ id, cwd, generation, projectId }) => ({ id, cwd, generation, projectId })));
   const beforeInstances = await identities();
   await heading.click();
   expect(await activeProject(page)).toEqual(beforeHeadingClick);
   expect(await identities()).toEqual(beforeInstances);
   await expect(select(second.project.id)).toHaveAttribute("aria-current", "page");
-  expect(await page.evaluate((id) => window.termina.runVerify(id), first.owners[0]!)).toEqual({ ok: true });
+  expect(await page.evaluate((id) => window.selt.runVerify(id), first.owners[0]!)).toEqual({ ok: true });
   await expect(row(first.project.id).locator(".project-attention")).toHaveText("1 attention");
   await expect(row(first.project.id).locator(".project-working")).toHaveText("0 working");
   await expect(row(second.project.id).locator(".project-attention")).toHaveText("0 attention");
   await expect(attentionPill.locator("#topbar-attention-count")).toHaveText("1");
   await expect(heading.locator(".attention-count")).toHaveText("1");
-  const overview = await page.evaluate(() => window.termina.getWorkOverview());
+  const overview = await page.evaluate(() => window.selt.getWorkOverview());
   expect(overview.items).toHaveLength(1);
   await expect(page.locator("#attention-list")).toContainText(first.project.cwd);
   await expect(select(second.project.id)).toHaveAttribute("aria-current", "page");
@@ -92,7 +92,7 @@ test("the project rail navigates exact same-name roots while native Attention st
   await expect(attention).toBeVisible();
   const item = overview.items[0]!;
   expect(item.terminalId).toBe(first.owners[0]);
-  const canonicalReport = await page.evaluate(({ terminalId, generation }) => window.termina.getVerifyReport(terminalId, generation), item);
+  const canonicalReport = await page.evaluate(({ terminalId, generation }) => window.selt.getVerifyReport(terminalId, generation), item);
   expect(canonicalReport).toContain("FAILED (exit code 7)");
   await page.locator(`#attention-list .attention-item[data-id="${item.id}"] .attention-inspect`).click();
   await expect.poll(() => activeProject(page).then((project) => project.id)).toBe(first.project.id);
@@ -103,12 +103,12 @@ test("the project rail navigates exact same-name roots while native Attention st
   await expect(page.locator(".checks-context")).toContainText(first.owners[0]!);
   await expect(select(first.project.id)).toHaveAttribute("aria-current", "page");
   await expect(rail.locator('.project-select[aria-current="page"]')).toHaveCount(1);
-  expect((await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === first.owners[0])?.cwd).toBe(first.project.cwd);
+  expect((await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === first.owners[0])?.cwd).toBe(first.project.cwd);
   expect(await readVerifyStages(first.project.cwd)).toHaveLength(1);
 
-  await writeVerifyPackage(first.project.cwd, { test: "termina-verify-fixture pass" });
-  expect(await page.evaluate((id) => window.termina.runVerify(id), first.owners[0]!)).toEqual({ ok: true });
-  await expect.poll(() => page.evaluate((id) => window.termina.getInstances()
+  await writeVerifyPackage(first.project.cwd, { test: "selt-verify-fixture pass" });
+  expect(await page.evaluate((id) => window.selt.runVerify(id), first.owners[0]!)).toEqual({ ok: true });
+  await expect.poll(() => page.evaluate((id) => window.selt.getInstances()
     .then((instances) => instances.find((instance) => instance.id === id)?.verify?.state), first.owners[0]!)).toBe("pass");
   await expect(row(first.project.id).locator(".project-attention")).toHaveText("0 attention");
   await expect(row(first.project.id).locator(".project-working")).toHaveText("0 working");
@@ -117,7 +117,7 @@ test("the project rail navigates exact same-name roots while native Attention st
   await expect(heading).toHaveAttribute("aria-label", "Attention across all projects: 0 recorded items");
   await expect(page.locator("#attention-list .attention-item")).toHaveCount(0);
   await expect(attention).not.toContainText("Idle is not proof of task completion or review.");
-  const resolved = await page.evaluate(() => window.termina.getWorkOverview());
+  const resolved = await page.evaluate(() => window.selt.getWorkOverview());
   expect(resolved.items).toEqual([]);
   expect(resolved.projects.find((project) => project.projectId === first.project.id)?.attentionCount).toBe(0);
   expect((await readVerifyStages(first.project.cwd)).map((stage) => stage.args)).toEqual([["fail"], ["pass"]]);

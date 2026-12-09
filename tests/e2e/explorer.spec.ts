@@ -490,7 +490,7 @@ test.describe("Explorer filter", () => {
 
     const other = join(runRoot, "filter-other");
     mkdirSync(other, { recursive: true });
-    await page.evaluate((dir) => window.termina.projectOpenPath(dir), other);
+    await page.evaluate((dir) => window.selt.projectOpenPath(dir), other);
     await expect(page.locator(".project-tab")).toHaveCount(2, { timeout: 10_000 });
     // A query from the previous project must not carry over.
     await expect(input).toHaveValue("");
@@ -503,7 +503,7 @@ test.describe("Explorer symlink safety (list-dir)", () => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
 
     // A target outside the project, plus three links: one inside, one out, one dead.
-    const outside = mkdtempSync(join(e2eTempDir(), "termina-outside-"));
+    const outside = mkdtempSync(join(e2eTempDir(), "selt-outside-"));
     writeFileSync(join(outside, "secret.ts"), "export const secret = true;\n");
     symlinkSync(join(projectRoot, "src", "index.ts"), join(projectRoot, "link-inside.ts"));
     symlinkSync(join(outside, "secret.ts"), join(projectRoot, "link-outside.ts"));
@@ -512,9 +512,9 @@ test.describe("Explorer symlink safety (list-dir)", () => {
     // Drive list-dir directly: this is the code path that decides visibility, and
     // it avoids depending on watcher timing for the assertion.
     const res = await page.evaluate(async (root) => {
-      const projects = await window.termina.projectList();
+      const projects = await window.selt.projectList();
       const active = projects.find((p) => p.active) ?? projects[0];
-      return window.termina.listDir({ projectId: active.id, workspaceId: active.workspaceId }, root);
+      return window.selt.listDir({ projectId: active.id, workspaceId: active.workspaceId }, root);
     }, projectRoot);
 
     const names = res.entries.map((e) => e.name).sort();
@@ -548,10 +548,10 @@ test.describe("Explorer symlink safety (list-dir)", () => {
     symlinkSync(join(projectRoot, "greeting.ts"), join(projectRoot, "link.ts"));
     symlinkSync(join(projectRoot, "greeting.ts"), join(projectRoot, "moved-link.ts"));
     const call = (method: "deleteEntry" | "renameEntry" | "pasteEntry", args: unknown[]) => page.evaluate(async ({ method, args }) => {
-      const projects = await window.termina.projectList();
+      const projects = await window.selt.projectList();
       const active = projects.find((p) => p.active) ?? projects[0];
       const owner = { projectId: active.id, workspaceId: active.workspaceId };
-      return (window.termina[method] as (...a: unknown[]) => Promise<{ ok: boolean; error?: string }>)(owner, ...args);
+      return (window.selt[method] as (...a: unknown[]) => Promise<{ ok: boolean; error?: string }>)(owner, ...args);
     }, { method, args });
     const isLink = (rel: string): boolean => {
       try {

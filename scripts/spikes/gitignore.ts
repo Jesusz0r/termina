@@ -82,7 +82,7 @@ export default async function run(log: (msg: string) => void) {
 
   // ---- watcher lifecycle ----
 
-  const stoppedWork = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "termina-gitignore-stop-")));
+  const stoppedWork = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "selt-gitignore-stop-")));
   writeFileSync(join(stoppedWork, "seed.txt"), "seed");
   const stoppedWatcher = new ProjectWatcher(stoppedWork);
   stoppedWatcher.start();
@@ -93,7 +93,7 @@ export default async function run(log: (msg: string) => void) {
 
   // ---- live watcher ----
 
-  const work = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "termina-gitignore-")));
+  const work = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "selt-gitignore-")));
   const watcher = new ProjectWatcher(work);
   const seen = new Set<string>();
   watcher.onChange = (change) => { seen.add(change.relPath); };

@@ -11,7 +11,7 @@ describe("Source Installer Invariants", () => {
     const roots: string[] = [];
 
     function temp(name: string) {
-      const root = mkdtempSync(join(tmpdir(), `termina-install-${name}-`));
+      const root = mkdtempSync(join(tmpdir(), `selt-install-${name}-`));
       roots.push(root);
       return root;
     }
@@ -35,8 +35,8 @@ describe("Source Installer Invariants", () => {
         writeFileSync(join(checkout, "pnpm-lock.yaml"), "{}\n");
         writeFileSync(join(checkout, "core", "Cargo.toml"), "[package]\nname='fixture'\nversion='0.0.0'\n");
       }
-      executable(join(bin, "node"), `printf 'node:%s:%s\\n' "$PWD" "$*" >> "$TERMINA_INSTALL_TEST_LOG"`);
-      executable(join(bin, "pnpm"), `printf 'pnpm:%s:%s:skip=%s\\n' "$PWD" "$*" "\${TERMINA_SKIP_CORE_BUILD-unset}" >> "$TERMINA_INSTALL_TEST_LOG"`);
+      executable(join(bin, "node"), `printf 'node:%s:%s\\n' "$PWD" "$*" >> "$SELT_INSTALL_TEST_LOG"`);
+      executable(join(bin, "pnpm"), `printf 'pnpm:%s:%s:skip=%s\\n' "$PWD" "$*" "\${SELT_SKIP_CORE_BUILD-unset}" >> "$SELT_INSTALL_TEST_LOG"`);
       if (cargo) executable(join(bin, "cargo"), ":");
       return { root, checkout, bin, log };
     }
@@ -47,16 +47,16 @@ describe("Source Installer Invariants", () => {
         env: {
           ...process.env,
           PATH: `${value.bin}:/usr/bin:/bin`,
-          TERMINA_INSTALL_TEST_LOG: value.log,
-          TERMINA_SKIP_CORE_BUILD: "1",
+          SELT_INSTALL_TEST_LOG: value.log,
+          SELT_SKIP_CORE_BUILD: "1",
         },
         encoding: "utf8",
       });
     }
 
     try {
-      expect(source).not.toMatch(/releases\/latest|termina-core-\$\{|curl[^\n]*-o[^\n]*termina-core/);
-      expect(source).toMatch(/unset TERMINA_SKIP_CORE_BUILD/);
+      expect(source).not.toMatch(/releases\/latest|selt-core-\$\{|curl[^\n]*-o[^\n]*selt-core/);
+      expect(source).toMatch(/unset SELT_SKIP_CORE_BUILD/);
 
       const good = fixture("good");
       const result = runFixture(good);
@@ -68,7 +68,7 @@ describe("Source Installer Invariants", () => {
       const missingRepo = fixture("missing-repo", { repo: false });
       const missingRepoResult = runFixture(missingRepo);
       expect(missingRepoResult.status).not.toBe(0);
-      expect(`${missingRepoResult.stdout}\n${missingRepoResult.stderr}`).toMatch(/checked-out Termina repository/i);
+      expect(`${missingRepoResult.stdout}\n${missingRepoResult.stderr}`).toMatch(/checked-out Selt repository/i);
 
       const missingCargo = fixture("missing-cargo", { cargo: false });
       const missingCargoResult = runFixture(missingCargo);
@@ -83,7 +83,7 @@ describe("Source Installer Invariants", () => {
         encoding: "utf8",
       });
       expect(pipedResult.status).not.toBe(0);
-      expect(`${pipedResult.stdout}\n${pipedResult.stderr}`).toMatch(/checked-out Termina repository/i);
+      expect(`${pipedResult.stdout}\n${pipedResult.stderr}`).toMatch(/checked-out Selt repository/i);
 
       const shaped = fixture("piped-shaped");
       const shapedPipeResult = spawnSync("sh", [], {
@@ -92,8 +92,8 @@ describe("Source Installer Invariants", () => {
         env: {
           ...process.env,
           PATH: `${shaped.bin}:/usr/bin:/bin`,
-          TERMINA_INSTALL_TEST_LOG: shaped.log,
-          TERMINA_SKIP_CORE_BUILD: "1",
+          SELT_INSTALL_TEST_LOG: shaped.log,
+          SELT_SKIP_CORE_BUILD: "1",
         },
         encoding: "utf8",
       });

@@ -14,7 +14,7 @@ function harness() {
   dom.document.body.append(button, outside);
   const getShells = vi.fn().mockResolvedValue([{ name: "zsh", path: "/bin/zsh" }, { name: "bash", path: "/bin/bash" }]);
   const events = new EventTarget();
-  vi.stubGlobal("window", Object.assign(events, { innerWidth: 1000, innerHeight: 720, termina: { getShells } }));
+  vi.stubGlobal("window", Object.assign(events, { innerWidth: 1000, innerHeight: 720, selt: { getShells } }));
   const onCreateAgent = vi.fn<() => Promise<{ ok: boolean; error?: string }>>().mockResolvedValue({ ok: true });
   const onOpenShell = vi.fn<(path: string) => Promise<{ ok: boolean; error?: string }>>().mockResolvedValue({ ok: true });
   const onOpenCli = vi.fn<(cli: string) => Promise<{ ok: boolean; error?: string }>>().mockResolvedValue({ ok: true });

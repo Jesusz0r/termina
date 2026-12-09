@@ -1,7 +1,7 @@
 /**
- * Manages installing the 'termina' command-line launcher into the user's PATH.
+ * Manages installing the 'selt' command-line launcher into the user's PATH.
  *
- * Links /usr/local/bin/termina -> <app>/Contents/Resources/bin/termina.
+ * Links /usr/local/bin/selt -> <app>/Contents/Resources/bin/selt.
  * Uses native macOS administrator authorization (osascript) when write
  * access to /usr/local/bin requires elevated privileges.
  */
@@ -15,7 +15,7 @@ import { quoteShellArg } from "../shared/terminal-control.ts";
 const execFileAsync = promisify(execFile);
 
 const CLI_TARGET_DIR = "/usr/local/bin";
-const CLI_TARGET_PATH = join(CLI_TARGET_DIR, "termina");
+const CLI_TARGET_PATH = join(CLI_TARGET_DIR, "selt");
 
 /**
  * Escape text for interpolation into an AppleScript double-quoted string
@@ -28,16 +28,16 @@ export function quoteAppleScriptString(text: string): string {
 
 export function getCliSourcePath(): string {
   if (app?.isPackaged && typeof process.resourcesPath === "string") {
-    return join(process.resourcesPath, "bin", "termina");
+    return join(process.resourcesPath, "bin", "selt");
   }
   const appPath = typeof app?.getAppPath === "function" ? app.getAppPath() : process.cwd();
-  const binSource = join(appPath, "bin", "termina");
+  const binSource = join(appPath, "bin", "selt");
   if (existsSync(binSource)) return binSource;
-  return join(appPath, "resources", "bin", "termina");
+  return join(appPath, "resources", "bin", "selt");
 }
 
 /**
- * Parse a folder or file argument passed via CLI (e.g. `termina .` or `termina /path/to/folder`).
+ * Parse a folder or file argument passed via CLI (e.g. `selt .` or `selt /path/to/folder`).
  * Ignores Electron switches and macOS process flags (e.g. -psn_..., --args).
  */
 export function parseTargetCwdFromArgv(
@@ -67,7 +67,7 @@ export function isCliCommandInstalled(): boolean {
     if (stat.isSymbolicLink()) {
       const link = readlinkSync(CLI_TARGET_PATH);
       const expected = getCliSourcePath();
-      return link === expected || link.endsWith("/bin/termina");
+      return link === expected || link.endsWith("/bin/selt");
     }
     return true;
   } catch {

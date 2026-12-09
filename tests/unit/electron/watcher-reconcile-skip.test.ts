@@ -15,7 +15,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 describe("Watcher reconcile unreadable directories", () => {
   it("skips an unreadable directory and still certifies the pass", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-watcher-reconcile-skip-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-watcher-reconcile-skip-"));
     mkdirSync(join(root, "noaccess"));
     writeFileSync(join(root, "ok.txt"), "hello");
     writeFileSync(join(root, "noaccess", "hidden.txt"), "shh");
@@ -51,7 +51,7 @@ describe("Watcher reconcile unreadable directories", () => {
   }, 30_000);
 
   it("still reports a directory that vanishes mid-scan as deleted", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-watcher-reconcile-enoent-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-watcher-reconcile-enoent-"));
     mkdirSync(join(root, "gone"));
     writeFileSync(join(root, "gone", "old.txt"), "bye");
     const fakeWatch = (..._args: any[]) => Object.assign(new EventEmitter(), { close() {} }) as any;

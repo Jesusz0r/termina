@@ -40,7 +40,7 @@ export type RetainedClaimRemovalTestHook = {
 
 
 export function retainedClaimName(runId: string): string {
-  return `.termina-retained-claim-${runId}.json`;
+  return `.selt-retained-claim-${runId}.json`;
 }
 
 

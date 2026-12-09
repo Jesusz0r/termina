@@ -1,4 +1,4 @@
-# Termina: replanteamiento terminal-first de UI, UX y Dev UX
+# Selt: replanteamiento terminal-first de UI, UX y Dev UX
 
 **Fecha:** 2026-10-08. **Base inspeccionada:** `feature/attention-workspace-overview`, commit `6e839c36`. **Estado:** auditoría del núcleo de interacción y seguimiento de implementación local. Las secciones 1–16 describen la base inspeccionada antes de cambios de producto y conservan sus hipótesis. La regla de entrada fue confirmada por el usuario; la simplificación de presentación autorizada posteriormente está implementada y verificada en la sección 20. Las demás recomendaciones no implican cambios de producto. Las secciones 17–19 registran el contrato de intervención, su integración con la entrada a proyectos y su verificación. La sección 20 registra la simplificación de presentación autorizada después: retirar Project work, unificar el destino de terminal y abrir herramientas bajo demanda. Este documento no acredita pruebas de usabilidad ni mejoras medidas.
 
@@ -62,7 +62,7 @@ Esta regla define el destino, no autoriza ejecutar trabajo, responder permisos, 
 
 | Contexto | Valor, fuente y confianza |
 |---|---|
-| Producto | Termina, desktop Electron con PTY real y Monaco. Observado en [package.json](../../package.json) y [AGENTS.md](../../AGENTS.md); alta. |
+| Producto | Selt, desktop Electron con PTY real y Monaco. Observado en [package.json](../../package.json) y [AGENTS.md](../../AGENTS.md); alta. |
 | Usuario principal | Desarrollador que trabaja principalmente en el TUI y consulta/edita archivos al lado. Proporcionado por el usuario y consistente con el manifiesto; alta para este usuario, adopción general desconocida. |
 | Problema central | Dar instrucciones y seguir trabajo sin reconstruir contexto de proyecto/sesión. Inferido de código y feedback; media/alta. |
 | Resultado deseado | Entrada directa a donde se puede continuar; revisión explícita cuando corresponde. Confirmado en conversación; alta. |
@@ -99,7 +99,7 @@ Se contrastaron [tests de Checks, sucesores del resumen](../../tests/e2e/checks.
 
 ## 3. Núcleo de producto y mapa
 
-En una frase: **Termina permite trabajar con un agente en una terminal real, con sus archivos al lado y herramientas para controlar trabajo paralelo y revisar resultados.**
+En una frase: **Selt permite trabajar con un agente en una terminal real, con sus archivos al lado y herramientas para controlar trabajo paralelo y revisar resultados.**
 
 ```text
 Entrar a proyecto → terminal que necesita intervención o última usada → escribir → ver archivos → revisar cuando corresponde
@@ -242,7 +242,7 @@ Overview → supervisión opcional, filtro local; no redefine navegación global
 ┌───────────────┬───────────────────────────────┬────────────────────────┐
 │ Projects      │ Agent 1   Upload task    + ▾  │ Files / editor         │
 │               ├───────────────────────────────┤                        │
-│ termina       │ Terminal real                 │ greeting.ts            │
+│ selt       │ Terminal real                 │ greeting.ts            │
 │ api           │                               │                        │
 │ docs          │ prompt → ejecución → respuesta│ código / diff          │
 │               │                               │                        │
@@ -280,7 +280,7 @@ Proyecto identifica el origen. Sesión/terminal identifica conversación y proce
 
 No fusionar proyecto con workspace para reducir labels: haría indistinguible source de candidato. No usar owner como worker. No convertir cada atención en tarea, ni crear un estado «reviewed» sólo porque existía en el mock. No proponer rewrite de entidades por elegancia de código.
 
-### Para quien desarrolla usando Termina
+### Para quien desarrolla usando Selt
 
 1. Entrada termina en TUI utilizable, no otro botón. Ready necesita selección autoritativa, no una clase CSS.
 2. Cambiar y volver conserva sesiones y borradores. `lastActivePane` sólo acredita memoria renderer; no selección exacta durable tras reinicio.

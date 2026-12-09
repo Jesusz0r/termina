@@ -34,20 +34,20 @@ describe("auth parent-directory fsync", () => {
   let store: typeof import("../../../agent-core/auth/store.ts");
 
   beforeAll(async () => {
-    process.env.TERMINA_CORE_TEST = "1";
-    root = mkdtempSync(join(tmpdir(), "termina-auth-fsync-"));
+    process.env.SELT_CORE_TEST = "1";
+    root = mkdtempSync(join(tmpdir(), "selt-auth-fsync-"));
     authFile = join(root, "auth.json");
-    process.env.TERMINA_AUTH_PATH = authFile;
+    process.env.SELT_AUTH_PATH = authFile;
     store = await import("../../../agent-core/auth/store.ts");
   });
 
   afterAll(() => {
-    delete process.env.TERMINA_AUTH_PATH;
+    delete process.env.SELT_AUTH_PATH;
     rmSync(root, { recursive: true, force: true });
   });
 
   beforeEach(() => {
-    process.env.TERMINA_AUTH_PATH = authFile;
+    process.env.SELT_AUTH_PATH = authFile;
     store.resetAuthCache();
     spy.openCalls.length = 0;
     spy.fsyncCalls = 0;

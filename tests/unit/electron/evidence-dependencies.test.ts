@@ -9,7 +9,7 @@ describe("undeclared-dependency specifier matrix (issue #190)", () => {
   let root = "";
 
   async function dependenciesOf(content: string, relPath = "index.ts"): Promise<{ status: string; undeclared: string[] }> {
-    root = await mkdtemp(join(tmpdir(), "termina-evidence-deps-"));
+    root = await mkdtemp(join(tmpdir(), "selt-evidence-deps-"));
     await writeFile(join(root, "package.json"), JSON.stringify({ dependencies: {} }));
     const store = {
       readBlob: async (_stateId: string, relPath: string): Promise<Buffer | null> =>

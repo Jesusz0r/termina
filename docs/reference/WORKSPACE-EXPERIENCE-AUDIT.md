@@ -1,10 +1,10 @@
-# Termina: product, UI/UX, and developer-experience audit
+# Selt: product, UI/UX, and developer-experience audit
 
 **Date:** 2026-10-02. **Target:** the current working tree, including its in-progress changes—not a released build. **Deliverable:** an evidence-backed audit and an isolated, interactive design study. Production behavior has not been changed.
 
 ## Executive judgment
 
-**Termina has a differentiated foundation, but the current experience is not yet the best way to supervise several projects and agents.** The terminal/editor pairing is valuable. Process ownership, snapshots, candidate comparisons, and incremental updates are substantive assets. The limiting factor is the human's ability to understand and safely direct concurrent work.
+**Selt has a differentiated foundation, but the current experience is not yet the best way to supervise several projects and agents.** The terminal/editor pairing is valuable. Process ownership, snapshots, candidate comparisons, and incremental updates are substantive assets. The limiting factor is the human's ability to understand and safely direct concurrent work.
 
 Today, users primarily navigate **projects → terminals → panels**. Their actual questions are **outcome → owner → work area → next decision → evidence**. The interface makes the user reconstruct those relationships. Adding more tabs, a terminal grid, or a larger Plan Board would expose more activity without necessarily making it manageable.
 
@@ -22,7 +22,7 @@ Evidence classifications below:
 - **Reproduced:** a specific isolated experiment or existing test exhibited the stated result.
 - **Design hypothesis:** a proposed improvement that needs user validation. No usability study, measured satisfaction score, or benchmark is invented.
 
-This is broad product coverage, **not an exhaustive security review, provider matrix, accessibility certification, platform certification, or line-by-line audit of the repository**. No real agent task or provider request was intentionally launched for the audit. Electron checks used the existing isolated fixtures with `TERMINA_CORE_TEST=1`.
+This is broad product coverage, **not an exhaustive security review, provider matrix, accessibility certification, platform certification, or line-by-line audit of the repository**. No real agent task or provider request was intentionally launched for the audit. Electron checks used the existing isolated fixtures with `SELT_CORE_TEST=1`.
 
 ## What to preserve
 
@@ -107,7 +107,7 @@ Manual Verify does not use the same sibling-idleness checks as automatic Verify.
 
 `detectTestFromPkg` extracts the script body and returns `sh -c <body>`, labeled `npm run test` (`electron/verify-detect.ts:37–55`). That is not npm's local executable lookup, lifecycle hooks, or injected script environment. The inspected Verify environment does not add the project-local executable directory.
 
-**Reproduction:** an isolated fixture declared `"test": "termina-audit-check"` and placed the executable only in `node_modules/.bin`. The canonical detector's command exited **127**, `sh: termina-audit-check: command not found`; `npm test` in the same fixture exited **0**. This proves the command-semantics mismatch in isolation, not the complete Electron/candidate path. The temporary fixture was removed.
+**Reproduction:** an isolated fixture declared `"test": "selt-audit-check"` and placed the executable only in `node_modules/.bin`. The canonical detector's command exited **127**, `sh: selt-audit-check: command not found`; `npm test` in the same fixture exited **0**. This proves the command-semantics mismatch in isolation, not the complete Electron/candidate path. The temporary fixture was removed.
 
 **Correct direction:** resolve the detector/executor contract at its owner and make the label truthful. Preserve immutable candidate evidence commands and shell semantics deliberately; do not merely relabel missing execution behavior or weaken tests.
 
@@ -295,8 +295,8 @@ Run the user exercise, failure matrix and realistic responsiveness measurements.
 | `pnpm run build` | Passed, including Rust core and macOS Swift helper. Vite reported the existing large-chunk warning; no warning thresholds were changed. |
 | `pnpm exec vitest run tests/unit/ui/activity-cue.test.ts tests/unit/ui/activity-tabs.test.ts tests/unit/electron/verify-detect.test.ts` | **36 tests passed** across three files. This does not reproduce or close the high-priority findings. |
 | Isolated canonical Verify-detector/local-binary experiment | Expected semantics mismatch reproduced: raw shell exit 127 versus npm exit 0; fixture cleaned up. |
-| `TERMINA_CORE_TEST=1 pnpm exec playwright test tests/e2e/multiproj.spec.ts tests/e2e/agent-activity.spec.ts --reporter=line` | **4 passed, 1 failed**, including the configured retry. The empty-project editor-collapse test failed at `tests/e2e/multiproj.spec.ts:64`: expected one `#right-pane.minimized`, received zero. The failure snapshot showed login guidance. Whether the layout or test expectation should change requires deciding onboarding occupancy; no production fix was attempted. |
-| `TERMINA_CORE_TEST=1 pnpm exec playwright test tests/e2e/resize.spec.ts --grep 'project tab clicks above the divider' --reporter=line` | **Failed**, including retry, at setup geometry `tests/e2e/resize.spec.ts:195`: expected divider x 120.5625, received 142. The explorer has a 140 px minimum (`src/styles.css:228`). This fails before the click behavior is exercised, so it does **not** prove tab clicks start a resize. |
+| `SELT_CORE_TEST=1 pnpm exec playwright test tests/e2e/multiproj.spec.ts tests/e2e/agent-activity.spec.ts --reporter=line` | **4 passed, 1 failed**, including the configured retry. The empty-project editor-collapse test failed at `tests/e2e/multiproj.spec.ts:64`: expected one `#right-pane.minimized`, received zero. The failure snapshot showed login guidance. Whether the layout or test expectation should change requires deciding onboarding occupancy; no production fix was attempted. |
+| `SELT_CORE_TEST=1 pnpm exec playwright test tests/e2e/resize.spec.ts --grep 'project tab clicks above the divider' --reporter=line` | **Failed**, including retry, at setup geometry `tests/e2e/resize.spec.ts:195`: expected divider x 120.5625, received 142. The explorer has a 140 px minimum (`src/styles.css:228`). This fails before the click behavior is exercised, so it does **not** prove tab clicks start a resize. |
 | `node --experimental-strip-types docs/mockups/workspace/verify.ts --screenshots` | **13 browser checks passed** on the final study. Exercises interaction/state flows, escaped input, dialogs/focus, keyboard search, no page-level horizontal overflow at 1512/1280/1024/768/390/320 px, basic light/high-contrast token rendering, and reduced motion. No browser/CSP errors or external requests. This is not full accessibility certification or proof of production concurrency. |
 
 An earlier package-script E2E invocation unexpectedly selected the broader suite and returned failure. Its retained failed IDs mapped to the same collapse and resize tests; the targeted commands above supplied diagnostic evidence. No full-suite-green claim is made.

@@ -25,17 +25,17 @@ describe("Agent Core Auth Atomic Writes & Security", () => {
   let modifyProvider: any;
 
   beforeAll(async () => {
-    process.env.TERMINA_CORE_TEST = "1";
-    root = mkdtempSync(join(tmpdir(), "termina-auth-write-"));
+    process.env.SELT_CORE_TEST = "1";
+    root = mkdtempSync(join(tmpdir(), "selt-auth-write-"));
     authPath = join(root, "auth.json");
     authModule = pathToFileURL(resolve("agent-core/auth.ts")).href;
-    process.env.TERMINA_AUTH_PATH = authPath;
+    process.env.SELT_AUTH_PATH = authPath;
     const mod = await import(authModule);
     modifyProvider = mod.modifyProvider;
   });
 
   afterAll(() => {
-    delete process.env.TERMINA_AUTH_PATH;
+    delete process.env.SELT_AUTH_PATH;
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -59,7 +59,7 @@ describe("Agent Core Auth Atomic Writes & Security", () => {
   }
 
   beforeEach(() => {
-    process.env.TERMINA_AUTH_PATH = authPath;
+    process.env.SELT_AUTH_PATH = authPath;
     resetAuth();
   });
 
@@ -93,7 +93,7 @@ describe("Agent Core Auth Atomic Writes & Security", () => {
     mkdirSync(outsideDir);
     symlinkSync(outsideDir, alias, "dir");
     const aliasedAuth = join(alias, "auth.json");
-    process.env.TERMINA_AUTH_PATH = aliasedAuth;
+    process.env.SELT_AUTH_PATH = aliasedAuth;
 
     expect(() => modifyProvider("anthropic", () => ({ type: "api_key", key: "must-not-write" }))).toThrow(
       /auth|parent|directory|symlink|path/i,
@@ -107,7 +107,7 @@ describe("Agent Core Auth Atomic Writes & Security", () => {
     mkdirSync(parent);
     const path = join(parent, "auth.json");
     writeFileSync(path, "{}\n", { mode: 0o600 });
-    process.env.TERMINA_AUTH_PATH = path;
+    process.env.SELT_AUTH_PATH = path;
 
     expect(() =>
       modifyProvider("anthropic", () => {
@@ -140,11 +140,11 @@ describe("Agent Core Auth Atomic Writes & Security", () => {
     const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "-e", childCode], {
       env: {
         ...process.env,
-        TERMINA_CORE_TEST: "1",
-        TERMINA_AUTH_PATH: join(parent, "auth.json"),
-        TERMINA_AUTH_WRITE_PAUSE: "after-temp",
-        TERMINA_AUTH_WRITE_PAUSED: marker,
-        TERMINA_AUTH_WRITE_RESUME: resume,
+        SELT_CORE_TEST: "1",
+        SELT_AUTH_PATH: join(parent, "auth.json"),
+        SELT_AUTH_WRITE_PAUSE: "after-temp",
+        SELT_AUTH_WRITE_PAUSED: marker,
+        SELT_AUTH_WRITE_RESUME: resume,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -191,13 +191,13 @@ describe("Agent Core Auth Atomic Writes & Security", () => {
     const first = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "-e", childCode], {
       env: {
         ...process.env,
-        TERMINA_CORE_TEST: "1",
-        TERMINA_AUTH_PATH: authPath,
+        SELT_CORE_TEST: "1",
+        SELT_AUTH_PATH: authPath,
         PROVIDER: "anthropic",
         KEY: "concurrent-a",
-        TERMINA_AUTH_WRITE_PAUSE: "after-temp",
-        TERMINA_AUTH_WRITE_PAUSED: marker,
-        TERMINA_AUTH_WRITE_RESUME: resume,
+        SELT_AUTH_WRITE_PAUSE: "after-temp",
+        SELT_AUTH_WRITE_PAUSED: marker,
+        SELT_AUTH_WRITE_RESUME: resume,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -207,7 +207,7 @@ describe("Agent Core Auth Atomic Writes & Security", () => {
     waitFor(() => existsSync(marker), "first concurrent writer did not reach its temp pause");
 
     const second = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "-e", childCode], {
-      env: { ...process.env, TERMINA_CORE_TEST: "1", TERMINA_AUTH_PATH: authPath, PROVIDER: "openai", KEY: "concurrent-b" },
+      env: { ...process.env, SELT_CORE_TEST: "1", SELT_AUTH_PATH: authPath, PROVIDER: "openai", KEY: "concurrent-b" },
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -244,11 +244,11 @@ describe("Agent Core Auth Atomic Writes & Security", () => {
     const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "-e", childCode], {
       env: {
         ...process.env,
-        TERMINA_CORE_TEST: "1",
-        TERMINA_AUTH_PATH: authPath,
-        TERMINA_AUTH_WRITE_PAUSE: "after-temp",
-        TERMINA_AUTH_WRITE_PAUSED: marker,
-        TERMINA_AUTH_WRITE_RESUME: resume,
+        SELT_CORE_TEST: "1",
+        SELT_AUTH_PATH: authPath,
+        SELT_AUTH_WRITE_PAUSE: "after-temp",
+        SELT_AUTH_WRITE_PAUSED: marker,
+        SELT_AUTH_WRITE_RESUME: resume,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -274,7 +274,7 @@ describe("Agent Core Auth Atomic Writes & Security", () => {
       const { modifyProvider } = await import(${JSON.stringify(authModule)});
       modifyProvider("anthropic", () => ({ type: "api_key", key: "crash-secret" }));
     `], {
-      env: { ...process.env, TERMINA_CORE_TEST: "1", TERMINA_AUTH_PATH: authPath, TERMINA_AUTH_WRITE_CRASH: "after-fsync" },
+      env: { ...process.env, SELT_CORE_TEST: "1", SELT_AUTH_PATH: authPath, SELT_AUTH_WRITE_CRASH: "after-fsync" },
       encoding: "utf8",
     });
 

@@ -7,9 +7,9 @@ import { readVerifyStages, writeVerifyPackage } from "../fixtures/verify-package
 import { mockLifecycleDialogs } from "./lifecycle-dialog.ts";
 
 const scripts = {
-  pretest: "termina-verify-fixture pre",
-  test: 'termina-verify-fixture "two words" && termina-verify-fixture main',
-  posttest: "termina-verify-fixture post",
+  pretest: "selt-verify-fixture pre",
+  test: 'selt-verify-fixture "two words" && selt-verify-fixture main',
+  posttest: "selt-verify-fixture post",
 };
 
 const test = base.extend({
@@ -27,7 +27,7 @@ const test = base.extend({
 });
 
 async function verifyInfo(page: Page, terminalId: string) {
-  return page.evaluate(async (id) => (await window.termina.getInstances()).find((instance) => instance.id === id)?.verify, terminalId);
+  return page.evaluate(async (id) => (await window.selt.getInstances()).find((instance) => instance.id === id)?.verify, terminalId);
 }
 
 async function verifyContext(runRoot: string, terminalId: string): Promise<string> {
@@ -44,7 +44,7 @@ test("a new terminal cannot inherit an unrelated prior green context", async ({ 
 
 test("Verify executes npm lifecycle stages and requires reverify after a source edit", async ({ page, projectRoot, runRoot }) => {
   await expect(page.locator("#splash")).toBeHidden();
-  expect(await page.evaluate(() => window.termina.detectTest("term-1"))).toEqual({ command: "npm", args: ["run", "test"], label: "npm run test" });
+  expect(await page.evaluate(() => window.selt.detectTest("term-1"))).toEqual({ command: "npm", args: ["run", "test"], label: "npm run test" });
   const button = page.locator("#btn-verify");
   await expect(button).toBeEnabled();
   await expect(button).toHaveAttribute("title", "Run npm run test");
@@ -79,7 +79,7 @@ test("Verify executes npm lifecycle stages and requires reverify after a source 
   await expect.poll(() => verifyContext(runRoot, "term-1")).toContain("**Status:** ⚠️ OUTDATED");
   expect(await verifyContext(runRoot, "term-1")).toContain("**Historical execution:** ✅ PASSED (exit code 0)");
 
-  expect(await page.evaluate(() => window.termina.runVerify("term-1"))).toEqual({ ok: true });
+  expect(await page.evaluate(() => window.selt.runVerify("term-1"))).toEqual({ ok: true });
   await expect.poll(async () => (await verifyInfo(page, "term-1"))?.state).toBe("pass");
   const updated = (await verifyInfo(page, "term-1"))!;
   expect(updated.source?.tree).not.toBe(verdict.source?.tree);
@@ -91,8 +91,8 @@ test("Verify executes npm lifecycle stages and requires reverify after a source 
 for (const writer of ["editor save", "shell command"] as const) {
   test(`a real ${writer} invalidates a passing check and Attention opens its unchanged history`, async ({ page, projectRoot, electronApp }) => {
     await expect(page.locator("#splash")).toBeHidden();
-    const project = (await page.evaluate(() => window.termina.projectList())).find((entry) => entry.active)!;
-    expect(await page.evaluate(() => window.termina.runVerify("term-1"))).toEqual({ ok: true });
+    const project = (await page.evaluate(() => window.selt.projectList())).find((entry) => entry.active)!;
+    expect(await page.evaluate(() => window.selt.runVerify("term-1"))).toEqual({ ok: true });
     await expect.poll(async () => (await verifyInfo(page, "term-1"))?.state).toBe("pass");
     const previous = (await verifyInfo(page, "term-1"))!;
     const path = join(projectRoot, "greeting.ts");
@@ -113,22 +113,22 @@ for (const writer of ["editor save", "shell command"] as const) {
       expect(await readFile(path, "utf8")).toBe(content);
       await expect(page.locator(".editor-tab").filter({ hasText: "greeting.ts" }).locator(".tab-dirty")).toBeHidden();
     } else {
-      const shell = await page.evaluate(() => window.termina.createTerminal({ type: "shell", shell: "/bin/bash" }));
+      const shell = await page.evaluate(() => window.selt.createTerminal({ type: "shell", shell: "/bin/bash" }));
       expect(shell).toMatchObject({ ok: true });
-      await page.evaluate(({ id, command }) => window.termina.writeTerminal(id, command), {
+      await page.evaluate(({ id, command }) => window.selt.writeTerminal(id, command), {
         id: shell.id!, command: `printf '%s\\n' 'export const greeting = "shell command mutation";' > greeting.ts\r`,
       });
       await expect.poll(() => readFile(path, "utf8")).toBe(content);
-      const instance = (await page.evaluate(() => window.termina.getInstances())).find((entry) => entry.id === shell.id)!;
+      const instance = (await page.evaluate(() => window.selt.getInstances())).find((entry) => entry.id === shell.id)!;
       await mockLifecycleDialogs(electronApp, 0);
-      expect(await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), instance)).toEqual({ ok: true });
-      await expect.poll(() => page.evaluate((id) => window.termina.getInstances().then((instances) => instances.some((entry) => entry.id === id)), shell.id!)).toBe(false);
+      expect(await page.evaluate(({ id, generation }) => window.selt.closeTerminal(id, generation), instance)).toEqual({ ok: true });
+      await expect.poll(() => page.evaluate((id) => window.selt.getInstances().then((instances) => instances.some((entry) => entry.id === id)), shell.id!)).toBe(false);
     }
     await expect.poll(async () => (await verifyInfo(page, "term-1"))?.state).toBe("stale");
     const stale = (await verifyInfo(page, "term-1"))!;
     expect(stale.source).toEqual(previous.source);
     expect(stale.result).toEqual(previous.result);
-    const item = (await page.evaluate(() => window.termina.getWorkOverview())).items.find((entry) => entry.projectId === project.id && entry.reason === "verify-stale")!;
+    const item = (await page.evaluate(() => window.selt.getWorkOverview())).items.find((entry) => entry.projectId === project.id && entry.reason === "verify-stale")!;
     expect(item).toMatchObject({ terminalId: "term-1", action: { kind: "evidence", terminalId: "term-1" } });
     await expect(page.locator("#project-bar #attention-view")).toBeVisible();
     await expect(page.locator("#attention-heading")).toContainText("Attention");
@@ -137,7 +137,7 @@ for (const writer of ["editor save", "shell command"] as const) {
     await expect(page.locator(".checks-report")).toContainText("**Historical execution:** ✅ PASSED (exit code 0)");
     await expect(page.locator(".checks-report")).not.toContainText("**Status:** ✅ PASSED");
     expect(await readVerifyStages(projectRoot)).toHaveLength(4);
-    expect(await page.evaluate(() => window.termina.runVerify("term-1"))).toEqual({ ok: true });
+    expect(await page.evaluate(() => window.selt.runVerify("term-1"))).toEqual({ ok: true });
     await expect.poll(async () => (await verifyInfo(page, "term-1"))?.state).toBe("pass");
     expect((await verifyInfo(page, "term-1"))?.source?.tree).not.toBe(previous.source?.tree);
     expect(await readVerifyStages(projectRoot)).toHaveLength(8);
@@ -147,8 +147,8 @@ for (const writer of ["editor save", "shell command"] as const) {
 for (const failingStage of ["pretest", "test", "posttest"] as const) {
   test(`Verify reports a failing ${failingStage} instead of announcing green`, async ({ page, projectRoot, runRoot }) => {
     await expect(page.locator("#splash")).toBeHidden();
-    await writeVerifyPackage(projectRoot, { ...scripts, [failingStage]: "termina-verify-fixture fail" });
-    expect(await page.evaluate(() => window.termina.runVerify("term-1"))).toEqual({ ok: true });
+    await writeVerifyPackage(projectRoot, { ...scripts, [failingStage]: "selt-verify-fixture fail" });
+    expect(await page.evaluate(() => window.selt.runVerify("term-1"))).toEqual({ ok: true });
     await expect.poll(async () => (await verifyInfo(page, "term-1"))?.state).toBe("fail");
     await expect(page.locator("#verify-badge")).toHaveClass(/state-fail/);
     const expected = failingStage === "pretest" ? ["pretest"] : failingStage === "test" ? ["pretest", "test"] : ["pretest", "test", "test", "posttest"];
@@ -161,20 +161,20 @@ for (const failingStage of ["pretest", "test", "posttest"] as const) {
 test("background-terminal Verify uses its owner's project without changing the active project", async ({ page, projectRoot, runRoot }) => {
   await expect(page.locator("#splash")).toBeHidden();
   const otherRoot = join(runRoot, "other verify project");
-  await writeVerifyPackage(otherRoot, { "test:other": "termina-verify-fixture other-project" });
-  await page.evaluate((root) => window.termina.projectOpenPath(root), otherRoot);
+  await writeVerifyPackage(otherRoot, { "test:other": "selt-verify-fixture other-project" });
+  await page.evaluate((root) => window.selt.projectOpenPath(root), otherRoot);
   await expect(page.locator(".project-tab.active .tab-name")).toHaveText("other verify project");
-  const otherProject = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
+  const otherProject = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
   expect(otherProject).toBeTruthy();
-  expect(await page.evaluate(() => window.termina.detectTest("term-1"))).toMatchObject({ command: "npm", label: "npm run test" });
-  expect(await page.evaluate(() => window.termina.runVerify("term-1"))).toEqual({ ok: true });
+  expect(await page.evaluate(() => window.selt.detectTest("term-1"))).toMatchObject({ command: "npm", label: "npm run test" });
+  expect(await page.evaluate(() => window.selt.runVerify("term-1"))).toEqual({ ok: true });
   await expect.poll(async () => (await verifyInfo(page, "term-1"))?.state).toBe("pass");
   expect((await verifyInfo(page, "term-1"))?.command).toBe("npm run test");
   const stages = await readVerifyStages(projectRoot);
   expect(stages.map((stage) => stage.args)).toEqual([["pre"], ["two words"], ["main"], ["post"]]);
   expect(stages.every((stage) => stage.cwd === realpathSync(projectRoot))).toBe(true);
   expect(await access(join(otherRoot, "stages.jsonl")).then(() => true, () => false)).toBe(false);
-  expect((await page.evaluate(() => window.termina.projectList())).find((project) => project.active)?.id).toBe(otherProject.id);
+  expect((await page.evaluate(() => window.selt.projectList())).find((project) => project.active)?.id).toBe(otherProject.id);
   await expect(page.locator(".project-tab.active .tab-name")).toHaveText("other verify project");
   await expect.poll(() => verifyContext(runRoot, "term-1")).toContain("✅ PASSED (exit code 0)");
 });
@@ -195,9 +195,9 @@ const { setTimeout: delay } = require("node:timers/promises");
   }
 })().catch((error) => { console.error(error); process.exitCode = 9; });
 `);
-  await writeVerifyPackage(projectRoot, { ...scripts, test: "node verify-gate.cjs && termina-verify-fixture main" });
+  await writeVerifyPackage(projectRoot, { ...scripts, test: "node verify-gate.cjs && selt-verify-fixture main" });
   try {
-    expect(await page.evaluate(() => window.termina.runVerify("term-1"))).toEqual({ ok: true });
+    expect(await page.evaluate(() => window.selt.runVerify("term-1"))).toEqual({ ok: true });
     await expect.poll(() => access(ready).then(() => true, () => false)).toBe(true);
     const running = (await verifyInfo(page, "term-1"))!;
     expect(running.state).toBe("running");
@@ -211,7 +211,7 @@ const { setTimeout: delay } = require("node:timers/promises");
     await expect(page.locator("#verify-badge")).toHaveClass(/state-stale/);
     await expect.poll(() => verifyContext(runRoot, "term-1")).toContain("**Status:** ⚠️ OUTDATED");
 
-    expect(await page.evaluate(() => window.termina.runVerify("term-1"))).toEqual({ ok: true });
+    expect(await page.evaluate(() => window.selt.runVerify("term-1"))).toEqual({ ok: true });
     await expect.poll(async () => (await verifyInfo(page, "term-1"))?.state).toBe("pass");
     expect((await verifyInfo(page, "term-1"))?.source?.tree).not.toBe(stale.source?.tree);
   } finally {
@@ -221,20 +221,20 @@ const { setTimeout: delay } = require("node:timers/promises");
 
 test("closing and reopening a project restores stale history rather than a current pass", async ({ page, projectRoot, runRoot }) => {
   await expect(page.locator("#splash")).toBeHidden();
-  const originalProject = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
-  expect(await page.evaluate(() => window.termina.runVerify("term-1"))).toEqual({ ok: true });
+  const originalProject = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
+  expect(await page.evaluate(() => window.selt.runVerify("term-1"))).toEqual({ ok: true });
   await expect.poll(async () => (await verifyInfo(page, "term-1"))?.state).toBe("pass");
   const verdict = (await verifyInfo(page, "term-1"))!;
   const otherRoot = join(runRoot, "restoration-other-project");
   await mkdir(otherRoot);
-  await page.evaluate((root) => window.termina.projectOpenPath(root), otherRoot);
-  expect(await page.evaluate((id) => window.termina.projectClose(id), originalProject.id)).toEqual({ ok: true });
-  expect((await page.evaluate(() => window.termina.projectList())).some((project) => project.id === originalProject.id)).toBe(false);
-  expect((await page.evaluate(() => window.termina.getInstances())).some((instance) => instance.projectId === originalProject.id)).toBe(false);
+  await page.evaluate((root) => window.selt.projectOpenPath(root), otherRoot);
+  expect(await page.evaluate((id) => window.selt.projectClose(id), originalProject.id)).toEqual({ ok: true });
+  expect((await page.evaluate(() => window.selt.projectList())).some((project) => project.id === originalProject.id)).toBe(false);
+  expect((await page.evaluate(() => window.selt.getInstances())).some((instance) => instance.projectId === originalProject.id)).toBe(false);
 
-  await page.evaluate((root) => window.termina.projectOpenPath(root), projectRoot);
-  const restoredProject = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
-  const restored = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.projectId === restoredProject.id && instance.type === "agent")!;
+  await page.evaluate((root) => window.selt.projectOpenPath(root), projectRoot);
+  const restoredProject = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
+  const restored = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.projectId === restoredProject.id && instance.type === "agent")!;
   expect(restored).toBeTruthy();
   expect(restored.verify?.state).toBe("stale");
   expect(restored.verify?.source).toEqual(verdict.source);
@@ -244,7 +244,7 @@ test("closing and reopening a project restores stale history rather than a curre
   await expect.poll(() => verifyContext(runRoot, restored.id)).toContain("**Status:** ⚠️ OUTDATED");
   expect(await verifyContext(runRoot, restored.id)).toContain('"event":"posttest"');
 
-  expect(await page.evaluate((id) => window.termina.runVerify(id), restored.id)).toEqual({ ok: true });
+  expect(await page.evaluate((id) => window.selt.runVerify(id), restored.id)).toEqual({ ok: true });
   await expect.poll(async () => (await verifyInfo(page, restored.id))?.state).toBe("pass");
   expect((await verifyInfo(page, restored.id))?.result!.startedAt).toBeGreaterThan(verdict.result!.finishedAt);
 });

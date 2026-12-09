@@ -6,7 +6,7 @@
  * the project tabs under them. Every platform keeps the default title bar.
  *
  * Create/show options and the clipboard-only permission surface live here
- * so TerminaApp does not grow a second window manager.
+ * so SeltApp does not grow a second window manager.
  */
 import type { ThemeId } from "../shared/types.js";
 
@@ -48,7 +48,7 @@ export function appWindowOptions(input: AppWindowOptionsInput): AppWindowOptions
     height: 900,
     minWidth: 960,
     minHeight: 600,
-    title: "Termina",
+    title: "Selt",
     backgroundColor: APP_WINDOW_BACKGROUNDS[input.theme],
     ...(input.hidden ? { show: false } : {}),
     webPreferences: {

@@ -14,7 +14,7 @@ const pending: Array<{ pattern: string; resolve: (value: unknown) => void }> = [
 beforeAll(async () => {
   fake = installFakeDom();
   (globalThis as { window?: unknown }).window = {
-    termina: {
+    selt: {
       searchContent: (pattern: string) => new Promise((resolve) => {
         pending.push({ pattern, resolve });
       }),

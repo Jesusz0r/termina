@@ -501,7 +501,7 @@ export class WorldlinesView {
     ).then(async (r) => {
       if (!r.confirmed) return;
       try {
-        const res = await window.termina.challengeCandidate(comparisonId, "A", profile);
+        const res = await window.selt.challengeCandidate(comparisonId, "A", profile);
         if (!res.ok) toast(`challenge failed: ${res.error ?? "unknown error"}`, "warning");
       } catch (err) {
         toast(`challenge failed: ${(err as Error).message}`, "warning");
@@ -511,7 +511,7 @@ export class WorldlinesView {
 
   private async evidence(comparisonId: string): Promise<void> {
     try {
-      const res = await window.termina.runEvidence(comparisonId);
+      const res = await window.selt.runEvidence(comparisonId);
       if (!res.ok) toast(`evidence failed: ${res.error ?? "unknown error"}`, "warning");
     } catch (err) {
       toast(`evidence failed: ${(err as Error).message}`, "warning");
@@ -534,7 +534,7 @@ export class WorldlinesView {
   private async runPromote(comparisonId: string, label: "A" | "B", force: boolean): Promise<void> {
     let res;
     try {
-      res = await window.termina.promoteWorldline(comparisonId, label, force);
+      res = await window.selt.promoteWorldline(comparisonId, label, force);
     } catch (err) {
       toast(`promotion failed: ${(err as Error).message}`, "warning");
       return;
@@ -555,7 +555,7 @@ export class WorldlinesView {
     try {
       let terminalId = card.summary.terminalId;
       if (!terminalId || !this.handlers.isLiveTerminal(terminalId)) {
-        const opened = await window.termina.openWorldlineTerminal(comparisonId, label);
+        const opened = await window.selt.openWorldlineTerminal(comparisonId, label);
         if (!opened.ok || !opened.terminalId) {
           toast(opened.error ?? "open the candidate terminal before Verify", "warning");
           return;
@@ -563,7 +563,7 @@ export class WorldlinesView {
         terminalId = opened.terminalId;
         this.handlers.onOpenTerminal(terminalId);
       }
-      const res = await window.termina.runVerify(terminalId);
+      const res = await window.selt.runVerify(terminalId);
       if (!res.ok) toast(res.error ?? "verify failed to start", "warning");
     } catch (err) {
       toast(`verify failed to start: ${(err as Error).message}`, "warning");
@@ -572,7 +572,7 @@ export class WorldlinesView {
 
   private async export(comparisonId: string, label: "A" | "B"): Promise<void> {
     try {
-      const res = await window.termina.exportWorldline(comparisonId, label);
+      const res = await window.selt.exportWorldline(comparisonId, label);
       if (!res.ok) toast(res.error ?? "export failed", "warning");
       else this.recordExportPath(comparisonId, label, res.path);
     } catch (err) {
@@ -606,7 +606,7 @@ export class WorldlinesView {
       return;
     }
     try {
-      const res = await window.termina.openWorldlineTerminal(comparisonId, label);
+      const res = await window.selt.openWorldlineTerminal(comparisonId, label);
       if (!res.ok) toast(res.error ?? "could not reopen the candidate", "warning");
       else if (res.terminalId) this.handlers.onOpenTerminal(res.terminalId);
     } catch (err) {
@@ -617,7 +617,7 @@ export class WorldlinesView {
   private confirmDiscard(comparisonId: string): void {
     void showConfirm("Discard worldline", `Remove comparison ${comparisonId} and every app-owned candidate resource?`).then((r) => {
       if (!r.confirmed) return;
-      void window.termina.discardWorldline(comparisonId).then((res) => {
+      void window.selt.discardWorldline(comparisonId).then((res) => {
         if (!res.ok) toast(res.error ?? "discard failed", "warning");
       }).catch((err) => toast(`discard failed: ${(err as Error).message}`, "warning"));
     });
@@ -669,7 +669,7 @@ export class WorldlinesView {
     const card = this.pairs.get(comparisonId)?.cards.get(label);
     if (!card) return { ok: false, error: "the candidate is gone" };
     try {
-      return await window.termina.getWorldlineDetails(comparisonId, label);
+      return await window.selt.getWorldlineDetails(comparisonId, label);
     } catch (err) {
       return { ok: false, error: (err as Error).message };
     }

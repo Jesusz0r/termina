@@ -107,8 +107,8 @@ export function isAuthHttpFailure(message: string): boolean {
 
 
 function authHttpTimeoutMs(): number {
-  if (process.env.TERMINA_CORE_TEST === "1") {
-    const raw = process.env.TERMINA_TEST_AUTH_HTTP_TIMEOUT_MS?.trim();
+  if (process.env.SELT_CORE_TEST === "1") {
+    const raw = process.env.SELT_TEST_AUTH_HTTP_TIMEOUT_MS?.trim();
     const parsed = raw ? Number(raw) : Number.NaN;
     if (Number.isSafeInteger(parsed) && parsed > 0) return parsed;
   }

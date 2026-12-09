@@ -87,9 +87,9 @@ impl RepoHarness {
             &source,
             &[
                 "-c",
-                "user.email=dev@termina.local",
+                "user.email=dev@selt.local",
                 "-c",
-                "user.name=termina",
+                "user.name=selt",
                 "commit",
                 "-m",
                 "keep",
@@ -231,9 +231,9 @@ fn committed_non_utf8_fails_repo_diff() {
         &harness.source,
         &[
             "-c",
-            "user.email=dev@termina.local",
+            "user.email=dev@selt.local",
             "-c",
-            "user.name=termina",
+            "user.name=selt",
             "commit",
             "-m",
             "non-utf8",

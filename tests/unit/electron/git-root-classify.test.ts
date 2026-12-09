@@ -40,21 +40,21 @@ describe("classifyOpenedGitRoot (refs #259)", () => {
   });
 
   it("treats a thrown core/protocol error as unreadable, not as not-a-repo", async () => {
-    const dir = await tempDir("termina-git-throw-");
+    const dir = await tempDir("selt-git-throw-");
     mocks.gitTopLevel.mockRejectedValue(new Error("snapshot core request timed out"));
     await expect(classifyOpenedGitRoot(dir)).resolves.toEqual({ ok: false, reason: GIT_UNREADABLE_REASON });
     expect(GIT_UNREADABLE_REASON).not.toBe(GIT_NOT_A_REPO_REASON);
   });
 
   it("treats a null top-level with no .git marker as not-a-repo", async () => {
-    const dir = await tempDir("termina-git-none-");
+    const dir = await tempDir("selt-git-none-");
     mocks.gitTopLevel.mockResolvedValue(null);
     expect(await gitDirLooksPresent(dir)).toBe(false);
     await expect(classifyOpenedGitRoot(dir)).resolves.toEqual({ ok: false, reason: GIT_NOT_A_REPO_REASON });
   });
 
   it("treats a null top-level with a local .git directory as unreadable", async () => {
-    const dir = await tempDir("termina-git-dir-");
+    const dir = await tempDir("selt-git-dir-");
     await mkdir(join(dir, ".git"));
     mocks.gitTopLevel.mockResolvedValue(null);
     expect(await gitDirLooksPresent(dir)).toBe(true);
@@ -62,14 +62,14 @@ describe("classifyOpenedGitRoot (refs #259)", () => {
   });
 
   it("treats a null top-level with a .git file (worktree) as unreadable", async () => {
-    const dir = await tempDir("termina-git-file-");
+    const dir = await tempDir("selt-git-file-");
     await writeFile(join(dir, ".git"), "gitdir: /elsewhere\n");
     mocks.gitTopLevel.mockResolvedValue(null);
     await expect(classifyOpenedGitRoot(dir)).resolves.toEqual({ ok: false, reason: GIT_UNREADABLE_REASON });
   });
 
   it("walks ancestors for a .git marker when core returns null", async () => {
-    const repo = await tempDir("termina-git-parent-");
+    const repo = await tempDir("selt-git-parent-");
     await mkdir(join(repo, ".git"));
     const nested = join(repo, "src", "app");
     await mkdir(nested, { recursive: true });
@@ -81,7 +81,7 @@ describe("classifyOpenedGitRoot (refs #259)", () => {
 
 describe("worldlinePreflight git mapping (refs #259)", () => {
   it("does not collapse a core throw to not-a-repo", async () => {
-    const dir = await tempDir("termina-preflight-throw-");
+    const dir = await tempDir("selt-preflight-throw-");
     mocks.gitTopLevel.mockRejectedValue(new Error("snapshot core is disposed"));
     const result = await worldlinePreflight({ storePromise: Promise.resolve(null), worldsRoot: dir, primaryRoot: dir });
     expect(result.reasons).toContain(GIT_UNREADABLE_REASON);
@@ -89,7 +89,7 @@ describe("worldlinePreflight git mapping (refs #259)", () => {
   });
 
   it("reports not-a-repo only when core returns null and no .git is present", async () => {
-    const dir = await tempDir("termina-preflight-none-");
+    const dir = await tempDir("selt-preflight-none-");
     mocks.gitTopLevel.mockResolvedValue(null);
     const result = await worldlinePreflight({ storePromise: Promise.resolve(null), worldsRoot: dir, primaryRoot: dir });
     expect(result.reasons).toContain(GIT_NOT_A_REPO_REASON);

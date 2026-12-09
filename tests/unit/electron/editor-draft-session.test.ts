@@ -9,7 +9,7 @@ const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map((path) => rm(path, { recursive: true, force: true }))); });
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), "termina-draft-session-"));
+  const root = await mkdtemp(join(tmpdir(), "selt-draft-session-"));
   roots.push(root);
   const store = new EditorDraftStore(join(root, "copies"));
   const session = new EditorDraftSession(store);

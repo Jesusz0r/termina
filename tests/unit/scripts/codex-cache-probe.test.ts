@@ -21,7 +21,7 @@ describe("bounded OpenAI cache parity experiment", () => {
     const path = fileURLToPath(new URL("../../../scripts/codex-cache-probe.ts", import.meta.url));
     const stdout = execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", path], {
       encoding: "utf8", timeout: 5000,
-      env: { PATH: process.env.PATH, HOME: "/var/empty", TERMINA_AUTH_PATH: "/var/empty/probe-auth.json" },
+      env: { PATH: process.env.PATH, HOME: "/var/empty", SELT_AUTH_PATH: "/var/empty/probe-auth.json" },
     });
     expect(JSON.parse(stdout)).toMatchObject({ live: false, maxRequests: 24, groups: ["identity", "transport", "mode"] });
   });

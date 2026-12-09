@@ -6,7 +6,7 @@ import { ProjectKeyRegistry } from "../../../electron/project-keys.ts";
 
 const dirs: string[] = [];
 async function registryFile(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "termina-project-keys-"));
+  const dir = await mkdtemp(join(tmpdir(), "selt-project-keys-"));
   dirs.push(dir);
   return join(dir, "project-keys.json");
 }

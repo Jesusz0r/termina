@@ -31,8 +31,8 @@ export function coreTargetDir() {
 export function stageCoreBinary(source, destination) {
   const parent = dirname(destination);
   mkdirSync(parent, { recursive: true });
-  const stageDir = mkdtempSync(join(parent, ".termina-core-stage-"));
-  const staged = join(stageDir, "termina-core");
+  const stageDir = mkdtempSync(join(parent, ".selt-core-stage-"));
+  const staged = join(stageDir, "selt-core");
   try {
     copyFileSync(source, staged);
     chmodSync(staged, 0o755);
@@ -44,7 +44,7 @@ export function stageCoreBinary(source, destination) {
 
 /**
  * Build the core in release mode and copy it to dist-electron.
- * TERMINA_SKIP_CORE_BUILD=1 skips cargo only when a trusted build/release step
+ * SELT_SKIP_CORE_BUILD=1 skips cargo only when a trusted build/release step
  * has already placed the binary. Source installs build from the checkout.
  *
  * Every source build asks cargo to validate its incremental inputs — cargo's
@@ -53,15 +53,15 @@ export function stageCoreBinary(source, destination) {
  */
 export function buildCore(force = false) {
   mkdirSync("dist-electron", { recursive: true });
-  const destination = join(process.cwd(), "dist-electron", "termina-core");
-  if (!force && process.env.TERMINA_SKIP_CORE_BUILD === "1" && existsSync(destination)) {
-    console.log("✓ termina-core reused (TERMINA_SKIP_CORE_BUILD)");
+  const destination = join(process.cwd(), "dist-electron", "selt-core");
+  if (!force && process.env.SELT_SKIP_CORE_BUILD === "1" && existsSync(destination)) {
+    console.log("✓ selt-core reused (SELT_SKIP_CORE_BUILD)");
     return;
   }
   const cargo = process.env.CARGO ?? "cargo";
   execFileSync(cargo, ["build", "--release", "--manifest-path", "core/Cargo.toml"], { stdio: "inherit" });
-  stageCoreBinary(join(coreTargetDir(), "release", "termina-core"), destination);
-  console.log("✓ termina-core built");
+  stageCoreBinary(join(coreTargetDir(), "release", "selt-core"), destination);
+  console.log("✓ selt-core built");
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

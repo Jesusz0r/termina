@@ -76,11 +76,11 @@ test.describe("Quick Open polish", () => {
 
     // Wait for main to persist both recents before asserting order.
     const recents = (): Promise<string[]> =>
-      page.evaluate(async () => (await window.termina.getPreferences()).recentFiles.map((f) => f.relPath));
+      page.evaluate(async () => (await window.selt.getPreferences()).recentFiles.map((f) => f.relPath));
     await expect.poll(recents, { timeout: 10_000 }).toEqual(["hello.txt", "greeting.ts"]);
 
     const rels = (): Promise<string[]> =>
-      page.evaluate(async () => (await window.termina.searchFiles("")).entries.map((e) => e.relPath));
+      page.evaluate(async () => (await window.selt.searchFiles("")).entries.map((e) => e.relPath));
     await expect.poll(rels, { timeout: 10_000 }).toEqual(["hello.txt", "greeting.ts", "src/index.ts"]);
   });
 });
@@ -99,7 +99,7 @@ test.describe("Quick Open accelerator scope", () => {
     // renderer sent it, while the awaited invoke proves main rebuilt the menu.
     await page.locator("#terminal-container").click();
     await expect.poll(() => page.evaluate(() => (window as any).__terminalFocusScope?.() ?? null), { timeout: 5_000 }).toBe(true);
-    await page.evaluate(() => window.termina.setTerminalFocus(true));
+    await page.evaluate(() => window.selt.setTerminalFocus(true));
 
     // Ctrl+P cycles models in the TUI; the menu must not surface Quick Open.
     // Negative assertion: give a stolen chord time to open the modal.

@@ -22,7 +22,7 @@ function artifactManifest(path: string) {
 }
 
 export default async function run(log: (message: string) => void): Promise<void> {
-  const root = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "termina-core-promotion-")));
+  const root = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "selt-core-promotion-")));
   try {
     const source = coreSessionFile(join(root, "source"), "session");
     mkdirSync(dirname(source), { recursive: true, mode: 0o700 });

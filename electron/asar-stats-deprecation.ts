@@ -5,7 +5,7 @@
  * app runs. Swallow only that warning until the app is on Electron 45
  * or newer.
  */
-const INSTALLED = Symbol.for("termina.silenceAsarStatsDeprecation");
+const INSTALLED = Symbol.for("selt.silenceAsarStatsDeprecation");
 
 type WarningListener = (warning: Error) => void;
 

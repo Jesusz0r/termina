@@ -29,8 +29,8 @@ use super::store::{
 };
 
 pub(crate) const STORE_TRANSACTION_VERSION: u32 = 1;
-pub(crate) const STORE_TRANSACTION_FILE: &str = "termina-object-transaction.json";
-pub(crate) const STORE_TRANSACTION_DIR: &str = "termina-object-transaction";
+pub(crate) const STORE_TRANSACTION_FILE: &str = "selt-object-transaction.json";
+pub(crate) const STORE_TRANSACTION_DIR: &str = "selt-object-transaction";
 pub(crate) const STORE_OBJECT_BATCH_SIZE: usize = 4_096;
 
 pub(crate) fn store_lock_path(store_dir: &Path) -> Result<PathBuf, String> {
@@ -41,7 +41,7 @@ pub(crate) fn store_lock_path(store_dir: &Path) -> Result<PathBuf, String> {
         .file_name()
         .and_then(|value| value.to_str())
         .ok_or("snapshot store name is not valid UTF-8")?;
-    Ok(parent.join(format!(".{name}.termina-store.lock")))
+    Ok(parent.join(format!(".{name}.selt-store.lock")))
 }
 
 pub(crate) fn write_lock_attempt_marker(req: &Value) -> Result<(), String> {

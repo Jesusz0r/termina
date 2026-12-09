@@ -3,15 +3,15 @@ import { test, expect } from "./fixtures.ts";
 test("new shell tabs preserve every live terminal and remain reachable in a narrow pane", async ({ page, electronApp }) => {
   await expect(page.locator("#splash")).toBeHidden();
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(960, 800));
-  const initial = await page.evaluate(() => window.termina.getInstances());
+  const initial = await page.evaluate(() => window.selt.getInstances());
   expect(initial).toHaveLength(1);
   const liveIds = initial.map((instance) => instance.id);
 
   for (let count = 2; count <= 5; count++) {
     await page.locator("#btn-new-terminal").click();
     await page.locator(".terminal-menu-item").filter({ hasText: "interactive" }).first().click();
-    await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((list) => list.length))).toBe(count);
-    const instances = await page.evaluate(() => window.termina.getInstances());
+    await expect.poll(() => page.evaluate(() => window.selt.getInstances().then((list) => list.length))).toBe(count);
+    const instances = await page.evaluate(() => window.selt.getInstances());
     expect(instances.map((instance) => instance.id)).toEqual(expect.arrayContaining(liveIds));
     const added = instances.find((instance) => !liveIds.includes(instance.id))!;
     expect(added.type).toBe("shell");
@@ -47,7 +47,7 @@ test("new shell tabs preserve every live terminal and remain reachable in a narr
       return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
     })).toBe(true);
     if (id !== initial[0]!.id) {
-      await page.evaluate((id) => window.termina.writeTerminal(id, `printf 'LIVE_%s\\n' '${id}'\r`), id);
+      await page.evaluate((id) => window.selt.writeTerminal(id, `printf 'LIVE_%s\\n' '${id}'\r`), id);
       await expect.poll(() => page.evaluate((id) => {
         const panes = (window as unknown as { __panes: Map<string, {
           view: { getTerminal(): { buffer: { active: {
@@ -59,5 +59,5 @@ test("new shell tabs preserve every live terminal and remain reachable in a narr
       }, id)).toContain(`LIVE_${id}`);
     }
   }
-  expect((await page.evaluate(() => window.termina.getInstances())).map((instance) => instance.id)).toEqual(liveIds);
+  expect((await page.evaluate(() => window.selt.getInstances())).map((instance) => instance.id)).toEqual(liveIds);
 });

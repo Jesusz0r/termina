@@ -47,11 +47,11 @@ export class EvidenceHomeStore {
       const agent = await boundPromotionPrepareDirectory({
         root: dir,
         rootIdentity: binding.identity,
-        components: [".termina", "agent"],
+        components: [".selt", "agent"],
         createMissing: true,
       });
       if (!agent.identity) throw new Error("evidence agent directory was not created");
-      const agentSrc = join(homedir(), ".termina", "agent");
+      const agentSrc = join(homedir(), ".selt", "agent");
       for (const name of ["auth.json", "mcp.json"]) {
         const source = join(agentSrc, name);
         let content: Buffer;
@@ -69,7 +69,7 @@ export class EvidenceHomeStore {
           await boundPromotionWriteFile({
             root: dir,
             rootIdentity: binding.identity,
-            components: [".termina", "agent", name],
+            components: [".selt", "agent", name],
             parentIdentity: agent.identity,
             expectedDestination: { state: { type: "missing" } },
             content,

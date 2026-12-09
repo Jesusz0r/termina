@@ -465,7 +465,7 @@ export class Explorer {
     if (!owner) return;
     let res: { entries: ExplorerEntry[]; error?: string; truncated?: boolean };
     try {
-      res = await window.termina.listDir(owner, entry.path);
+      res = await window.selt.listDir(owner, entry.path);
     } catch (err) {
       if (!state.expanded || seq !== state.loadSeq || this.owner !== owner || this.projectCwd !== cwd) return;
       state.loaded = false;
@@ -736,7 +736,7 @@ export class Explorer {
     const owner = this.owner;
     if (!owner || this.readOnly) return false;
     try {
-      const res = await window.termina.pasteEntry(owner, targetDirRel, src.relPath, true);
+      const res = await window.selt.pasteEntry(owner, targetDirRel, src.relPath, true);
       if (this.owner !== owner) return false;
       if (!res.ok) {
         toast(res.error ?? "move failed", "error");
@@ -843,7 +843,7 @@ export class Explorer {
     if (!clip || !owner || this.readOnly) return;
     let pastedName: string | undefined;
     try {
-      const res = await window.termina.pasteEntry(owner, targetDirRel, clip.relPath, clip.cut);
+      const res = await window.selt.pasteEntry(owner, targetDirRel, clip.relPath, clip.cut);
       if (this.owner !== owner) return;
       if (!res.ok) {
         toast(res.error ?? "paste failed", "error");
@@ -874,7 +874,7 @@ export class Explorer {
     if (this.owner !== owner || this.readOnly || name.cancelled || !name.value?.trim()) return;
     const rel = parentRel ? `${parentRel}/${name.value.trim()}` : name.value.trim();
     try {
-      const result = await window.termina.createEntry(owner, rel, kind);
+      const result = await window.selt.createEntry(owner, rel, kind);
       if (this.owner !== owner) return;
       this.toastIfFailed(result);
     } catch (err) {
@@ -905,7 +905,7 @@ export class Explorer {
     const res = await showInput("Rename", "new name", entry.name);
     if (this.owner !== owner || this.readOnly || res.cancelled || !res.value?.trim() || res.value.trim() === entry.name) return;
     try {
-      const result = await window.termina.renameEntry(owner, entry.relPath, res.value.trim());
+      const result = await window.selt.renameEntry(owner, entry.relPath, res.value.trim());
       if (this.owner !== owner) return;
       this.toastIfFailed(result);
     } catch (err) {
@@ -922,7 +922,7 @@ export class Explorer {
     const ok = await showConfirm("Delete", deleteConfirmMessage(entry));
     if (this.owner !== owner || this.readOnly || !ok.confirmed) return;
     try {
-      const result = await window.termina.deleteEntry(owner, entry.relPath);
+      const result = await window.selt.deleteEntry(owner, entry.relPath);
       if (this.owner !== owner) return;
       this.toastIfFailed(result);
     } catch (err) {

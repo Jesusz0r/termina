@@ -138,7 +138,7 @@ test.describe("Settings & Preferences E2E", () => {
     await expect(toggle).toBeChecked();
 
     await toggle.uncheck();
-    await expect.poll(() => page.evaluate(() => (window as any).termina.getPreferences().then((p: any) => p.autoOpenAgentFiles)), { timeout: 5_000 }).toBe(false);
+    await expect.poll(() => page.evaluate(() => (window as any).selt.getPreferences().then((p: any) => p.autoOpenAgentFiles)), { timeout: 5_000 }).toBe(false);
 
     await modal.locator(".settings-close").click();
     await expect(modal).toBeHidden();
@@ -148,7 +148,7 @@ test.describe("Settings & Preferences E2E", () => {
 
     // Restore the default for later suites.
     await page.locator(".settings-modal .settings-check-row", { hasText: "Open files the agent edits" }).locator("input").check();
-    await expect.poll(() => page.evaluate(() => (window as any).termina.getPreferences().then((p: any) => p.autoOpenAgentFiles)), { timeout: 5_000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => (window as any).selt.getPreferences().then((p: any) => p.autoOpenAgentFiles)), { timeout: 5_000 }).toBe(true);
     await page.locator(".settings-modal .settings-close").click();
   });
 });

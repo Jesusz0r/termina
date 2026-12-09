@@ -6,7 +6,7 @@ describe("Electron CoreClient Bounded Queue & Stderr Isolation", () => {
   let client: CoreClient | null = null;
 
   function createClient(shimPath: string) {
-    process.env.TERMINA_CORE_BIN = resolve(shimPath);
+    process.env.SELT_CORE_BIN = resolve(shimPath);
     client = new CoreClient();
     return client;
   }

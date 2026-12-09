@@ -271,7 +271,7 @@ export async function suggestCommitMessage(opts: {
     ELECTRON_RUN_AS_NODE: "1",
   };
   const model = opts.model?.trim();
-  if (model && model.includes("/")) env.TERMINA_CORE_MODEL = model;
+  if (model && model.includes("/")) env.SELT_CORE_MODEL = model;
   const timeoutMs = opts.timeoutMs ?? 15_000;
   const launch = opts.launch ?? defaultLaunch;
 

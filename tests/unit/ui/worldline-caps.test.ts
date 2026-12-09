@@ -79,7 +79,7 @@ function makePanel(): FakeEl {
 beforeAll(async () => {
   fake = installFakeDom();
   (globalThis as Record<string, unknown>).window = {
-    termina: {
+    selt: {
       getWorldlineDetails: async () => {
         const d = pendingDetails;
         return d ? { ok: true, details: d } : { ok: false, error: "no fixture details" };
@@ -120,10 +120,10 @@ describe("candidate preparation and retry", () => {
   
   it("reports a failed reopen and leaves the retained session available for an explicit retry", async () => {
     vi.useFakeTimers();
-    const previous = window.termina.openWorldlineTerminal;
+    const previous = window.selt.openWorldlineTerminal;
     const open = vi.fn().mockResolvedValueOnce({ ok: false, error: "the candidate session failed to start: session rejected" })
       .mockResolvedValueOnce({ ok: true, terminalId: "term-retry" });
-    window.termina.openWorldlineTerminal = open;
+    window.selt.openWorldlineTerminal = open;
     try {
       const panel = makePanel();
       const view = new worldlines.WorldlinesView(panel as unknown as HTMLElement);
@@ -143,7 +143,7 @@ describe("candidate preparation and retry", () => {
       await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith("term-retry"));
       expect(open.mock.calls).toEqual([["cmp-1", "A"], ["cmp-1", "A"]]);
     } finally {
-      window.termina.openWorldlineTerminal = previous;
+      window.selt.openWorldlineTerminal = previous;
       vi.runOnlyPendingTimers();
       vi.useRealTimers();
     }

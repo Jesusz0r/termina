@@ -31,8 +31,8 @@ import { pathToFileURL } from "node:url";
 
 describe("Agent Core Session Retention Admission Invariants", () => {
   it("passes session retention admission regressions", async () => {
-    const work = realpathSync(mkdtempSync(join(tmpdir(), "termina-agent-core-retention-")));
-    process.env.TERMINA_CORE_TEST = "1";
+    const work = realpathSync(mkdtempSync(join(tmpdir(), "selt-agent-core-retention-")));
+    process.env.SELT_CORE_TEST = "1";
     const sessionBundle = join(work, "session.mjs");
     const retentionBundle = join(work, "retention.mjs");
     const forkBundle = join(work, "session-fork.mjs");
@@ -97,16 +97,16 @@ describe("Agent Core Session Retention Admission Invariants", () => {
       return `
         import { closeSync, existsSync, ftruncateSync, mkdirSync, openSync, writeFileSync } from "node:fs";
         import { join } from "node:path";
-        const { writeForkedSession } = await import(process.env.TERMINA_SESSION_BUNDLE);
-        const source = process.env.TERMINA_SOURCE;
-        const destination = process.env.TERMINA_DEST;
-        const mode = process.env.TERMINA_RETENTION_MODE || "normal";
-        const sparseBytes = Number(process.env.TERMINA_SPARSE_BYTES || 0);
+        const { writeForkedSession } = await import(process.env.SELT_SESSION_BUNDLE);
+        const source = process.env.SELT_SOURCE;
+        const destination = process.env.SELT_DEST;
+        const mode = process.env.SELT_RETENTION_MODE || "normal";
+        const sparseBytes = Number(process.env.SELT_SPARSE_BYTES || 0);
         let afterTempCreated;
         let beforeDestinationCurrentInstall;
         if (mode === "crash") {
           afterTempCreated = (path) => {
-            writeFileSync(process.env.TERMINA_ENTERED, "entered");
+            writeFileSync(process.env.SELT_ENTERED, "entered");
             process.kill(process.pid, "SIGKILL");
           };
         } else if (sparseBytes > 0) {
@@ -132,18 +132,18 @@ describe("Agent Core Session Retention Admission Invariants", () => {
     function firstSessionChildCode() {
       return `
         import { existsSync, writeFileSync } from "node:fs";
-        const { SessionWriter } = await import(process.env.TERMINA_SESSION_BUNDLE);
-        const sessionFile = process.env.TERMINA_FIRST_DEST;
-        const mode = process.env.TERMINA_FIRST_MODE || "normal";
+        const { SessionWriter } = await import(process.env.SELT_SESSION_BUNDLE);
+        const sessionFile = process.env.SELT_FIRST_DEST;
+        const mode = process.env.SELT_FIRST_MODE || "normal";
         const testHooks = {};
         if (mode === "project-crash") {
           testHooks.afterSessionProjectCreated = () => {
-            writeFileSync(process.env.TERMINA_ENTERED, "project");
+            writeFileSync(process.env.SELT_ENTERED, "project");
             process.kill(process.pid, "SIGKILL");
           };
         } else if (mode === "bundle-crash") {
           testHooks.afterEmptySessionReservation = () => {
-            writeFileSync(process.env.TERMINA_ENTERED, "bundle");
+            writeFileSync(process.env.SELT_ENTERED, "bundle");
             process.kill(process.pid, "SIGKILL");
           };
         }
@@ -163,10 +163,10 @@ describe("Agent Core Session Retention Admission Invariants", () => {
         cwd: process.cwd(),
         env: {
           ...process.env,
-          TERMINA_CORE_TEST: "1",
-          TERMINA_SESSION_BUNDLE: pathToFileURL(sessionBundle).href,
-          TERMINA_SOURCE: source,
-          TERMINA_DEST: destination,
+          SELT_CORE_TEST: "1",
+          SELT_SESSION_BUNDLE: pathToFileURL(sessionBundle).href,
+          SELT_SOURCE: source,
+          SELT_DEST: destination,
           ...options,
         },
         stdio: ["ignore", "pipe", "pipe"],
@@ -197,9 +197,9 @@ describe("Agent Core Session Retention Admission Invariants", () => {
         cwd: process.cwd(),
         env: {
           ...process.env,
-          TERMINA_CORE_TEST: "1",
-          TERMINA_SESSION_BUNDLE: pathToFileURL(sessionBundle).href,
-          TERMINA_FIRST_DEST: destination,
+          SELT_CORE_TEST: "1",
+          SELT_SESSION_BUNDLE: pathToFileURL(sessionBundle).href,
+          SELT_FIRST_DEST: destination,
           ...options,
         },
         stdio: ["ignore", "pipe", "pipe"],
@@ -337,7 +337,7 @@ describe("Agent Core Session Retention Admission Invariants", () => {
       const projectEntered = join(work, "first-project-entered");
       const projectCrash = startFirstChild(
         session.coreSessionFile(join(firstCrashRoot, "first-project"), "project-crash"),
-        { TERMINA_FIRST_MODE: "project-crash", TERMINA_ENTERED: projectEntered },
+        { SELT_FIRST_MODE: "project-crash", SELT_ENTERED: projectEntered },
       );
       await waitForFileAsync(projectEntered);
       const projectCrashResult = await projectCrash.result();
@@ -355,7 +355,7 @@ describe("Agent Core Session Retention Admission Invariants", () => {
       const bundleEntered = join(work, "first-bundle-entered");
       const bundleCrash = startFirstChild(
         session.coreSessionFile(join(bundleCrashRoot, "first-project"), "bundle-crash"),
-        { TERMINA_FIRST_MODE: "bundle-crash", TERMINA_ENTERED: bundleEntered },
+        { SELT_FIRST_MODE: "bundle-crash", SELT_ENTERED: bundleEntered },
       );
       await waitForFileAsync(bundleEntered);
       const bundleCrashResult = await bundleCrash.result();
@@ -416,7 +416,7 @@ describe("Agent Core Session Retention Admission Invariants", () => {
       const sparseChildren = [0, 1].map((index) => startChild(
         source,
         session.coreSessionFile(sparseRoot, `sparse-${index}`),
-        { TERMINA_SPARSE_BYTES: String(sparseBytes) },
+        { SELT_SPARSE_BYTES: String(sparseBytes) },
       ));
       const sparseResults = await Promise.all(sparseChildren.map((child) => child.result()));
       const sparseTotal = stageBytes(sparseRoot);
@@ -430,8 +430,8 @@ describe("Agent Core Session Retention Admission Invariants", () => {
       mkdirSync(crashRoot, { recursive: true, mode: 0o700 });
       const entered = join(work, "crash-entered");
       const crashing = startChild(source, session.coreSessionFile(crashRoot, "crash-first"), {
-        TERMINA_RETENTION_MODE: "crash",
-        TERMINA_ENTERED: entered,
+        SELT_RETENTION_MODE: "crash",
+        SELT_ENTERED: entered,
       });
       waitForFile(entered);
       const [, crashSignal] = await once(crashing.child, "close");
@@ -523,7 +523,7 @@ describe("Agent Core Session Retention Admission Invariants", () => {
         },
       ));
       check(claimAba.result.ok === false && claimAba.result.commit === "uncertain", "claim ABA fixture reaches durable uncertain state");
-      const claimAbaPath = join(claimRoot, ".termina-retained-claim-claim-aba.json");
+      const claimAbaPath = join(claimRoot, ".selt-retained-claim-claim-aba.json");
       const claimAbaReady = join(work, "claim-aba-ready");
       const claimAbaRelease = join(work, "claim-aba-release");
       const claimAbaFailure = join(work, "claim-aba-failure");
@@ -593,13 +593,13 @@ describe("Agent Core Session Retention Admission Invariants", () => {
       const claimAncestorOriginalBase = `${claimAncestorBase}.original`;
       renameSync(claimAncestorBase, claimAncestorOriginalBase);
       mkdirSync(claimAncestorRoot, { recursive: true, mode: 0o700 });
-      writeFileSync(join(claimAncestorRoot, ".termina-retained-session-root"), ".termina-retained-session-root\n", { mode: 0o600 });
+      writeFileSync(join(claimAncestorRoot, ".selt-retained-session-root"), ".selt-retained-session-root\n", { mode: 0o600 });
       writeFileSync(claimAncestorRelease, "release");
       const claimAncestorResult = await claimAncestorRemoval;
       check(
         claimAncestorResult.ok === false
-          && existsSync(join(claimAncestorOriginalBase, "retained", ".termina-retained-claim-claim-ancestor.json"))
-          && existsSync(join(claimAncestorRoot, ".termina-retained-session-root")),
+          && existsSync(join(claimAncestorOriginalBase, "retained", ".selt-retained-claim-claim-ancestor.json"))
+          && existsSync(join(claimAncestorRoot, ".selt-retained-session-root")),
         "claim release fails closed across an ancestor root swap",
       );
     

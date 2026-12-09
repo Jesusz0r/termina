@@ -2,14 +2,14 @@
 
 Fecha de revisión: 7 de octubre de 2026.
 
-Estado: investigación del 7 de octubre de 2026. El menú lanza el TUI original de Codex, Claude Code, Grok, Antigravity CLI (`agy`) y Muse Code, con un hook observacional que alimenta el mismo reductor de actividad. No es soporte completo: no hay una prueba con un prompt real, y Termina no restaura ni bifurca esas sesiones. Los contratos consultados son [Codex](https://developers.openai.com/codex/hooks), [Claude Code](https://code.claude.com/docs/en/hooks), [Grok](https://docs.x.ai/build/features/hooks), [Antigravity CLI](https://antigravity.google/docs/hooks/) y [Muse Code](https://dev.meta.ai/docs/muse-code/extending). Esta nota no cambia las reglas de [AGENTS.md](../../AGENTS.md).
+Estado: investigación del 7 de octubre de 2026. El menú lanza el TUI original de Codex, Claude Code, Grok, Antigravity CLI (`agy`) y Muse Code, con un hook observacional que alimenta el mismo reductor de actividad. No es soporte completo: no hay una prueba con un prompt real, y Selt no restaura ni bifurca esas sesiones. Los contratos consultados son [Codex](https://developers.openai.com/codex/hooks), [Claude Code](https://code.claude.com/docs/en/hooks), [Grok](https://docs.x.ai/build/features/hooks), [Antigravity CLI](https://antigravity.google/docs/hooks/) y [Muse Code](https://dev.meta.ai/docs/muse-code/extending). Esta nota no cambia las reglas de [AGENTS.md](../../AGENTS.md).
 
 ## Diagnóstico de eventos (15 de octubre de 2026)
 
 Esta sección actualiza el diagnóstico de runtime; las secciones de investigación siguientes conservan el alcance de la revisión original.
 
-- Los hooks se instalan al abrir el CLI desde el menú de Termina o al crear una terminal shell de Termina. El proceso recibe la conexión y una identidad de terminal y generación por entorno. Un CLI iniciado fuera de Termina no recibe esa conexión. Una terminal creada sin ese entorno necesita una nueva sesión de terminal para recibirlo.
-- Codex requiere revisar y confiar en la definición exacta de los hooks mediante `/hooks`. Los hooks nuevos o modificados se omiten hasta recibir confianza. Termina no usa `--dangerously-bypass-hook-trust`. Véase [Review and trust hooks](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks).
+- Los hooks se instalan al abrir el CLI desde el menú de Selt o al crear una terminal shell de Selt. El proceso recibe la conexión y una identidad de terminal y generación por entorno. Un CLI iniciado fuera de Selt no recibe esa conexión. Una terminal creada sin ese entorno necesita una nueva sesión de terminal para recibirlo.
+- Codex requiere revisar y confiar en la definición exacta de los hooks mediante `/hooks`. Los hooks nuevos o modificados se omiten hasta recibir confianza. Selt no usa `--dangerously-bypass-hook-trust`. Véase [Review and trust hooks](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks).
 - Se corrigió una pérdida de actividad en el resumen de proyecto: los CLI externos son terminales de tipo shell, y el resumen descartaba su actividad incluso cuando el hook ya había llegado al reductor. Ahora conserva la actividad observada para los contadores de trabajo y atención. Una shell sin actividad observada sigue siendo desconocida; no obtiene capacidades de verificación o sesión del motor propio.
 - El transporte observacional actual alimenta actividad y permisos documentados, no entradas de herramientas en Session Timeline, snapshots ni atribución de ediciones en Change Review. Los cambios de archivos siguen pasando por el watcher. La ausencia de esas entradas no demuestra que falten hooks.
 
@@ -17,13 +17,13 @@ La prueba [external-cli-events.spec.ts](../../tests/e2e/external-cli-events.spec
 
 ## Objetivo de producto
 
-Permitir que la gente use Gemini CLI, Grok Build, Claude Code, Codex y otros CLI de agentes dentro de Termina, con su interfaz de terminal original a la izquierda y Monaco, el explorador y la revisión de archivos a la derecha. El usuario debe poder elegir el CLI y conservar su autenticación, configuración e instrucciones propias.
+Permitir que la gente use Gemini CLI, Grok Build, Claude Code, Codex y otros CLI de agentes dentro de Selt, con su interfaz de terminal original a la izquierda y Monaco, el explorador y la revisión de archivos a la derecha. El usuario debe poder elegir el CLI y conservar su autenticación, configuración e instrucciones propias.
 
 Usar un modelo de Google, xAI, Anthropic u OpenAI mediante `agent-core` es una capacidad distinta de ejecutar el CLI de ese proveedor. El objetivo futuro incluye los programas originales y su experiencia de uso.
 
 La lista de CLI es abierta. Cada integración debe declarar y comprobar las capacidades que realmente ofrece: actividad, atención, herramientas, archivos y, por separado, restauración de conversaciones. Un CLI ejecutable en una terminal puede carecer de eventos suficientes para alguna de esas funciones.
 
-## Qué hace Termina actualmente
+## Qué hace Selt actualmente
 
 | Responsabilidad | Comportamiento actual | Propietario |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ La tabla compara hooks, que permiten observar eventos mientras se conserva la in
 
 `PostToolUse` observa `apply_patch`; los matchers `Edit` y `Write` también lo aceptan, aunque el payload conserva `tool_name: "apply_patch"`. Para Bash también se ejecuta tras un exit no cero. Hooks externos requieren revisión y confianza. [Hooks de Codex](https://learn.chatgpt.com/docs/hooks).
 
-App-server expone `turn/started`, `turn/completed`, `item/started`, `item/completed`, elementos `fileChange` con rutas y diffs, y `turn/diff/updated`. El fin del turno distingue `completed`, `failed` e `interrupted`. Aprobaciones y preguntas son solicitudes al cliente. La documentación también permite conectar el TUI mediante `codex --remote` a app-server; lo marca experimental. Es una alternativa que requiere evaluación, no soporte actual de Termina. [Codex app-server](https://learn.chatgpt.com/docs/app-server).
+App-server expone `turn/started`, `turn/completed`, `item/started`, `item/completed`, elementos `fileChange` con rutas y diffs, y `turn/diff/updated`. El fin del turno distingue `completed`, `failed` e `interrupted`. Aprobaciones y preguntas son solicitudes al cliente. La documentación también permite conectar el TUI mediante `codex --remote` a app-server; lo marca experimental. Es una alternativa que requiere evaluación, no soporte actual de Selt. [Codex app-server](https://learn.chatgpt.com/docs/app-server).
 
 ### Claude Code
 
@@ -82,13 +82,13 @@ El comando es `agy`. Los hooks globales viven en `~/.gemini/config/hooks.json`. 
 
 Headless y ACP cambian quién presenta la conversación y recibe la entrada. No debe sustituirse silenciosamente el CLI interactivo por una interfaz propia para obtener eventos. La ruta inicial a estudiar para el objetivo de producto es PTY original más hooks observacionales y el watcher existente. Donde los hooks no basten, documentar la capacidad ausente y evaluar el protocolo del proveedor.
 
-## Qué debe significar cada señal en Termina
+## Qué debe significar cada señal en Selt
 
 Estas son condiciones para una implementación futura, no nuevos eventos ya disponibles.
 
 | Hecho recibido | Interpretación requerida |
 | --- | --- |
-| Prompt enviado | Intención de empezar. Todavía puede fallar la admisión o un hook. No equivale al `agent_start` admitido de Termina. |
+| Prompt enviado | Intención de empezar. Todavía puede fallar la admisión o un hook. No equivale al `agent_start` admitido de Selt. |
 | Inicio de sesión | El CLI abrió o restauró una conversación. No implica un run activo. |
 | Inicio de trabajo admitido | Puede pasar a working y establecer el alcance de escritura mediante el propietario actual de admisión. |
 | Permiso o pregunta pendiente | Atención por espera del usuario. Registrar el motivo y su resolución; distinguirlo de un fallo repetido de herramientas. |
@@ -99,7 +99,7 @@ Estas son condiciones para una implementación futura, no nuevos eventos ya disp
 
 `Stop` puede preceder una continuación solicitada por otro hook. La integración debe comprobar cómo distinguir ese intento de cierre del cierre definitivo; un temporizador arbitrario no demuestra que el run haya terminado. En un canal que no permita probarlo, la UI debe expresar esa limitación.
 
-Los payloads requieren traducción. Codex y Claude usan campos como `session_id`, `hook_event_name` y `tool_use_id`; Grok documenta camelCase; Gemini tiene su propio esquema. IDs del proveedor, IDs de terminal, generaciones y runs de Termina tienen responsabilidades distintas. No deben mezclarse ni sintetizarse entradas de sesión o IDs de snapshots que el proveedor no produjo.
+Los payloads requieren traducción. Codex y Claude usan campos como `session_id`, `hook_event_name` y `tool_use_id`; Grok documenta camelCase; Gemini tiene su propio esquema. IDs del proveedor, IDs de terminal, generaciones y runs de Selt tienen responsabilidades distintas. No deben mezclarse ni sintetizarse entradas de sesión o IDs de snapshots que el proveedor no produjo.
 
 ## Integración con los propietarios existentes
 
@@ -120,7 +120,7 @@ Restaurar un CLI o hacer fork de su conversación requiere un contrato propio de
 1. Elegir un CLI para una prueba de integración completa: lanzamiento con TUI original, admisión de escritura, eventos de trabajo y atención, archivos en Monaco y cierre seguro.
 2. Capturar eventos reales en un entorno aislado y fijar la versión probada. Resolver los huecos de fin definitivo, permisos y correlación antes de declarar soporte.
 3. Extender los propietarios existentes solo para esas capacidades demostradas. Añadir el siguiente CLI reutilizando el contrato, sin copiar orquestación o reglas de actividad.
-4. Evaluar restauración de conversaciones y operaciones avanzadas de Termina como trabajo separado, con capacidades visibles y verificadas por CLI.
+4. Evaluar restauración de conversaciones y operaciones avanzadas de Selt como trabajo separado, con capacidades visibles y verificadas por CLI.
 
 No se propone instalar automáticamente CLI, crear un catálogo de plugins ni convertir sus sesiones a nuestro formato. Esas decisiones necesitan requisitos concretos.
 

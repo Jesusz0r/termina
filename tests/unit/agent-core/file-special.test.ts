@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 function project(): string {
-  const root = mkdtempSync(join(tmpdir(), "termina-file-special-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-file-special-"));
   roots.push(root);
   // Production callers canonicalize (freezeCwd/confinePath); macOS tmpdirs
   // are symlinked (/var -> /private/var), so tests must too before

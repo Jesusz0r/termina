@@ -19,7 +19,7 @@ A clear description of what happens and what you expected instead.
 **Environment**
 
 - macOS / Linux version:
-- Termina version (from the release page or `package.json`):
+- Selt version (from the release page or `package.json`):
 - Install method: packaged `.dmg` / install script / from source
 - Model provider (if the bug involves an agent run):
 

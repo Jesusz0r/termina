@@ -57,7 +57,7 @@ pub(crate) fn op_store_create(req: &Value) -> Result<Value, String> {
         .map_err(|e| e.to_string())?;
     // A new app session has no in-memory run records. Remove refs left by a
     // crashed session before the first capture.
-    for name in stale_termina_ref_names(&repo)? {
+    for name in stale_selt_ref_names(&repo)? {
         let mut reference = repo
             .find_reference(&name)
             .map_err(|e| format!("stale store ref {name} disappeared before delete: {e}"))?;
@@ -80,9 +80,9 @@ pub(crate) fn op_store_create(req: &Value) -> Result<Value, String> {
     Ok(lifecycle_json(&lifecycle))
 }
 
-fn stale_termina_ref_names(repo: &Repository) -> Result<Vec<String>, String> {
+fn stale_selt_ref_names(repo: &Repository) -> Result<Vec<String>, String> {
     let mut stale = Vec::new();
-    for glob in ["refs/termina/state/*", "refs/termina/merge/*"] {
+    for glob in ["refs/selt/state/*", "refs/selt/merge/*"] {
         let refs = repo
             .references_glob(glob)
             .map_err(|e| format!("list stale store refs failed: {e}"))?;
@@ -197,7 +197,7 @@ pub(crate) fn op_store_destroy(req: &Value) -> Result<Value, String> {
         let sequence = STORE_DESTROY_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         // Invariant: `name` already passed CString::new; pid and sequence are ASCII.
         let candidate = CString::new(format!(
-            ".{name}.termina-destroy-{}-{sequence}",
+            ".{name}.selt-destroy-{}-{sequence}",
             std::process::id()
         ))
         .expect("snapshot store quarantine name has no NUL");

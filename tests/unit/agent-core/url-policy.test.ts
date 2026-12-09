@@ -16,7 +16,7 @@ vi.mock("node:dns", async (importOriginal) => {
   return { ...orig, lookup: dialMock };
 });
 
-const originalTestFlag = process.env.TERMINA_CORE_TEST;
+const originalTestFlag = process.env.SELT_CORE_TEST;
 
 beforeEach(() => {
   lookupMock.mockReset();
@@ -28,8 +28,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (originalTestFlag === undefined) delete process.env.TERMINA_CORE_TEST;
-  else process.env.TERMINA_CORE_TEST = originalTestFlag;
+  if (originalTestFlag === undefined) delete process.env.SELT_CORE_TEST;
+  else process.env.SELT_CORE_TEST = originalTestFlag;
   lookupMock.mockReset();
   dialMock.mockReset();
 });
@@ -48,7 +48,7 @@ function expectAllowed(url: string): void {
 
 describe("fetch and MCP outbound URL policy", () => {
   it("rejects https loopback, link-local, and RFC1918 hosts", () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     expectBlocked("https://127.0.0.1");
     expectBlocked("https://127.0.0.1/secret");
     expectBlocked("https://localhost/");
@@ -65,7 +65,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("rejects https multicast, ULA, and IPv4-mapped private hosts", () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     expectBlocked("https://224.0.0.1");
     expectBlocked("https://[ff02::1]/");
     expectBlocked("https://[fc00::1]/");
@@ -76,27 +76,27 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("allows public https hosts", () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     expectAllowed("https://example.com/x");
     expectAllowed("https://8.8.8.8/");
     expectAllowed("https://[2001:4860:4860::8888]/");
   });
 
   it("keeps test-only http loopback and rejects other http hosts", () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     expectAllowed("http://127.0.0.1:9/");
     expectAllowed("http://localhost/");
     expectAllowed("http://[::1]/");
     expect(fetchUrlError("http://10.0.0.1/")).toMatch(/https/);
     expect(mcpHttpUrlError("http://169.254.169.254/")).toMatch(/https/);
 
-    delete process.env.TERMINA_CORE_TEST;
+    delete process.env.SELT_CORE_TEST;
     expect(fetchUrlError("http://127.0.0.1/")).toMatch(/https/);
     expect(mcpHttpUrlError("http://localhost/")).toMatch(/https/);
   });
 
   it("fails closed for fetch https to private hosts without opening a socket", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     for (const url of ["https://127.0.0.1", "https://169.254.169.254", "https://10.0.0.1"]) {
       const result = await fetchUrl(url);
       expect(result.isError, url).toBe(true);
@@ -107,7 +107,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("re-checks redirect hops and fails closed on a private https location", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     let hops = 0;
     const server = createServer((_req, res) => {
       hops += 1;
@@ -128,7 +128,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("still fetches test-only http loopback", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     const server = createServer((_req, res) => {
       res.writeHead(200, { "content-type": "text/plain" });
       res.end("loopback-ok");
@@ -146,7 +146,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("drops MCP HTTPS servers on blocked hosts", () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     expect(
       parseMcpConfig({ mcpServers: { web: { type: "http", url: "https://127.0.0.1/mcp" } } }),
     ).toEqual([]);
@@ -162,14 +162,14 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("does not resolve hosts while parsing MCP config", () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     const parsed = parseMcpConfig({ mcpServers: { web: { type: "http", url: "https://example.com/mcp" } } });
     expect(parsed.map((s) => s.name)).toEqual(["web"]);
     expect(lookupMock).not.toHaveBeenCalled();
   });
 
   it("fails closed when a public name resolves to a private address", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     lookupMock.mockResolvedValue([{ address: "127.0.0.1", family: 4 }]);
     expect(await resolvedHostError("private.test")).toMatch(/not allowed/);
     const result = await fetchUrl("https://private.test/secret");
@@ -181,7 +181,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("still fetches a public name whose dial answers are public", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
     const server = createServer((_req, res) => {
       res.writeHead(200, { "content-type": "text/plain" });
@@ -205,7 +205,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("rejects MCP HTTP connect when the name resolves private", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     lookupMock.mockResolvedValue([{ address: "10.0.0.9", family: 4 }]);
     const session = await startMcp(
       [{ name: "web", url: "https://private.test/mcp", args: [], env: {} }],
@@ -218,7 +218,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("binds the dial to validated answers when DNS flips public to private", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     // Precheck sees a public answer and passes; the dial lookup then answers
     // private (rebinding). The connection must be refused at dial time.
     lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
@@ -233,7 +233,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("binds MCP dials to validated answers on reconnect", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     lookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
     dialMock.mockImplementation((_hostname: string, _options: unknown, callback: (...args: unknown[]) => void) => {
       callback(null, [{ address: "169.254.169.254", family: 4 }], 4);
@@ -248,7 +248,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("covers DNS in the operation deadline and ignores late answers", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     let release!: (value: unknown) => void;
     const gate = new Promise((resolve) => {
       release = resolve;
@@ -265,7 +265,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("fails fast on an already-requested stop before DNS", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     lookupMock.mockReturnValue(new Promise(() => {}));
     const result = await fetchUrl("https://slow.test/x", { timeoutMs: 5000, shouldStop: () => true });
     expect(result.isError).toBe(true);
@@ -274,7 +274,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("fails closed when DNS fails", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     lookupMock.mockRejectedValue(new Error("getaddrinfo ENOTFOUND missing.test"));
     const result = await fetchUrl("https://missing.test/x", { timeoutMs: 2000 });
     expect(result.isError).toBe(true);
@@ -283,7 +283,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("applies one total deadline across redirect hops", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     const server = createServer((req, res) => {
       const hop = Number(new URL(req.url ?? "/", "http://x").pathname.slice(2) || 0);
       setTimeout(() => {
@@ -311,7 +311,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("still rejects untrusted TLS through the policy transport", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     const { spawnSync } = await import("node:child_process");
     const { mkdtempSync, rmSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
@@ -320,7 +320,7 @@ describe("fetch and MCP outbound URL policy", () => {
       console.warn("skipping TLS test: openssl unavailable");
       return;
     }
-    const dir = mkdtempSync(join(tmpdir(), "termina-tls-"));
+    const dir = mkdtempSync(join(tmpdir(), "selt-tls-"));
     try {
       const key = join(dir, "key.pem");
       const cert = join(dir, "cert.pem");
@@ -357,7 +357,7 @@ describe("fetch and MCP outbound URL policy", () => {
   });
 
   it("releases the connection when body decoding fails", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     const server = createServer((_req, res) => {
       res.writeHead(200, { "content-type": "text/plain", "content-encoding": "gzip" });
       res.end(Buffer.from("not-gzip-bytes"));

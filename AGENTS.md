@@ -1,6 +1,6 @@
-# AGENTS.md — Termina
+# AGENTS.md — Selt
 
-Hybrid coding tool: left = real agent TUI in a pty, right = Monaco + file explorer. Desktop app: Electron + Vite + TypeScript + node-pty + Rust `core/` (`termina-core`).
+Hybrid coding tool: left = real agent TUI in a pty, right = Monaco + file explorer. Desktop app: Electron + Vite + TypeScript + node-pty + Rust `core/` (`selt-core`).
 
 ## Decision priority (when rules conflict)
 
@@ -50,7 +50,7 @@ Use KISS + YAGNI by default, selective SOLID at architectural boundaries, and on
 
 **No backwards compat.** Don't add shims, deprecated aliases, or feature-flagged old paths. Migrate internal callers, delete the old interface. Temporary compat only at the narrowest boundary when an external file on disk forces it (prefs on disk, snapshot format, promotion journals from a previous build); delegate to the canonical impl and remove when the constraint lifts. When a feature is removed, remove its IPC/types/helpers/tests/docs too.
 
-**No overengineering / YAGNI.** Prefer in order: use existing → compose → small change → small helper → new abstraction → new subsystem. Don't add config/options/abstractions for hypothetical needs. `TERMINA_EVENTS_DIR`, `TERMINA_CORE_BIN`, `TERMINA_SKIP_CORE_BUILD`, `CSC_NAME` stay configurable. The smallest correct, boring code wins.
+**No overengineering / YAGNI.** Prefer in order: use existing → compose → small change → small helper → new abstraction → new subsystem. Don't add config/options/abstractions for hypothetical needs. `SELT_EVENTS_DIR`, `SELT_CORE_BIN`, `SELT_SKIP_CORE_BUILD`, `CSC_NAME` stay configurable. The smallest correct, boring code wins.
 
 **Fix the root cause, not a patch.** When something is wrong, change the code that produces the wrong behavior. Don't compensate around it (extra guards, retries, filters, wrappers, or UI/copy that hides the bug). A workaround is allowed only when the real producer cannot be changed; say so and keep it at the narrowest boundary.
 
@@ -64,7 +64,7 @@ Use KISS + YAGNI by default, selective SOLID at architectural boundaries, and on
 
 ## Process isolation
 
-Renderer never talks directly to the agent or performs privileged fs/pty/snapshot work. Preload exposes only the typed `window.termina` bridge; validate privileged requests in main. Write leases prevent two writers on one tree — don't bypass. Use the existing candidate sandboxes / offline evidence profile for isolation; a separate process or tree alone is not a sandbox. Strip `PI_SESSION_*` (and other `PI_*`) from agent and MCP child env so a leftover host install cannot pin the wrong session.
+Renderer never talks directly to the agent or performs privileged fs/pty/snapshot work. Preload exposes only the typed `window.selt` bridge; validate privileged requests in main. Write leases prevent two writers on one tree — don't bypass. Use the existing candidate sandboxes / offline evidence profile for isolation; a separate process or tree alone is not a sandbox. Strip `PI_SESSION_*` (and other `PI_*`) from agent and MCP child env so a leftover host install cannot pin the wrong session.
 
 ## Performance
 
@@ -106,7 +106,7 @@ Do not mix identity wording with stall or settle behavior in the same PR. Before
 
 ## Glossary
 
-Run = one agent session (`agent_start` → `agent_settled`). Sidecar = JSONL per terminal in `TERMINA_EVENTS_DIR`. Baseline = file at run start. Snapshot = file at a moment. Dot = timeline point. Worker = one dispatched plan task. Fork point = timeline event + agent session sequence + immutable source state. Worldline = isolated candidate tree + session. Candidate/Reference(A)/Alternative(B)/Challenge/Evidence contract/Write lease/Workspace — see `docs/reference/AGENT-CORE.md`.
+Run = one agent session (`agent_start` → `agent_settled`). Sidecar = JSONL per terminal in `SELT_EVENTS_DIR`. Baseline = file at run start. Snapshot = file at a moment. Dot = timeline point. Worker = one dispatched plan task. Fork point = timeline event + agent session sequence + immutable source state. Worldline = isolated candidate tree + session. Candidate/Reference(A)/Alternative(B)/Challenge/Evidence contract/Write lease/Workspace — see `docs/reference/AGENT-CORE.md`.
 
 ## Event flow
 
@@ -114,12 +114,12 @@ Agent runs a tool → the engine's sidecar writer records it → main tails the 
 
 ## Conventions & verification
 
-- IPC `area:action` (`verify:run`, `timeline:get`), terminals `term-N`, app-created snapshot commits `termina <dev@termina.local>`, release tags `v<version>`.
+- IPC `area:action` (`verify:run`, `timeline:get`), terminals `term-N`, app-created snapshot commits `selt <dev@selt.local>`, release tags `v<version>`.
 - Preserve unrelated working-tree changes. Keep edits scoped to the task; when changing a contract, migrate its callers and remove obsolete artifacts together.
 - Use `package.json` as the source for commands. Development: `pnpm run dev`. Typecheck: `pnpm run typecheck`. Unit tests: `pnpm run test:unit` (or a relevant focused script). Build: `pnpm run build`. Rust: `cargo test --manifest-path core/Cargo.toml`.
 - For code changes, run typecheck and relevant tests. Run the build for bundling/packaging changes and relevant Rust tests for `core/` changes. For Electron/UI integration changes, build first, then run the focused integration or Playwright checks needed for the affected contracts and flows (`pnpm run test:e2e` for Playwright). Documentation-only changes need path/command checks, not an application test run. Report checks run and any failures or checks not run.
-- E2E isolation is defined in `tests/e2e/fixtures.ts`: fresh roots for projects, events, worlds, Electron user data, and a HOME. Never use or modify the host `~/.termina/agent` tree. Use Playwright's Electron launcher; keep process termination and cleanup scoped to resources the test owns, and wait for children to exit before deleting their files.
-- Gotchas: `@lydell/node-pty` external; cargo needed for `core/`; packaged app ships its own `node` (`cleanEnv` prepends `resourcesPath/node/bin`); macOS paths canonical (`/tmp` → `/private/tmp`); events dir is `app.getPath("temp")/termina-events`; bridge is app-owned in user-data dir.
+- E2E isolation is defined in `tests/e2e/fixtures.ts`: fresh roots for projects, events, worlds, Electron user data, and a HOME. Never use or modify the host `~/.selt/agent` tree. Use Playwright's Electron launcher; keep process termination and cleanup scoped to resources the test owns, and wait for children to exit before deleting their files.
+- Gotchas: `@lydell/node-pty` external; cargo needed for `core/`; packaged app ships its own `node` (`cleanEnv` prepends `resourcesPath/node/bin`); macOS paths canonical (`/tmp` → `/private/tmp`); events dir is `app.getPath("temp")/selt-events`; bridge is app-owned in user-data dir.
 
 ## Test scope
 

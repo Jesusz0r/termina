@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "termina-doctor-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-doctor-"));
   roots.push(root);
   const userAgentsPath = join(root, "user-AGENTS.md");
   const build = () => buildFrozenSystem({ cwd: root, userAgentsPath, userSkillDir: null, probes: false });
@@ -65,7 +65,7 @@ describe("/doctor loader facts (#464)", () => {
   });
 
   it("keeps credentials, auth contents, environment values and raw MCP errors out of the report", async () => {
-    vi.stubEnv("TERMINA_CORE_TEST", "1");
+    vi.stubEnv("SELT_CORE_TEST", "1");
     const { root, userAgentsPath, build } = fixture();
     writeFileSync(userAgentsPath, "PRIVATE_INSTRUCTIONS");
     writeFileSync(join(root, "auth.json"), '{"key":"PRIVATE_AUTH_FILE"}');

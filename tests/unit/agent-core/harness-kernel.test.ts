@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
  *
  *   pnpm run test:agent-core
  */
-process.env.TERMINA_CORE_TEST = "1";
+process.env.SELT_CORE_TEST = "1";
 
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -1624,7 +1624,7 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
     const src = join(here, "..", "..", "..", "agent-core", "main.ts");
     const banner = await new Promise((resolve) => {
       const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", src], {
-        env: { ...process.env, TERMINA_CORE_TEST: "1" },
+        env: { ...process.env, SELT_CORE_TEST: "1" },
         stdio: ["pipe", "pipe", "pipe"],
       });
       let out = "";
@@ -1634,7 +1634,7 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
       }, 3000);
       child.stdout.on("data", (d) => {
         out += d.toString();
-        if (out.includes("termina agent-core")) {
+        if (out.includes("selt agent-core")) {
           clearTimeout(timer);
           child.kill("SIGKILL");
           resolve(out);
@@ -1645,7 +1645,7 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
         resolve(out);
       });
     });
-    check("direct source starts even with TERMINA_CORE_TEST=1", String(banner).includes("termina agent-core"));
+    check("direct source starts even with SELT_CORE_TEST=1", String(banner).includes("selt agent-core"));
     
     check("grep lookaround (?=) rejected", validateGrepPattern("a(?=b)") !== null);
     check("grep lookaround (?!) rejected", validateGrepPattern("a(?!b)") !== null);
@@ -2012,7 +2012,7 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
     if (existsSync(bundled)) {
       const bundledBanner = await new Promise((resolve) => {
         const child = spawn(process.execPath, [bundled], {
-          env: { ...process.env, TERMINA_CORE_TEST: "1" },
+          env: { ...process.env, SELT_CORE_TEST: "1" },
           stdio: ["pipe", "pipe", "pipe"],
         });
         let out = "";
@@ -2022,7 +2022,7 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
         }, 3000);
         child.stdout.on("data", (d) => {
           out += d.toString();
-          if (out.includes("termina agent-core")) {
+          if (out.includes("selt agent-core")) {
             clearTimeout(timer);
             child.kill("SIGKILL");
             resolve(out);
@@ -2033,7 +2033,7 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
           resolve(out);
         });
       });
-      check("bundled entry starts even with TERMINA_CORE_TEST=1", String(bundledBanner).includes("termina agent-core"));
+      check("bundled entry starts even with SELT_CORE_TEST=1", String(bundledBanner).includes("selt agent-core"));
     } else {
       check("bundled entry comparison uses canonical paths", isDirectRunFrom(pathToFileURL(fakeEntry).href, realpathSync(fakeEntry)) === true);
     }
@@ -2108,7 +2108,7 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
       googleNativeHeaders,
     } = auth;
     const authFile = join(root, "auth.json");
-    process.env.TERMINA_AUTH_PATH = authFile;
+    process.env.SELT_AUTH_PATH = authFile;
     resetAuthCache();
     
     check("canOpenBrowser is true on Windows", canOpenBrowser("win32", {}) === true);
@@ -2204,9 +2204,9 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
     });
     check("browser login respects an already-aborted signal", cancelledResult.ok === false && cancelledResult.error === "login cancelled");
     
-    const prevTimeout = process.env.TERMINA_TEST_LOGIN_TIMEOUT_MS;
-    const prevDenyPort = process.env.TERMINA_TEST_REDIRECT_PORT;
-    process.env.TERMINA_TEST_REDIRECT_PORT = "27323";
+    const prevTimeout = process.env.SELT_TEST_LOGIN_TIMEOUT_MS;
+    const prevDenyPort = process.env.SELT_TEST_REDIRECT_PORT;
+    process.env.SELT_TEST_REDIRECT_PORT = "27323";
     let denyOut = "";
     const denyP = runLogin("openai-codex", "browser", {
       write: (t) => {
@@ -2224,20 +2224,20 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
       denyResult = { ok: false, error: String(err) };
     }
     check("oauth access_denied is login cancelled", denyResult.ok === false && denyResult.error === "login cancelled");
-    process.env.TERMINA_TEST_LOGIN_TIMEOUT_MS = "150";
-    process.env.TERMINA_TEST_REDIRECT_PORT = "27324";
+    process.env.SELT_TEST_LOGIN_TIMEOUT_MS = "150";
+    process.env.SELT_TEST_REDIRECT_PORT = "27324";
     const timedOut = await runLogin("openai-codex", "browser", { write: () => {}, openUrl: () => {} });
     check(
       "oauth wait times out as cancelled",
       timedOut.ok === false && String(timedOut.error).includes("login cancelled"),
     );
-    if (prevTimeout === undefined) delete process.env.TERMINA_TEST_LOGIN_TIMEOUT_MS;
-    else process.env.TERMINA_TEST_LOGIN_TIMEOUT_MS = prevTimeout;
-    if (prevDenyPort === undefined) delete process.env.TERMINA_TEST_REDIRECT_PORT;
-    else process.env.TERMINA_TEST_REDIRECT_PORT = prevDenyPort;
+    if (prevTimeout === undefined) delete process.env.SELT_TEST_LOGIN_TIMEOUT_MS;
+    else process.env.SELT_TEST_LOGIN_TIMEOUT_MS = prevTimeout;
+    if (prevDenyPort === undefined) delete process.env.SELT_TEST_REDIRECT_PORT;
+    else process.env.SELT_TEST_REDIRECT_PORT = prevDenyPort;
 
-    const prevStatePort = process.env.TERMINA_TEST_REDIRECT_PORT;
-    process.env.TERMINA_TEST_REDIRECT_PORT = "27325";
+    const prevStatePort = process.env.SELT_TEST_REDIRECT_PORT;
+    process.env.SELT_TEST_REDIRECT_PORT = "27325";
     let mismatchOut = "";
     const mismatchAbort = new AbortController();
     const mismatchTimer = setTimeout(() => mismatchAbort.abort(), 4_000);
@@ -2268,7 +2268,7 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
       clearTimeout(mismatchTimer);
     }
     check("oauth wrong state is rejected", mismatchResult.ok === false && mismatchResult.error === "login failed: state mismatch");
-    process.env.TERMINA_TEST_REDIRECT_PORT = "27326";
+    process.env.SELT_TEST_REDIRECT_PORT = "27326";
     let missingOut = "";
     const missingAbort = new AbortController();
     const missingTimer = setTimeout(() => missingAbort.abort(), 4_000);
@@ -2299,8 +2299,8 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
       clearTimeout(missingTimer);
     }
     check("oauth missing state is rejected", missingResult.ok === false && missingResult.error === "login failed: state mismatch");
-    if (prevStatePort === undefined) delete process.env.TERMINA_TEST_REDIRECT_PORT;
-    else process.env.TERMINA_TEST_REDIRECT_PORT = prevStatePort;
+    if (prevStatePort === undefined) delete process.env.SELT_TEST_REDIRECT_PORT;
+    else process.env.SELT_TEST_REDIRECT_PORT = prevStatePort;
     
     const tokenSrv = createServer((req, res) => {
       let body = "";
@@ -2331,10 +2331,10 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
         else resolve(address.port);
       });
     });
-    const prevTokenUrl = process.env.TERMINA_TEST_TOKEN_URL;
-    const prevRedir = process.env.TERMINA_TEST_REDIRECT_PORT;
-    process.env.TERMINA_TEST_TOKEN_URL = `http://127.0.0.1:${tokenPort}/`;
-    process.env.TERMINA_TEST_REDIRECT_PORT = "27321";
+    const prevTokenUrl = process.env.SELT_TEST_TOKEN_URL;
+    const prevRedir = process.env.SELT_TEST_REDIRECT_PORT;
+    process.env.SELT_TEST_TOKEN_URL = `http://127.0.0.1:${tokenPort}/`;
+    process.env.SELT_TEST_REDIRECT_PORT = "27321";
     resetAuthCache();
     runLogout("openai-codex");
     let loginOut = "";
@@ -2370,10 +2370,10 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
       afterRefresh.ok && afterRefresh.token === "sk-ant-oat-refreshed99" && JSON.parse(readFileSync(authFile, "utf8"))["openai-codex"].refresh === "refresh-2",
     );
     runLogout("openai-codex");
-    if (prevTokenUrl === undefined) delete process.env.TERMINA_TEST_TOKEN_URL;
-    else process.env.TERMINA_TEST_TOKEN_URL = prevTokenUrl;
-    if (prevRedir === undefined) delete process.env.TERMINA_TEST_REDIRECT_PORT;
-    else process.env.TERMINA_TEST_REDIRECT_PORT = prevRedir;
+    if (prevTokenUrl === undefined) delete process.env.SELT_TEST_TOKEN_URL;
+    else process.env.SELT_TEST_TOKEN_URL = prevTokenUrl;
+    if (prevRedir === undefined) delete process.env.SELT_TEST_REDIRECT_PORT;
+    else process.env.SELT_TEST_REDIRECT_PORT = prevRedir;
     tokenSrv.close();
     
     check(
@@ -2804,10 +2804,10 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
         else resolve(address.port);
       });
     });
-    const prevDevice = process.env.TERMINA_TEST_DEVICE_URL;
-    const prevTok2 = process.env.TERMINA_TEST_TOKEN_URL;
-    process.env.TERMINA_TEST_DEVICE_URL = `http://127.0.0.1:${devicePort}/`;
-    process.env.TERMINA_TEST_TOKEN_URL = `http://127.0.0.1:${devicePort}/`;
+    const prevDevice = process.env.SELT_TEST_DEVICE_URL;
+    const prevTok2 = process.env.SELT_TEST_TOKEN_URL;
+    process.env.SELT_TEST_DEVICE_URL = `http://127.0.0.1:${devicePort}/`;
+    process.env.SELT_TEST_TOKEN_URL = `http://127.0.0.1:${devicePort}/`;
     resetAuthCache();
     runLogout("xai");
     const xaiLogin = await runLogin("xai", "device", {
@@ -2821,10 +2821,10 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
       xaiLogin.ok === true && xaiAfter.ok && xaiAfter.kind === "oauth" && xaiAfter.token === "xai-access-99",
     );
     runLogout("xai");
-    if (prevDevice === undefined) delete process.env.TERMINA_TEST_DEVICE_URL;
-    else process.env.TERMINA_TEST_DEVICE_URL = prevDevice;
-    if (prevTok2 === undefined) delete process.env.TERMINA_TEST_TOKEN_URL;
-    else process.env.TERMINA_TEST_TOKEN_URL = prevTok2;
+    if (prevDevice === undefined) delete process.env.SELT_TEST_DEVICE_URL;
+    else process.env.SELT_TEST_DEVICE_URL = prevDevice;
+    if (prevTok2 === undefined) delete process.env.SELT_TEST_TOKEN_URL;
+    else process.env.SELT_TEST_TOKEN_URL = prevTok2;
     deviceSrv.close();
     
     const modelsMod = await import("../../../agent-core/models.ts");
@@ -2958,9 +2958,9 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
         else resolve(address.port);
       });
     });
-    const prevModelsUrl = process.env.TERMINA_TEST_MODELS_URL;
+    const prevModelsUrl = process.env.SELT_TEST_MODELS_URL;
     const prevAnth = process.env.ANTHROPIC_API_KEY;
-    process.env.TERMINA_TEST_MODELS_URL = `http://127.0.0.1:${modelPort}/`;
+    process.env.SELT_TEST_MODELS_URL = `http://127.0.0.1:${modelPort}/`;
     process.env.ANTHROPIC_API_KEY = "test-catalog-key";
     resetAuthCache();
     runLogout("anthropic");
@@ -2969,8 +2969,8 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
       "loadProviderModels uses live list when authenticated",
       live.ok === true && live.models.map((m) => m.id).join(",") === "claude-sonnet-4-5-20250929,claude-haiku-4-5-20251001",
     );
-    if (prevModelsUrl === undefined) delete process.env.TERMINA_TEST_MODELS_URL;
-    else process.env.TERMINA_TEST_MODELS_URL = prevModelsUrl;
+    if (prevModelsUrl === undefined) delete process.env.SELT_TEST_MODELS_URL;
+    else process.env.SELT_TEST_MODELS_URL = prevModelsUrl;
     if (prevAnth === undefined) delete process.env.ANTHROPIC_API_KEY;
     else process.env.ANTHROPIC_API_KEY = prevAnth;
     resetAuthCache();
@@ -2995,13 +2995,13 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
     const refused = await loadProviderModels("anthropic");
     check("loadProviderModels without catalog url is skipped in tests", refused.ok === false);
     
-    process.env.TERMINA_TEST_MODELS_URL = "http://127.0.0.1:1/";
+    process.env.SELT_TEST_MODELS_URL = "http://127.0.0.1:1/";
     process.env.ANTHROPIC_API_KEY = "k";
     resetAuthCache();
     runLogout("anthropic");
     const netFail = await loadProviderModels("anthropic");
     check("loadProviderModels network failure is not a throw", netFail.ok === false && typeof netFail.error === "string");
-    delete process.env.TERMINA_TEST_MODELS_URL;
+    delete process.env.SELT_TEST_MODELS_URL;
     if (prevAnth === undefined) delete process.env.ANTHROPIC_API_KEY;
     else process.env.ANTHROPIC_API_KEY = prevAnth;
     resetAuthCache();
@@ -4843,7 +4843,7 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
     );
     resumeTui.feed("\r");
     check("resume folded tool expands on Enter", resumeTui.frame().includes("ok file"));
-    const resumedThinking = resumeTui.paintedFrame().find(row => row.includes("Thinking"))?.match(/termina-transcript:([1-9][0-9]*)/);
+    const resumedThinking = resumeTui.paintedFrame().find(row => row.includes("Thinking"))?.match(/selt-transcript:([1-9][0-9]*)/);
     if (resumedThinking) resumeTui.feed(terminalControl.toggleTranscriptEntryControl(Number(resumedThinking[1])));
     check("resume folded thinking expands from its header", resumeTui.frame().includes("resume-think"));
     resumeTui.setThinkingVisible(false);
@@ -5179,7 +5179,7 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
     tui.appendPlain("hello from transcript\n");
     const frame = tui.frame();
     const frameLines = frame.split("\n");
-    check("tui status names the kernel", frame.includes("▸ termina"));
+    check("tui status names the kernel", frame.includes("▸ selt"));
     check("tui status shows the model", frame.includes("anthropic/claude"));
     check("tui status shows effort", frame.includes("anthropic/claude · max"));
     check(

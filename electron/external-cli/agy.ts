@@ -7,12 +7,12 @@ import type { CliRoots, PreparedCli } from "./types.ts";
 
 export const AGY_LAUNCH = { bin: "agy", label: "Gemini" };
 
-const HOOK_NAME = "termina-observe";
+const HOOK_NAME = "selt-observe";
 const DIRECT_EVENTS = ["PreInvocation", "Stop"] as const;
 const TOOL_EVENTS = ["PreToolUse", "PostToolUse"] as const;
 
 function agyHookCommand(command: string, event: string): string {
-  return `TERMINA_HOOK_EVENT=${event} ${command}`;
+  return `SELT_HOOK_EVENT=${event} ${command}`;
 }
 
 export function agyConfigHome(home = homedir()): string {

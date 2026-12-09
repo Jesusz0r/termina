@@ -9,25 +9,25 @@ test("folders that share a sanitized name keep separate terminal rosters", async
   const nested = join(runRoot, "my", "app");
   mkdirSync(dashed);
   mkdirSync(nested, { recursive: true });
-  for (const cwd of [dashed, nested]) await page.evaluate((cwd) => window.termina.projectOpenPath(cwd), cwd);
+  for (const cwd of [dashed, nested]) await page.evaluate((cwd) => window.selt.projectOpenPath(cwd), cwd);
   await expect(page.locator(".project-tab")).toHaveCount(3);
-  const projects = await page.evaluate(() => window.termina.projectList());
+  const projects = await page.evaluate(() => window.selt.projectList());
   const dashedProject = projects.find((p) => realpathSync(p.cwd) === realpathSync(dashed))!;
   for (let i = 0; i < 2; i++) {
-    const created = await page.evaluate((projectId) => window.termina.createTerminal({ type: "shell", projectId }), dashedProject.id);
+    const created = await page.evaluate((projectId) => window.selt.createTerminal({ type: "shell", projectId }), dashedProject.id);
     expect(created.ok, created.error).toBe(true);
   }
   const countOf = async (target: typeof page, cwd: string) => {
-    const project = (await target.evaluate(() => window.termina.projectList())).find((p) => realpathSync(p.cwd) === realpathSync(cwd))!;
-    await target.evaluate((id) => window.termina.projectActivate(id, "entry"), project.id);
-    await expect.poll(async () => (await target.evaluate(() => window.termina.projectList())).find((p) => p.active)?.id).toBe(project.id);
+    const project = (await target.evaluate(() => window.selt.projectList())).find((p) => realpathSync(p.cwd) === realpathSync(cwd))!;
+    await target.evaluate((id) => window.selt.projectActivate(id, "entry"), project.id);
+    await expect.poll(async () => (await target.evaluate(() => window.selt.projectList())).find((p) => p.active)?.id).toBe(project.id);
     return target.locator(".terminal-tab:visible").count();
   };
   const before = { dashed: await countOf(page, dashed), nested: await countOf(page, nested) };
   expect(before.dashed).toBe(before.nested + 2);
   const environment = await electronApp.evaluate(() => ({ ...process.env }));
   const env = Object.fromEntries(Object.entries(environment).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-  delete env.TERMINA_INITIAL_CWD;
+  delete env.SELT_INITIAL_CWD;
   await closeOwnedElectron(electronApp);
   const replacement = await launchOwnedElectron(env, runRoot);
   try {

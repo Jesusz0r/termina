@@ -1,7 +1,7 @@
 /**
  * The Rust snapshot core client.
  *
- * Spawns the termina-core binary and speaks the JSON-lines protocol over
+ * Spawns the selt-core binary and speaks the JSON-lines protocol over
  * stdio. Every app-owned Git operation runs in that process, never on the
  * Electron main thread. Requests are serialized: the store writes one
  * capture at a time. A failed op does not block later ops.
@@ -33,14 +33,14 @@ const STDERR_TAIL_BYTES = 8 * 1024;
 /** The binary path: env override, the packaged resources, the bundle
  *  dir, then the repo targets. */
 function resolveCoreBin(): string {
-  const override = process.env.TERMINA_CORE_BIN;
+  const override = process.env.SELT_CORE_BIN;
   if (override) return override;
   const resources = typeof process.resourcesPath === "string" ? process.resourcesPath : null;
   const candidates = [
-    ...(resources ? [join(resources, "termina-core")] : []),
-    join(__dirname, "termina-core"),
-    join(process.cwd(), "core", "target", "release", "termina-core"),
-    join(process.cwd(), "core", "target", "debug", "termina-core"),
+    ...(resources ? [join(resources, "selt-core")] : []),
+    join(__dirname, "selt-core"),
+    join(process.cwd(), "core", "target", "release", "selt-core"),
+    join(process.cwd(), "core", "target", "debug", "selt-core"),
   ];
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;
@@ -395,7 +395,7 @@ export function decodeTrustHashes(response: unknown): Record<string, string> {
     // `state`, so a bare string map here means the binary predates the trust
     // protocol — say so instead of blaming the walk.
     if (response.hashes === undefined && Object.values(response).every((value) => typeof value === "string")) {
-      throw new Error("trust hashes returned a legacy core response (rebuild termina-core)");
+      throw new Error("trust hashes returned a legacy core response (rebuild selt-core)");
     }
     throw new Error("trust hashes returned an incomplete walk");
   }

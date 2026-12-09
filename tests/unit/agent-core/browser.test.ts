@@ -63,7 +63,7 @@ describe("browser tool", () => {
   let fakeBin: string;
 
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "termina-browser-test-"));
+    root = mkdtempSync(join(tmpdir(), "selt-browser-test-"));
     cwd = join(root, "project");
     fakeBin = join(root, "bin", "agent-browser");
     for (const dir of [cwd, dirname(fakeBin)]) mkdirSync(dir, { recursive: true });
@@ -178,7 +178,7 @@ describe("browser tool", () => {
     expect(call!.args.slice(0, 9)).toEqual([
       "--json",
       "--config", join(stateRoot, "config.json"),
-      "--session", "termina",
+      "--session", "selt",
       "--profile", join(stateRoot, "profile"),
       "--download-path", join(stateRoot, "downloads"),
     ]);

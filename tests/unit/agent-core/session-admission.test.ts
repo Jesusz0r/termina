@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-process.env.TERMINA_CORE_TEST = "1";
+process.env.SELT_CORE_TEST = "1";
 import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";

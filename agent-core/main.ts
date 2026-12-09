@@ -1,8 +1,8 @@
 /**
- * Termina agent-core v1 — in-house coding-agent engine.
+ * Selt agent-core v1 — in-house coding-agent engine.
  *
- * One of Termina's terminal engines. It uses the same pty
- * surface and sidecar contract (TERMINA_TERMINAL_ID + TERMINA_EVENTS_DIR,
+ * One of Selt's terminal engines. It uses the same pty
+ * surface and sidecar contract (SELT_TERMINAL_ID + SELT_EVENTS_DIR,
  * agent_start/tool/tool_end/agent_settled) so the host timeline and modified
  * list work. Full-screen TUI in a tty; streamed tokens land in the
  * transcript. Piped runs print a banner and exit.
@@ -380,8 +380,8 @@ import { SLASH_COMMANDS, TUI_SHORTCUTS, skillCommandRows } from "./tui-text.ts";
 import { parseHideThinking } from "../shared/terminal-control.ts";
 
 /** Example starting values from docs/AGENT-CORE.md; never spec constants. */
-const MODEL_ENV = process.env.TERMINA_CORE_MODEL?.trim() || "";
-const PROVIDER_ENV = process.env.TERMINA_CORE_PROVIDER?.trim() || "";
+const MODEL_ENV = process.env.SELT_CORE_MODEL?.trim() || "";
+const PROVIDER_ENV = process.env.SELT_CORE_PROVIDER?.trim() || "";
 /** An env pin only counts for an authenticated provider: a stale remembered
  *  (or hand-set) pin must fall back to the default route instead of
  *  hijacking fresh sessions with an unreachable provider. */
@@ -395,7 +395,7 @@ const PINNED_ROUTE = ENV_ROUTE !== null;
 let route = ENV_ROUTE ?? parseModelRef(DEFAULT_MODELS.anthropic.main, "anthropic");
 /** Routing map, role → model. Mechanical work rides the cheap lane. */
 let summaryRoute = (() => {
-  const pinned = process.env.TERMINA_CORE_SUMMARY_MODEL;
+  const pinned = process.env.SELT_CORE_SUMMARY_MODEL;
   if (pinned) {
     const parsed = parseModelRef(pinned);
     if (parsed) return parsed;
@@ -460,7 +460,7 @@ function contextWindow(): number {
   // The route's own catalog: a provider that reports a window knows its models.
   const hit = catalogs.get(route.provider)?.find((m) => m.id === route.model);
   return resolveContextWindow({
-    env: process.env.TERMINA_CORE_CONTEXT,
+    env: process.env.SELT_CORE_CONTEXT,
     providerContext: typeof hit?.context === "number" ? hit.context : undefined,
     // The shared models.dev catalog, which covers every route whose endpoint
     // reports no window at all (openai, both relays).
@@ -590,7 +590,7 @@ let lastRunOutcome: { status: string; failure: string | null } | null = null;
 let effortWanted: EffortLevel = ((value) => {
   const wanted = value.trim().toLowerCase();
   return (EFFORT_LEVELS as readonly string[]).includes(wanted) ? (wanted as EffortLevel) : "medium";
-})(process.env.TERMINA_CORE_EFFORT ?? "");
+})(process.env.SELT_CORE_EFFORT ?? "");
 let currentHostContext: HostContextTrace | null = null;
 let activeRequestOverlay: RequestOverlay | null = null;
 
@@ -610,12 +610,12 @@ export function parseEffortCommand(
 
 const sessionEnvironment = consumeAgentSessionEnvironment();
 function isReadOnlySession(): boolean {
-  return sessionEnvironment.TERMINA_CORE_READ_ONLY === "1" || activeSubagent?.task.readOnly === true;
+  return sessionEnvironment.SELT_CORE_READ_ONLY === "1" || activeSubagent?.task.readOnly === true;
 }
-const eventsDir = sessionEnvironment.TERMINA_EVENTS_DIR ?? "";
-const rawTerminalId = sessionEnvironment.TERMINA_TERMINAL_ID ?? "";
+const eventsDir = sessionEnvironment.SELT_EVENTS_DIR ?? "";
+const rawTerminalId = sessionEnvironment.SELT_TERMINAL_ID ?? "";
 const terminalId = isValidTerminalId(rawTerminalId) ? rawTerminalId : "";
-const sessionId = sessionEnvironment.TERMINA_CORE_SESSION_ID?.trim() || terminalId;
+const sessionId = sessionEnvironment.SELT_CORE_SESSION_ID?.trim() || terminalId;
 /** Derived from the session id. `/clear` keeps that id, so it keeps this pin.
  *  Quarantine still rotates it. */
 let cacheSeed = cacheSessionSeed(sessionId);
@@ -705,8 +705,8 @@ function beginTraceTask(): TraceTaskState {
   const task: TraceTaskState = {
     runId: traceRunId,
     taskId: `task-${randomUUID()}`,
-    taskClass: traceMetadataText(process.env.TERMINA_CORE_TASK_CLASS),
-    criteriaHash: traceMetadataText(process.env.TERMINA_CORE_SUCCESS_CRITERIA_HASH),
+    taskClass: traceMetadataText(process.env.SELT_CORE_TASK_CLASS),
+    criteriaHash: traceMetadataText(process.env.SELT_CORE_SUCCESS_CRITERIA_HASH),
     rateSnapshots: new Map(rateCatalog.rates),
     attemptIds: [],
     summaryAttemptIds: [],
@@ -1121,7 +1121,7 @@ async function writeMainTrace(opts: {
 
 // ---- append-only session storage ----
 
-const sessionFile = resolveSessionFile(eventsDir, sessionId, sessionEnvironment.TERMINA_CORE_SESSION_FILE);
+const sessionFile = resolveSessionFile(eventsDir, sessionId, sessionEnvironment.SELT_CORE_SESSION_FILE);
 const preparePromptImages = createPromptImagePreparer(sessionFile, eventsDir, terminalId);
 let storageSeq = 0;
 let sessionWriter: SessionWriter | null = null;
@@ -1384,15 +1384,15 @@ export async function fetchUrl(
 }
 
 /** Bash approval policy for this terminal process. `/clear`/`/new` rotate the conversation, not this policy. */
-let permissionMode: PermissionMode = process.env.TERMINA_CORE_APPROVE === "all" ? "always" : "ask";
+let permissionMode: PermissionMode = process.env.SELT_CORE_APPROVE === "all" ? "always" : "ask";
 const approvalPicker = new ApprovalPicker(
   () => surface,
   (event) => sidecar.logEvent({ ...event }),
   // Remote resolution is explicit opt-in only: Electron mints
-  // TERMINA_CORE_COMPANION=1 at spawn when the companion preference is on.
+  // SELT_CORE_COMPANION=1 at spawn when the companion preference is on.
   // Without it no watcher is wired, the ack channel stays unwatched, and
   // intervention events carry no prompt/command text.
-  eventsDir && terminalId && sessionEnvironment.TERMINA_CORE_COMPANION === "1"
+  eventsDir && terminalId && sessionEnvironment.SELT_CORE_COMPANION === "1"
     ? (requestId, onAnswer) => {
         let stopped = false;
         void waitForAck(eventsDir, terminalId, requestId, 24 * 60 * 60_000, bridgeId, {
@@ -1555,7 +1555,7 @@ async function confirmDesktopCall(use: ToolUse): Promise<{ ok: true } | { ok: fa
   if (!desktopRequestNeedsApp(request)) return { ok: true };
   const app = session.appForRequest(request);
   if (!app) return { ok: false, error: "error: unknown desktop app or ref; take a fresh snapshot first" };
-  if (isBlockedDesktopApp(app)) return { ok: false, error: "error: Termina cannot operate its own window" };
+  if (isBlockedDesktopApp(app)) return { ok: false, error: "error: Selt cannot operate its own window" };
 
   let outcome: { ok: true } | { ok: false; error: string } = {
     ok: false,
@@ -1991,7 +1991,7 @@ async function executeTool(use: ToolUse, parentTruncated = false): Promise<ToolO
     return notExecuted("error: protected file edit denied");
   }
   let finish: (() => void) | undefined;
-  if (sessionEnvironment.TERMINA_HOST_PID && !READ_TOOLS.has(use.name) && use.name !== "prune_context") {
+  if (sessionEnvironment.SELT_HOST_PID && !READ_TOOLS.has(use.name) && use.name !== "prune_context") {
     const admission = await requestToolWriteAccess(use);
     if (!admission.ok) return notExecuted(`error: ${admission.error}`);
     finish = admission.finish;
@@ -3260,7 +3260,7 @@ async function providerPost(
         await onRetry?.({ status: 0, kind: "network", retryCount: retries });
         // Tests already force HTTP Retry-After to 0; keep network waits off the
         // spawn clock the same way without changing the production budget.
-        await sleep(process.env.TERMINA_CORE_TEST === "1" ? 0 : wait, signal);
+        await sleep(process.env.SELT_CORE_TEST === "1" ? 0 : wait, signal);
         continue;
       }
       throw isRetryableNetworkError(err) ? new Error(formatNetworkError(err)) : err;
@@ -4623,8 +4623,8 @@ async function runSubagentTask(taskPath: string): Promise<never> {
   const task = (checked as { ok: true; file: SubagentTaskFile }).file;
   route = { provider: task.provider, model: task.model };
   effortWanted = task.effort;
-  permissionMode = resolveSubagentPermissionMode(task.permissionMode, process.env.TERMINA_CORE_APPROVE);
-  if (!process.env.TERMINA_CORE_SUMMARY_MODEL) {
+  permissionMode = resolveSubagentPermissionMode(task.permissionMode, process.env.SELT_CORE_APPROVE);
+  if (!process.env.SELT_CORE_SUMMARY_MODEL) {
     summaryRoute = parseModelRef(DEFAULT_MODELS[task.provider].summary, task.provider);
   }
   activeSubagent = { task, inboxSeq: 0 };
@@ -4636,7 +4636,7 @@ async function runSubagentTask(taskPath: string): Promise<never> {
     ? `[Subagent ${task.runId}: continuing ${task.resumeRunId}. Its session history is replayed above; treat the brief below as a follow-up, not a fresh task. Your final reply is delivered to your parent as the run result.`
     : `[Subagent ${task.runId}: you are a background subagent. Your final reply is delivered to your parent as the run result.`;
   if (task.resumeRunId) {
-    // The host points TERMINA_CORE_SESSION_FILE at the prior run's bundle.
+    // The host points SELT_CORE_SESSION_FILE at the prior run's bundle.
     // Replay it so the brief runs as a follow-up; a missing or broken bundle
     // fails closed here (exit 2 skips the host retry gate, like a bad task).
     // Note: `await fail()` does not narrow for flow analysis in this file
@@ -5666,7 +5666,7 @@ function installProcessShutdownHandlers(): void {
   process.once("SIGHUP", () => requestProcessShutdown(0, "sighup"));
   process.once("SIGINT", () => requestProcessShutdown(0, "sigint"));
   const parentPid = process.ppid;
-  const hostPid = Number(sessionEnvironment.TERMINA_HOST_PID);
+  const hostPid = Number(sessionEnvironment.SELT_HOST_PID);
   const hosted = Number.isSafeInteger(hostPid) && hostPid > 0;
   const hostIdentity = hosted ? readSystemProcessIdentity(hostPid) : null;
   const hostAlive = (): boolean => {
@@ -5780,7 +5780,7 @@ async function runBangCommand(command: string): Promise<void> {
       out("(bash denied)\n");
       return;
     }
-    if (sessionEnvironment.TERMINA_HOST_PID) {
+    if (sessionEnvironment.SELT_HOST_PID) {
       const admission = await requestToolWriteAccess({ id: `bang-${randomUUID()}`, name: "bash", input: { command } });
       if (!admission.ok) { out(`(${admission.error})\n`); return; }
       finish = admission.finish;
@@ -5961,7 +5961,7 @@ function cancelLogin(): void {
 }
 
 function retargetSummary(provider: ProviderId): void {
-  if (process.env.TERMINA_CORE_SUMMARY_MODEL) return;
+  if (process.env.SELT_CORE_SUMMARY_MODEL) return;
   summaryRoute = parseModelRef(DEFAULT_MODELS[provider].summary, provider);
 }
 
@@ -6560,7 +6560,7 @@ async function main(): Promise<void> {
       if (!provider) throw new Error("no authenticated AI provider for --complete");
       const auth = await resolveAuth(provider);
       if (!auth.ok) throw new Error(auth.error);
-      const summaryPin = process.env.TERMINA_CORE_SUMMARY_MODEL?.trim();
+      const summaryPin = process.env.SELT_CORE_SUMMARY_MODEL?.trim();
       const preferredSummary = summaryPin
         ? parseModelRef(summaryPin, provider)
         : parseModelRef(DEFAULT_MODELS[provider].summary, provider);
@@ -6621,7 +6621,7 @@ async function main(): Promise<void> {
   frontMatter.systemPrompt();
   await bootCatalog();
   const auth = await resolveAuth(route.provider);
-  const banner = `termina agent-core v1 · model ${route.provider}/${route.model} · ${authBanner(auth)} · Ctrl+C interrupts · /exit quits\n`;
+  const banner = `selt agent-core v1 · model ${route.provider}/${route.model} · ${authBanner(auth)} · Ctrl+C interrupts · /exit quits\n`;
   if (process.stdin.isTTY && process.stdout.isTTY) {
     surface = new AgentTui({
       stdin: process.stdin,
@@ -6671,7 +6671,7 @@ async function main(): Promise<void> {
   const bootList = currentCatalog();
   if (bootList && bootList.length > 0) out(`${formatModelBanner(bootList, route.model)}\n`);
   mcpBusy = false;
-  let resumeResult = sessionEnvironment.TERMINA_CORE_RESUME === "1" ? await resumeSession() : { ok: true as const };
+  let resumeResult = sessionEnvironment.SELT_CORE_RESUME === "1" ? await resumeSession() : { ok: true as const };
   if (resumeResult.ok && !streamPrepared && IS_WORLDLINE_CANDIDATE) {
     try {
       ensureFreshSession();

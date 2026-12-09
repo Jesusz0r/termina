@@ -1,8 +1,8 @@
 import type { MessageBoxOptions } from "electron";
-import type { TerminaE2EFixtures } from "./fixtures.ts";
+import type { SeltE2EFixtures } from "./fixtures.ts";
 
 /** Replace only the native OS dialog in the test-owned Electron process. */
-export async function mockLifecycleDialogs(app: TerminaE2EFixtures["electronApp"], response = 1, hold = false): Promise<void> {
+export async function mockLifecycleDialogs(app: SeltE2EFixtures["electronApp"], response = 1, hold = false): Promise<void> {
   await app.evaluate(({ dialog }, { response, hold }) => {
     const state = globalThis as unknown as {
       __lifecycleDialogs: MessageBoxOptions[];
@@ -24,11 +24,11 @@ export async function mockLifecycleDialogs(app: TerminaE2EFixtures["electronApp"
   }, { response, hold });
 }
 
-export async function lifecycleDialogs(app: TerminaE2EFixtures["electronApp"]): Promise<MessageBoxOptions[]> {
+export async function lifecycleDialogs(app: SeltE2EFixtures["electronApp"]): Promise<MessageBoxOptions[]> {
   return app.evaluate(() => (globalThis as unknown as { __lifecycleDialogs: MessageBoxOptions[] }).__lifecycleDialogs);
 }
 
-export async function answerLifecycleDialog(app: TerminaE2EFixtures["electronApp"], response: number): Promise<void> {
+export async function answerLifecycleDialog(app: SeltE2EFixtures["electronApp"], response: number): Promise<void> {
   await app.evaluate((_electron, response) => {
     const state = globalThis as unknown as { __lifecycleResponse: number; __lifecycleHold: boolean; __lifecycleAnswer?: (response: number) => void };
     state.__lifecycleResponse = response;

@@ -183,7 +183,7 @@ export function jailMcpCwd(projectRoot: string, requested: string | undefined): 
 
 
 export function userMcpPath(home: string): string {
-  return join(home, ".termina", "agent", "mcp.json");
+  return join(home, ".selt", "agent", "mcp.json");
 }
 
 

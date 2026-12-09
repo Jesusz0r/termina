@@ -8,7 +8,7 @@ import { describe, it } from "vitest";
  *
  *   npm run test:unit -- tests/unit/agent-core/provider-cache-policy.test.ts
  */
-process.env.TERMINA_CORE_TEST = "1";
+process.env.SELT_CORE_TEST = "1";
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -122,16 +122,16 @@ describe("Agent Core Provider Cache Policy Invariants", () => {
       const baseUrl = providerBaseUrl ?? `http://provider.local${baseEnv.suffix ?? ""}`;
       const env: Record<string, string | undefined> = {
         ...process.env,
-        TERMINA_CORE_TEST: "1",
-        TERMINA_CORE_PROVIDER: provider,
-        TERMINA_CORE_MODEL: model,
-        TERMINA_EVENTS_DIR: events,
-        TERMINA_TERMINAL_ID: terminalId,
-        TERMINA_CORE_SESSION_ID: `${terminalId}-session`,
+        SELT_CORE_TEST: "1",
+        SELT_CORE_PROVIDER: provider,
+        SELT_CORE_MODEL: model,
+        SELT_EVENTS_DIR: events,
+        SELT_TERMINAL_ID: terminalId,
+        SELT_CORE_SESSION_ID: `${terminalId}-session`,
         [baseEnv.token]: "provider-test-token",
-        TERMINA_AUTH_PATH: join(root, "auth.json"),
-        TERMINA_PROVIDER_REQUEST_LOG: requestLog,
-        TERMINA_PROVIDER_TEST_SCENARIO: scenario,
+        SELT_AUTH_PATH: join(root, "auth.json"),
+        SELT_PROVIDER_REQUEST_LOG: requestLog,
+        SELT_PROVIDER_TEST_SCENARIO: scenario,
       };
       if (providerBaseUrl) delete env[baseEnv.key];
       else env[baseEnv.key] = baseUrl;
@@ -139,7 +139,7 @@ describe("Agent Core Provider Cache Policy Invariants", () => {
       const childScript = `
         import fs from "node:fs";
         const mainUrl = ${JSON.stringify(mainUrl)};
-        const requestLog = process.env.TERMINA_PROVIDER_REQUEST_LOG;
+        const requestLog = process.env.SELT_PROVIDER_REQUEST_LOG;
         const providerBase = ${JSON.stringify(baseUrl)};
         let providerCalls = 0;
         globalThis.fetch = async (input, init = {}) => {
@@ -155,7 +155,7 @@ describe("Agent Core Provider Cache Policy Invariants", () => {
             const hasExplicitBreakpoint = serializedInput.includes("prompt_cache_breakpoint");
             const hasCacheControl = serializedInput.includes("cache_control");
             if (
-              process.env.TERMINA_PROVIDER_TEST_SCENARIO === "relay" &&
+              process.env.SELT_PROVIDER_TEST_SCENARIO === "relay" &&
               (hasExplicitCacheOptions || hasExplicitBreakpoint || hasCacheControl)
             ) {
               return new Response(
@@ -164,7 +164,7 @@ describe("Agent Core Provider Cache Policy Invariants", () => {
               );
             }
             if (
-              process.env.TERMINA_PROVIDER_TEST_SCENARIO === "openai-explicit" &&
+              process.env.SELT_PROVIDER_TEST_SCENARIO === "openai-explicit" &&
               !hasExplicitCacheOptions
             ) {
               return new Response(
@@ -172,10 +172,10 @@ describe("Agent Core Provider Cache Policy Invariants", () => {
                 { status: 400, headers: { "content-type": "application/json" } },
               );
             }
-            if (process.env.TERMINA_PROVIDER_TEST_SCENARIO === "fallback" && call === 0) {
+            if (process.env.SELT_PROVIDER_TEST_SCENARIO === "fallback" && call === 0) {
               return new Response(JSON.stringify({ error: { message: "prompt_cache_options is unsupported" } }), { status: 400, headers: { "content-type": "application/json" } });
             }
-            const scenario = process.env.TERMINA_PROVIDER_TEST_SCENARIO;
+            const scenario = process.env.SELT_PROVIDER_TEST_SCENARIO;
             const anthropicSse = (blocks, usage, stop) => new Response([
               "data: " + JSON.stringify({ type: "message_start", message: { id: "msg_" + call, type: "message", role: "assistant", content: [], usage } }),
               "",

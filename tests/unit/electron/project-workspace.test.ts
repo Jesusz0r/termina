@@ -26,10 +26,10 @@ describe("project-workspace bookkeeping", () => {
     expect(pathInside(root, "/tmp/other/file.ts")).toBe(false);
   });
 
-  it("folds Termina/termina userData casing on case-insensitive volumes", () => {
-    const parent = "/Users/x/Library/Application Support/termina/agent-sessions";
-    const child = "/Users/x/Library/Application Support/Termina/agent-sessions/core-x/current/session.jsonl";
-    const folded = "/Users/x/Library/Application Support/Termina/agent-sessions";
+  it("folds Selt/selt userData casing on case-insensitive volumes", () => {
+    const parent = "/Users/x/Library/Application Support/selt/agent-sessions";
+    const child = "/Users/x/Library/Application Support/Selt/agent-sessions/core-x/current/session.jsonl";
+    const folded = "/Users/x/Library/Application Support/Selt/agent-sessions";
     if (process.platform === "darwin" || process.platform === "win32") {
       expect(pathInside(parent, child)).toBe(true);
       expect(sameUserPath(parent, folded)).toBe(true);

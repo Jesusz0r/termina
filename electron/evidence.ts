@@ -390,7 +390,7 @@ export class EvidenceEngine {
   ): Promise<Record<"A" | "B", EvidenceRecord>> {
     const cfg = this.deps.benchmarkConfig();
     if (!cfg) {
-      const reason = "the base declares no benchmark harness (termina.benchmark)";
+      const reason = "the base declares no benchmark harness (selt.benchmark)";
       return {
         A: this.benchmarkUnavailable(stateIds.A, reason),
         B: this.benchmarkUnavailable(stateIds.B, reason),
@@ -398,7 +398,7 @@ export class EvidenceEngine {
     }
     const n = cfg.samples;
     if (!Number.isSafeInteger(n) || n <= 0) {
-      const reason = "the base benchmark declares no usable sample count (termina.benchmark)";
+      const reason = "the base benchmark declares no usable sample count (selt.benchmark)";
       return {
         A: this.benchmarkUnavailable(stateIds.A, reason),
         B: this.benchmarkUnavailable(stateIds.B, reason),

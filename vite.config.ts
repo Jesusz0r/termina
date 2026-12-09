@@ -14,7 +14,7 @@ function isMonacoDomPurifyImport(source: string, importer: string | undefined): 
 }
 
 const monacoDomPurifyPlugin: VitePlugin = {
-  name: "termina-monaco-dompurify",
+  name: "selt-monaco-dompurify",
   enforce: "pre",
   resolveId(source, importer) {
     return isMonacoDomPurifyImport(source, importer) ? domPurifyEntry : null;
@@ -24,7 +24,7 @@ const monacoDomPurifyPlugin: VitePlugin = {
 // Vite's dependency optimizer resolves relative imports inside Monaco directly
 // through esbuild, so its normal resolver plugin cannot enforce the replacement.
 const monacoDomPurifyOptimizerPlugin: EsbuildPlugin = {
-  name: "termina-monaco-dompurify-optimizer",
+  name: "selt-monaco-dompurify-optimizer",
   setup(build) {
     build.onResolve({ filter: /^\.\/dompurify\/dompurify\.js$/ }, (args) => {
       if (isMonacoDomPurifyImport(args.path, args.importer)) return { path: domPurifyEntry };

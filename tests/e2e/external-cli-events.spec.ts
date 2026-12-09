@@ -8,12 +8,12 @@ async function installedCommand(home: string, cli: ExternalCli, event: string): 
   const paths: Record<ExternalCli, string> = {
     codex: join(home, ".codex", "hooks.json"),
     claude: join(home, ".claude", "settings.json"),
-    grok: join(home, ".grok", "hooks", "termina.json"),
+    grok: join(home, ".grok", "hooks", "selt.json"),
     gemini: join(home, ".gemini", "config", "hooks.json"),
-    muse: join(home, ".config", "muse", "termina-hooks.json"),
+    muse: join(home, ".config", "muse", "selt-hooks.json"),
   };
   const config = JSON.parse(await readFile(paths[cli], "utf8"));
-  const group = (cli === "gemini" ? config["termina-observe"] : config.hooks)[event][0];
+  const group = (cli === "gemini" ? config["selt-observe"] : config.hooks)[event][0];
   const command = (group.hooks ? group.hooks[0] : group).command;
   expect(typeof command).toBe("string");
   return command;
@@ -26,12 +26,12 @@ test("installed CLI hooks reach terminal activity and project attention through 
   await electronApp.evaluate((_, roots) => { Object.assign(process.env, roots); }, {
     CODEX_HOME: join(home, ".codex"), GROK_HOME: join(home, ".grok"), XDG_CONFIG_HOME: join(home, ".config"),
   });
-  const created = await page.evaluate(() => window.termina.createTerminal({ type: "shell", shell: "/bin/bash" }));
+  const created = await page.evaluate(() => window.selt.createTerminal({ type: "shell", shell: "/bin/bash" }));
   expect(created.ok, created.error).toBe(true);
   const id = created.id!;
-  const activity = () => page.evaluate(async (id) => (await window.termina.getInstances()).find((entry) => entry.id === id)?.activity, id);
+  const activity = () => page.evaluate(async (id) => (await window.selt.getInstances()).find((entry) => entry.id === id)?.activity, id);
   const summary = () => page.evaluate(async (id) => {
-    const overview = await window.termina.getWorkOverview();
+    const overview = await window.selt.getWorkOverview();
     const project = overview.projects.find((entry) => entry.terminals.some((terminal) => terminal.terminalId === id))!;
     return { terminal: project.terminals.find((entry) => entry.terminalId === id), working: project.working, attention: project.attentionCount };
   }, id);
@@ -44,7 +44,7 @@ test("installed CLI hooks reach terminal activity and project attention through 
       const command = await installedCommand(home, cli, event);
       const payload = cli === "gemini" ? { toolCall: { name: "run_command" }, stepIdx: 3 }
         : { hook_event_name: event, tool_name: "Bash", tool_use_id: `${cli}-call` };
-      await page.evaluate(({ id, input }) => window.termina.writeTerminal(id, input), {
+      await page.evaluate(({ id, input }) => window.selt.writeTerminal(id, input), {
         id, input: `printf '%s' ${shellQuote(JSON.stringify(payload))} | ${command}\r`,
       });
     };

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-process.env.TERMINA_CORE_TEST = "1";
+process.env.SELT_CORE_TEST = "1";
 /**
  * Focused harness for segmented agent-core session bundles.
  * Imported by scripts/agent-core-harness-test.mjs.
@@ -191,7 +191,7 @@ function spawnCore(env: Record<string, string>, args: string[] = [], stdinLines:
   const src = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "agent-core", "main.ts");
   return new Promise<SpawnCoreResult>((resolve) => {
     const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", src, ...args], {
-      env: { ...process.env, TERMINA_CORE_TEST: "1", ...env },
+      env: { ...process.env, SELT_CORE_TEST: "1", ...env },
       stdio: ["pipe", "pipe", "pipe"],
     });
     child.stdin.on("error", () => {});
@@ -206,12 +206,12 @@ function spawnCore(env: Record<string, string>, args: string[] = [], stdinLines:
     const ackTimer = opts.autoAck
       ? setInterval(() => {
           try {
-            const sidecar = readFileSync(join(env.TERMINA_EVENTS_DIR, `${env.TERMINA_TERMINAL_ID}.jsonl`), "utf8");
+            const sidecar = readFileSync(join(env.SELT_EVENTS_DIR, `${env.SELT_TERMINAL_ID}.jsonl`), "utf8");
             const records = sidecar.trim().split("\n").map((line) => JSON.parse(line));
             const request = records.filter((record) => record.t === "preflight_request").at(-1);
             if (request?.requestId) {
               writeFileSync(
-                host.ackPath(env.TERMINA_EVENTS_DIR, env.TERMINA_TERMINAL_ID, request.requestId),
+                host.ackPath(env.SELT_EVENTS_DIR, env.SELT_TERMINAL_ID, request.requestId),
                 JSON.stringify({ ok: true, ...(opts.ackPayload ?? {}) }),
               );
             }
@@ -828,9 +828,9 @@ export async function run({ check, leftovers }: { check: CheckFn; leftovers: str
   chmodSync(storeFile, 0o444);
   const stored = await spawnCore(
     {
-      TERMINA_EVENTS_DIR: events,
-      TERMINA_TERMINAL_ID: "term-1",
-      TERMINA_CORE_SESSION_ID: storeId,
+      SELT_EVENTS_DIR: events,
+      SELT_TERMINAL_ID: "term-1",
+      SELT_CORE_SESSION_ID: storeId,
     },
     ["-p", "hello from test"],
   );
@@ -856,9 +856,9 @@ export async function run({ check, leftovers }: { check: CheckFn; leftovers: str
   const oversizedPrompt = "x".repeat(MAX_SESSION_RECORD_BYTES);
   const pendingRun = await spawnCore(
     {
-      TERMINA_EVENTS_DIR: pendingEvents,
-      TERMINA_TERMINAL_ID: terminalId,
-      TERMINA_CORE_SESSION_ID: pendingId,
+      SELT_EVENTS_DIR: pendingEvents,
+      SELT_TERMINAL_ID: terminalId,
+      SELT_CORE_SESSION_ID: pendingId,
     },
     [],
     [oversizedPrompt],
@@ -875,9 +875,9 @@ export async function run({ check, leftovers }: { check: CheckFn; leftovers: str
   const pendingSidecar = readFileSync(join(pendingEvents, `${terminalId}.jsonl`), "utf8");
   const cancelledRun = await spawnCore(
     {
-      TERMINA_EVENTS_DIR: pendingEvents,
-      TERMINA_TERMINAL_ID: "term-cancel",
-      TERMINA_CORE_SESSION_ID: "cancel-store-1",
+      SELT_EVENTS_DIR: pendingEvents,
+      SELT_TERMINAL_ID: "term-cancel",
+      SELT_CORE_SESSION_ID: "cancel-store-1",
     },
     [],
     [oversizedPrompt],
@@ -911,10 +911,10 @@ export async function run({ check, leftovers }: { check: CheckFn; leftovers: str
   );
   const startupResume = await spawnCore(
     {
-      TERMINA_EVENTS_DIR: resumeDir,
-      TERMINA_TERMINAL_ID: "term-1",
-      TERMINA_CORE_SESSION_ID: resumeId,
-      TERMINA_CORE_RESUME: "1",
+      SELT_EVENTS_DIR: resumeDir,
+      SELT_TERMINAL_ID: "term-1",
+      SELT_CORE_SESSION_ID: resumeId,
+      SELT_CORE_RESUME: "1",
     },
     [],
     ["hello-during-resume"],
@@ -929,10 +929,10 @@ export async function run({ check, leftovers }: { check: CheckFn; leftovers: str
   writeFileSync(invalidResumeFile, `${JSON.stringify({ storageSeq: 1, type: "unknown" })}\n`, { mode: 0o600 });
   await spawnCore(
     {
-      TERMINA_EVENTS_DIR: resumeDir,
-      TERMINA_TERMINAL_ID: "term-invalid",
-      TERMINA_CORE_SESSION_ID: invalidResumeId,
-      TERMINA_CORE_RESUME: "1",
+      SELT_EVENTS_DIR: resumeDir,
+      SELT_TERMINAL_ID: "term-invalid",
+      SELT_CORE_SESSION_ID: invalidResumeId,
+      SELT_CORE_RESUME: "1",
     },
   );
   const invalidReady = readFileSync(join(resumeDir, "term-invalid.jsonl"), "utf8")
@@ -944,9 +944,9 @@ export async function run({ check, leftovers }: { check: CheckFn; leftovers: str
   check("invalid startup bundle reports session_ready failure", invalidReady?.ok === false && typeof invalidReady?.error === "string");
   const explicitResume = await spawnCore(
     {
-      TERMINA_EVENTS_DIR: resumeDir,
-      TERMINA_TERMINAL_ID: "term-1",
-      TERMINA_CORE_SESSION_ID: resumeId,
+      SELT_EVENTS_DIR: resumeDir,
+      SELT_TERMINAL_ID: "term-1",
+      SELT_CORE_SESSION_ID: resumeId,
     },
     [],
     ["/resume", "hello-during-resume"],

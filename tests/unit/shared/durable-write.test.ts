@@ -28,7 +28,7 @@ describe("durableAtomicWrite", () => {
   });
 
   async function prepare(): Promise<{ dir: string; path: string }> {
-    const dir = await mkdtemp(join(tmpdir(), "termina-durable-write-"));
+    const dir = await mkdtemp(join(tmpdir(), "selt-durable-write-"));
     roots.push(dir);
     return { dir, path: join(dir, "payload.json") };
   }

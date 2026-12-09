@@ -1537,8 +1537,8 @@ export function formatTraceSummary(
 }
 
 function defaultDirectories(env: NodeJS.ProcessEnv): string[] {
-  const events = env.TERMINA_EVENTS_DIR;
-  const terminal = env.TERMINA_TERMINAL_ID;
+  const events = env.SELT_EVENTS_DIR;
+  const terminal = env.SELT_TERMINAL_ID;
   if (!events) return [];
   if (terminal) return [join(events, `${terminal}.traces`)];
   if (!existsSync(events)) return [];

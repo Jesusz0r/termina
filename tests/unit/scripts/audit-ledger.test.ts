@@ -39,7 +39,7 @@ function writeLedger(options: {
   readonly version?: unknown;
   readonly root?: string;
 }): string {
-  const dir = mkdtempSync(join(tmpdir(), "termina-audit-ledger-"));
+  const dir = mkdtempSync(join(tmpdir(), "selt-audit-ledger-"));
   fixtures.push(dir);
   const tree = join(dir, "tree");
   mkdirSync(join(tree, "nested"), { recursive: true });
@@ -178,10 +178,10 @@ describe("audit ledger (#241)", () => {
   });
 
   it("rejects an unreadable inventory and exits non-zero", () => {
-    const report = reconcileLedger(join(tmpdir(), "termina-no-such-audit-ledger.json"));
+    const report = reconcileLedger(join(tmpdir(), "selt-no-such-audit-ledger.json"));
     expect(report.ok).toBe(false);
     expect(report.errors).toEqual(["cannot read inventory"]);
-    const result = runCommand(join(tmpdir(), "termina-no-such-audit-ledger.json"));
+    const result = runCommand(join(tmpdir(), "selt-no-such-audit-ledger.json"));
     expect(result.status).toBe(1);
     expect(result.stdout).toBe(formatReport(report));
   });

@@ -111,7 +111,7 @@ export interface PreferencesController {
 }
 
 export async function createPreferences(bindings: PreferencesBindings): Promise<PreferencesController> {
-  const prefsBoot = await loadPreferencesWithRetry(() => window.termina.getPreferences());
+  const prefsBoot = await loadPreferencesWithRetry(() => window.selt.getPreferences());
   // Visual fallback only. Never treat this as the user's committed prefs.
   let preferences: AppPreferences = prefsBoot.ok ? prefsBoot.preferences : defaultAppPreferences();
   let committedPreferences: AppPreferences | null = prefsBoot.ok ? preferences : null;
@@ -139,7 +139,7 @@ export async function createPreferences(bindings: PreferencesBindings): Promise<
       // A reset always persists, even with an empty patch: that is the write
       // that clears an unreadable prefs file back to defaults.
       if (Object.keys(patch).length > 0 || confirmReset) {
-        void window.termina.updatePreferences({ patch, activateShortcuts, ...(confirmReset ? { confirmReset: true } : {}) }).then((saved) => {
+        void window.selt.updatePreferences({ patch, activateShortcuts, ...(confirmReset ? { confirmReset: true } : {}) }).then((saved) => {
           const normalized = normalizeAppPreferences(saved);
           committedPreferences = normalized;
           if (generation !== preferenceGeneration) return;
@@ -152,12 +152,12 @@ export async function createPreferences(bindings: PreferencesBindings): Promise<
           toast("Could not save settings", "error");
         });
       } else if (activateShortcuts) {
-        void window.termina.setKeyboardShortcuts(baseline.shortcuts).catch(() => undefined);
+        void window.selt.setKeyboardShortcuts(baseline.shortcuts).catch(() => undefined);
       }
     } else {
       committedPreferences = preview;
       if (activateShortcuts) {
-        void window.termina.setKeyboardShortcuts(preferences.shortcuts).catch(() => undefined);
+        void window.selt.setKeyboardShortcuts(preferences.shortcuts).catch(() => undefined);
       }
     }
   }
@@ -165,7 +165,7 @@ export async function createPreferences(bindings: PreferencesBindings): Promise<
   const settingsView = new SettingsView({
     onChange: (next) => applyPreferences({ next, persist: true, activateShortcuts: false }),
     onReset: (next) => applyPreferences({ next, persist: true, activateShortcuts: false, confirmReset: true }),
-    onOpen: () => void window.termina.setKeyboardShortcuts(emptyShortcuts()).catch(() => undefined),
+    onOpen: () => void window.selt.setKeyboardShortcuts(emptyShortcuts()).catch(() => undefined),
     onClose: (next) => applyPreferences({ next, persist: true, activateShortcuts: true }),
     onRetryLoad: () => void retryPreferences(),
   });
@@ -187,7 +187,7 @@ export async function createPreferences(bindings: PreferencesBindings): Promise<
     if (prefsLoadInFlight || committedPreferences) return;
     prefsLoadInFlight = true;
     try {
-      const result = await loadPreferencesWithRetry(() => window.termina.getPreferences());
+      const result = await loadPreferencesWithRetry(() => window.selt.getPreferences());
       if (!result.ok) return;
       applyPreferences({ next: result.preferences, persist: false, activateShortcuts: true });
       dismissPrefsLoadBanner();

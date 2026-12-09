@@ -25,7 +25,7 @@ async function waitFor(predicate: () => boolean | Promise<boolean>, timeoutMs: n
 
 describe("Wave 1 sidecar rotation regressions", () => {
   it("drains a real writer seal: dotted name, delivery, reclaim (refs #180)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-wave1-seal-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-wave1-seal-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-seal";
@@ -72,7 +72,7 @@ describe("Wave 1 sidecar rotation regressions", () => {
   }, 30000);
 
   it("drains a rotation beside a stale active partial (refs #181)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-wave1-stale-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-wave1-stale-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-stale";
@@ -193,7 +193,7 @@ describe("Wave 1 sidecar anchor chaining regressions", () => {
     `.${id}.jsonl.${Date.now().toString(36)}-${process.pid}-${tag}.sealed`;
 
   it("stays quiet while idle after a rotation settles (refs #183)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-wave1-idle-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-wave1-idle-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-idle";
@@ -238,7 +238,7 @@ describe("Wave 1 sidecar anchor chaining regressions", () => {
   }, 30000);
 
   it("survives two successive rotations with one settled anchor (refs #183)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-wave1-chain-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-wave1-chain-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-chain";
@@ -305,7 +305,7 @@ describe("Wave 1 sidecar anchor chaining regressions", () => {
   }, 45000);
 
   it("writer rotates beside a settled retained anchor (refs #183)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-wave1-writerchain-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-wave1-writerchain-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-wchain";
@@ -351,7 +351,7 @@ describe("Wave 1 quarantine launch-scope regressions", () => {
   }
 
   it("ignores an unbound stale quarantine marker on id recycle (refs #184)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-wave1-recycle-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-wave1-recycle-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-recycle";
@@ -387,7 +387,7 @@ describe("Wave 1 quarantine launch-scope regressions", () => {
   }, 30000);
 
   it("ignores a dead-producer quarantine marker on id recycle (refs #184)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-wave1-recyclepid-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-wave1-recyclepid-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-recyclepid";
@@ -416,7 +416,7 @@ describe("Wave 1 quarantine launch-scope regressions", () => {
   }, 30000);
 
   it("recycled terminal's writer appends past a swept stale marker (refs #184)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-wave1-recyclewriter-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-wave1-recyclewriter-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-recyclewriter";
@@ -455,7 +455,7 @@ describe("Wave 1 quarantine launch-scope regressions", () => {
   }, 30000);
 
   it("honors a live quarantine marker across re-watch (refs #184)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-wave1-liveq-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-wave1-liveq-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-liveq";
@@ -500,7 +500,7 @@ describe("Wave 1 quarantine launch-scope regressions", () => {
   }, 30000);
 
   it("writer quarantine markers carry producer binding (refs #184)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-wave1-writerq-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-wave1-writerq-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-writerq";
@@ -526,7 +526,7 @@ describe("Wave 1 quarantine launch-scope regressions", () => {
 
 describe("Wave 1 cursor throughput regressions", () => {
   it("drains a 2000-event backlog above the throughput floor (refs #185)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-wave1-throughput-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-wave1-throughput-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-throughput";
@@ -580,12 +580,12 @@ describe("Wave 1 cursor throughput regressions", () => {
   }, 30000);
 
   it("issues no fsync syscalls on the cursor path (refs #185)", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-wave1-nosync-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-wave1-nosync-"));
     const eventsDir = join(root, "events");
     const bundle = join(root, "sidecar.mjs");
     const signal = join(root, "cursor-sync.signal");
-    process.env.TERMINA_CURSOR_SYNC_SIGNAL = signal;
-    const virtualPath = "termina-cursor-sync-counter";
+    process.env.SELT_CURSOR_SYNC_SIGNAL = signal;
+    const virtualPath = "selt-cursor-sync-counter";
     const virtualSource = `
     import { link as realLink, open as realOpen, readdir as realReaddir, rename as realRename, stat as realStat, unlink as realUnlink } from "node:fs/promises";
     import { appendFileSync } from "node:fs";
@@ -599,7 +599,7 @@ describe("Wave 1 cursor throughput regressions", () => {
       if (String(path).includes(".cursor-")) {
         const realSync = handle.sync.bind(handle);
         handle.sync = async (...syncArgs) => {
-          appendFileSync(process.env.TERMINA_CURSOR_SYNC_SIGNAL, String(path) + "\\n");
+          appendFileSync(process.env.SELT_CURSOR_SYNC_SIGNAL, String(path) + "\\n");
           return realSync(...syncArgs);
         };
       }
@@ -650,7 +650,7 @@ describe("Wave 1 cursor throughput regressions", () => {
         tailer.stop();
       }
     } finally {
-      delete process.env.TERMINA_CURSOR_SYNC_SIGNAL;
+      delete process.env.SELT_CURSOR_SYNC_SIGNAL;
       await rm(root, { recursive: true, force: true });
     }
   }, 30000);
@@ -661,7 +661,7 @@ describe("Wave 1 sidecar hardening regressions (refs #186)", () => {
     `${JSON.stringify({ bridgeId, seq, t })}\n`;
 
   it("(a) unproven sealed publications warn instead of staying silent", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-186a-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-186a-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-verifywarn";
@@ -706,7 +706,7 @@ describe("Wave 1 sidecar hardening regressions (refs #186)", () => {
   }, 30000);
 
   it("(b) watcher wakes on sealed segment files", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-186b-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-186b-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-segwake";
@@ -735,7 +735,7 @@ describe("Wave 1 sidecar hardening regressions (refs #186)", () => {
   }, 30000);
 
   it("(f) over-cap active lines warn once and keep draining", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-186f-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-186f-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-overcap";
@@ -783,7 +783,7 @@ describe("Wave 1 sidecar hardening regressions (refs #186)", () => {
   }, 30000);
 
   it("(g) fresh watch over a large sealed segment does not warn", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-186g-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-186g-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-bigseal";
@@ -825,7 +825,7 @@ describe("Wave 1 sidecar hardening regressions (refs #186)", () => {
   }, 30000);
 
   it("(g) settled anchor growth is observed after restart", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-186gr-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-186gr-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-regrow";
@@ -891,7 +891,7 @@ describe("Wave 1 sidecar hardening regressions (refs #186)", () => {
     }
   }, 30000);
 
-  it("(h) watch rejects malformed terminal ids without side effects", async () => {    const root = await mkdtemp(join(tmpdir(), "termina-186h-"));
+  it("(h) watch rejects malformed terminal ids without side effects", async () => {    const root = await mkdtemp(join(tmpdir(), "selt-186h-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     try {
@@ -917,7 +917,7 @@ describe("Wave 1 sidecar hardening regressions (refs #186)", () => {
   }, 30000);
 
   it("(j) startup sweeps stale tmps and keeps live ones", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-186j-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-186j-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-tmp";
@@ -975,7 +975,7 @@ describe("Wave 1 sidecar hardening regressions (refs #186)", () => {
   }, 30000);
 
   it("(l) large appends stay exact at scale", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-186l-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-186l-"));
     const eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
     const id = "term-bigappend";

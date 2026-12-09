@@ -20,7 +20,7 @@ const mockTree = vi.mocked(gitCommitTree);
 type Head = { ok: boolean; commit?: string; tree?: string; error?: string };
 
 async function makeCtx(heads: Head[], candState = "running", worldsRootOverride?: string): Promise<{ ctx: ExportCandidateContext; worldsRoot: string }> {
-  const worldsRoot = worldsRootOverride ?? await mkdtemp(join(tmpdir(), "termina-export-pin-"));
+  const worldsRoot = worldsRootOverride ?? await mkdtemp(join(tmpdir(), "selt-export-pin-"));
   const cand = { state: candState, role: "reference", dir: join(worldsRoot, "cand") } as CandidateState;
   const cmp = {
     baseCommit: "base",
@@ -117,7 +117,7 @@ describe("export head pinning (issue #191)", () => {
   });
 
   it("returns the canonical bundle path (issue #193)", async () => {
-    const realRoot = await mkdtemp(join(tmpdir(), "termina-export-real-"));
+    const realRoot = await mkdtemp(join(tmpdir(), "selt-export-real-"));
     const link = `${realRoot}-link`;
     await symlink(realRoot, link);
     const worldsRoot = join(link, "worlds");

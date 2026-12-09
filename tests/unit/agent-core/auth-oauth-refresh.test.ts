@@ -9,11 +9,11 @@ describe("Agent Core OAuth refresh fail-closed (refs #351)", () => {
   const savedEnv = new Map<string, string | undefined>();
 
   beforeAll(() => {
-    fixtureRoot = mkdtempSync(join(tmpdir(), "termina-auth-oauth-refresh-"));
-    for (const name of ["TERMINA_AUTH_PATH", "TERMINA_CORE_TEST"]) {
+    fixtureRoot = mkdtempSync(join(tmpdir(), "selt-auth-oauth-refresh-"));
+    for (const name of ["SELT_AUTH_PATH", "SELT_CORE_TEST"]) {
       savedEnv.set(name, process.env[name]);
     }
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
   });
 
   afterAll(() => {
@@ -26,7 +26,7 @@ describe("Agent Core OAuth refresh fail-closed (refs #351)", () => {
   });
 
   function useAuthFile(name: string) {
-    process.env.TERMINA_AUTH_PATH = join(fixtureRoot, name, "auth.json");
+    process.env.SELT_AUTH_PATH = join(fixtureRoot, name, "auth.json");
     resetAuthCache();
   }
 
@@ -44,7 +44,7 @@ describe("Agent Core OAuth refresh fail-closed (refs #351)", () => {
         modifyProvider("openai-codex", () => ({
           type: "oauth", access: "old-access", refresh: "old-refresh", expires: 0,
         }));
-        if (external) utimesSync(process.env.TERMINA_AUTH_PATH!, 1, 1);
+        if (external) utimesSync(process.env.SELT_AUTH_PATH!, 1, 1);
         const previousFetch = globalThis.fetch;
         let release!: () => void;
         const pending = new Promise<void>((resolve) => { release = resolve; });
@@ -62,20 +62,20 @@ describe("Agent Core OAuth refresh fail-closed (refs #351)", () => {
           await requested;
           if (external) {
             // Simulate another process publishing while this process has a cached read.
-            const path = process.env.TERMINA_AUTH_PATH!;
+            const path = process.env.SELT_AUTH_PATH!;
             const stat = statSync(path);
             writeFileSync(path, JSON.stringify(replacement === null ? {} : { "openai-codex": replacement }));
             utimesSync(path, stat.atime, stat.mtime);
           } else {
             modifyProvider("openai-codex", () => replacement);
           }
-          const before = readFileSync(process.env.TERMINA_AUTH_PATH!, "utf8");
+          const before = readFileSync(process.env.SELT_AUTH_PATH!, "utf8");
           release();
           expect(await flight).toEqual({
             ok: false, error: "auth refresh persist failed: auth refresh superseded by a credential change",
           });
           expect(storedProvider("openai-codex")).toEqual(replacement ?? undefined);
-          expect(readFileSync(process.env.TERMINA_AUTH_PATH!, "utf8")).toBe(before);
+          expect(readFileSync(process.env.SELT_AUTH_PATH!, "utf8")).toBe(before);
         } finally {
           release();
           await flight;

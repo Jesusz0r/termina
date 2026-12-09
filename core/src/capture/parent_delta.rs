@@ -665,7 +665,7 @@ pub(crate) fn publish_parent_delta(
     if tree == parent_tree && flat != parent_map {
         return Err("capture tree does not match its flat map".to_string());
     }
-    let commit = commit_tree(transaction, store, tree, parents, "termina source state")?;
+    let commit = commit_tree(transaction, store, tree, parents, "selt source state")?;
     transaction.flush(store)?;
     pause_at_hook(req, "pauseBeforeStateRef")?;
     fail_before_state_ref(req)?;

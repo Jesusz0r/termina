@@ -20,7 +20,7 @@ import { coreTargetDir, stageCoreBinary } from "../../../scripts/build-core.ts";
 
 const CORE_REQUEST_TIMEOUT_MS = 5_000;
 const CORE_RESPONSE_MAX_BYTES = 64 * 1024;
-const source = resolve(coreTargetDir(), "release", "termina-core");
+const source = resolve(coreTargetDir(), "release", "selt-core");
 
 function architectureFromBytes(bytes: Buffer): string {
   const magicLE = bytes.length >= 4 ? bytes.readUInt32LE(0) : 0;
@@ -141,9 +141,9 @@ describe("Release Core Binary Staging & Architecture Invariants", () => {
     expect(sourceIdentity.bytes).toBeGreaterThan(0);
     expect(sourceIdentity.architecture).toBe(expectedArchitecture());
 
-    const root = mkdtempSync(join(tmpdir(), "termina-release-core-stage-"));
-    const destination = join(root, "dist-electron", "termina-core");
-    const oldCore = resolve("resources/termina-core");
+    const root = mkdtempSync(join(tmpdir(), "selt-release-core-stage-"));
+    const destination = join(root, "dist-electron", "selt-core");
+    const oldCore = resolve("resources/selt-core");
 
     try {
       mkdirSync(join(root, "dist-electron"), { recursive: true });
@@ -157,7 +157,7 @@ describe("Release Core Binary Staging & Architecture Invariants", () => {
       expect(statSync(destination).ino).not.toBe(oldInode);
       expect(stagedIdentity).toEqual(sourceIdentity);
       expect(stagedIdentity.architecture).toBe(expectedArchitecture());
-      expect(readdirSync(join(root, "dist-electron"))).toEqual(["termina-core"]);
+      expect(readdirSync(join(root, "dist-electron"))).toEqual(["selt-core"]);
       await boundedCoreRequest(destination);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -173,10 +173,10 @@ describe("coreTargetDir", () => {
       delete process.env.CARGO_TARGET_DIR;
       delete process.env.CARGO_BUILD_TARGET_DIR;
       expect(coreTargetDir()).toBe(join(process.cwd(), "core", "target"));
-      process.env.CARGO_BUILD_TARGET_DIR = join(tmpdir(), "termina-build-target");
-      expect(coreTargetDir()).toBe(join(tmpdir(), "termina-build-target"));
-      process.env.CARGO_TARGET_DIR = join(tmpdir(), "termina-target");
-      expect(coreTargetDir()).toBe(join(tmpdir(), "termina-target"));
+      process.env.CARGO_BUILD_TARGET_DIR = join(tmpdir(), "selt-build-target");
+      expect(coreTargetDir()).toBe(join(tmpdir(), "selt-build-target"));
+      process.env.CARGO_TARGET_DIR = join(tmpdir(), "selt-target");
+      expect(coreTargetDir()).toBe(join(tmpdir(), "selt-target"));
     } finally {
       if (savedTarget === undefined) delete process.env.CARGO_TARGET_DIR;
       else process.env.CARGO_TARGET_DIR = savedTarget;

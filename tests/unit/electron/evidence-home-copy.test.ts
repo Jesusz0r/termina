@@ -32,7 +32,7 @@ import { EvidenceHomeStore } from "../../../electron/evidence-home.ts";
 const identity = { dev: "1", ino: "1", capability: "cap" };
 
 async function makeStore(home: string): Promise<{ store: EvidenceHomeStore; eventsDir: string; dest: string }> {
-  const eventsDir = await mkdtemp(join(tmpdir(), "termina-evidence-events-"));
+  const eventsDir = await mkdtemp(join(tmpdir(), "selt-evidence-events-"));
   const dest = join(eventsDir, "evidence-home-test");
   mocks.homedir.mockReturnValue(home);
   mocks.createOwnedDirectory.mockResolvedValue({
@@ -60,7 +60,7 @@ describe("evidence-home resource copy (issue #247)", () => {
   });
 
   it("builds a home when agent resources are absent", async () => {
-    const home = await mkdtemp(join(tmpdir(), "termina-evidence-home-src-"));
+    const home = await mkdtemp(join(tmpdir(), "selt-evidence-home-src-"));
     const { store, eventsDir } = await makeStore(home);
     try {
       const dir = await store.create();
@@ -74,15 +74,15 @@ describe("evidence-home resource copy (issue #247)", () => {
   });
 
   it("writes a present auth.json into the evidence home", async () => {
-    const home = await mkdtemp(join(tmpdir(), "termina-evidence-home-src-"));
+    const home = await mkdtemp(join(tmpdir(), "selt-evidence-home-src-"));
     const { store, eventsDir } = await makeStore(home);
     try {
-      const agentDir = join(home, ".termina", "agent");
+      const agentDir = join(home, ".selt", "agent");
       await mkdir(agentDir, { recursive: true });
       await writeFile(join(agentDir, "auth.json"), '{"token":"x"}\n', { mode: 0o600 });
       await store.create();
       expect(mocks.writeFile).toHaveBeenCalledWith(expect.objectContaining({
-        components: [".termina", "agent", "auth.json"],
+        components: [".selt", "agent", "auth.json"],
         content: Buffer.from('{"token":"x"}\n'),
         mode: 0o600,
       }));
@@ -94,11 +94,11 @@ describe("evidence-home resource copy (issue #247)", () => {
   });
 
   it("fails create when writing a present resource into the fresh home fails", async () => {
-    const home = await mkdtemp(join(tmpdir(), "termina-evidence-home-src-"));
+    const home = await mkdtemp(join(tmpdir(), "selt-evidence-home-src-"));
     const { store, eventsDir } = await makeStore(home);
     mocks.writeFile.mockRejectedValueOnce(new Error("bound write failed: disk full"));
     try {
-      const agentDir = join(home, ".termina", "agent");
+      const agentDir = join(home, ".selt", "agent");
       await mkdir(agentDir, { recursive: true });
       await writeFile(join(agentDir, "auth.json"), '{"token":"x"}\n', { mode: 0o600 });
       await expect(store.create()).rejects.toThrow(/could not write evidence auth\.json/);

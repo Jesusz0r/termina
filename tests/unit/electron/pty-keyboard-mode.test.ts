@@ -140,7 +140,7 @@ describe("bracketed-paste attach handshake (refs #278)", () => {
     expect(main).toContain("this.sendPtyEvent(");
     expect(main).toContain("bracketedPasteMode: inst.bracketedPasteMode");
     expect(preload).toContain('onPtyModes: (cb) => bindPushEvent("pty:modes", cb)');
-    expect(renderer).toContain("window.termina.onPtyModes");
+    expect(renderer).toContain("window.selt.onPtyModes");
     expect(renderer).toContain("pane.view.setBracketedPasteMode(bracketedPasteMode)");
   });
 

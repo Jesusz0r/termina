@@ -8,14 +8,14 @@ test("a saved project that is missing at launch returns once its folder is back"
   for (const name of ["second-project", "third-project"]) {
     const cwd = join(runRoot, name);
     mkdirSync(cwd);
-    await page.evaluate((cwd) => window.termina.projectOpenPath(cwd), cwd);
+    await page.evaluate((cwd) => window.selt.projectOpenPath(cwd), cwd);
     roots.push(cwd);
   }
   await expect(page.locator(".project-tab")).toHaveCount(3);
   const expected = roots.map((root) => realpathSync(root));
   const environment = await electronApp.evaluate(() => ({ ...process.env }));
   const env = Object.fromEntries(Object.entries(environment).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-  delete env.TERMINA_INITIAL_CWD;
+  delete env.SELT_INITIAL_CWD;
   await closeOwnedElectron(electronApp);
   // Unmount stand-in: the middle project is gone for one launch.
   const middle = join(runRoot, "second-project");
@@ -33,7 +33,7 @@ test("a saved project that is missing at launch returns once its folder is back"
   try {
     const restored = await back.firstWindow();
     await expect(restored.locator(".project-tab")).toHaveCount(3);
-    const projects = await restored.evaluate(() => window.termina.projectList());
+    const projects = await restored.evaluate(() => window.selt.projectList());
     expect(projects.map((project) => realpathSync(project.cwd))).toEqual(expected);
   } finally {
     await closeOwnedElectron(back);

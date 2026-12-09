@@ -1,10 +1,10 @@
-# Termina workspace concept
+# Selt workspace concept
 
 An interactive, presentation-only mockup accompanying the [product, UI/UX, and developer-experience audit](../../reference/WORKSPACE-EXPERIENCE-AUDIT.md). The [attention-first workspace proposal](../../plans/attention-first-workspace.md) records the recommended product direction, workflows, and rollout priorities.
 
 ## Open it
 
-Open `index.html` directly in a modern browser. No development server, build, credentials, or running Termina instance is required.
+Open `index.html` directly in a modern browser. No development server, build, credentials, or running Selt instance is required.
 
 From the repository root on macOS:
 
@@ -17,7 +17,7 @@ The page imports the existing `src/styles.css` tokens and font files. Keep it in
 ## Try the concept
 
 1. Start at **All projects**: three sample projects, six tasks, two outstanding attention items.
-2. Filter to **termina**. Notice that the other projects' decisions remain visible and sample work is retained.
+2. Filter to **selt**. Notice that the other projects' decisions remain visible and sample work is retained.
 3. Select **Add upload cancellation** and choose repeated-cancellation behavior: 204 or 409.
 4. Select **Handle payment retries safely**, inspect its terminal, files, diffs and check details, then mark it reviewed. Nothing is applied.
 5. Queue a **New task** with a project and outcome. Queued is distinct from a running agent.

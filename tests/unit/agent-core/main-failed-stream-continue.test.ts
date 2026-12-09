@@ -28,7 +28,7 @@ function waitFor(predicate: () => boolean, timeoutMs: number): Promise<void> {
 /** A cut-off provider stream must remain in history so "continue" can resume. */
 describe("failed provider stream continuation", () => {
   it("keeps streamed assistant text for the next prompt", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-failed-stream-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-failed-stream-"));
     const project = join(root, "project");
     const home = join(root, "home");
     const events = join(root, "events");
@@ -66,12 +66,12 @@ describe("failed provider stream continuation", () => {
       await import(${JSON.stringify(mainUrl)});
     `;
     const env: NodeJS.ProcessEnv = { ...process.env };
-    for (const key of Object.keys(env)) if (/^(TERMINA_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
+    for (const key of Object.keys(env)) if (/^(SELT_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
     Object.assign(env, {
-      HOME: home, TERMINA_AUTH_PATH: join(home, "auth.json"), TERMINA_CORE_TEST: "1",
-      TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", OPENAI_API_KEY: "test-only",
-      TERMINA_CORE_APPROVE: "all", TERMINA_EVENTS_DIR: events, TERMINA_TERMINAL_ID: terminalId,
-      TERMINA_CORE_SESSION_ID: sessionId, TERMINA_CORE_SESSION_FILE: sessionFile,
+      HOME: home, SELT_AUTH_PATH: join(home, "auth.json"), SELT_CORE_TEST: "1",
+      SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", OPENAI_API_KEY: "test-only",
+      SELT_CORE_APPROVE: "all", SELT_EVENTS_DIR: events, SELT_TERMINAL_ID: terminalId,
+      SELT_CORE_SESSION_ID: sessionId, SELT_CORE_SESSION_FILE: sessionFile,
     });
     const child = spawn(process.execPath, ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", script], {
       cwd: project, env, stdio: ["pipe", "pipe", "pipe"],

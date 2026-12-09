@@ -108,7 +108,7 @@ describe("No Quiet Wins class (#237)", () => {
   });
 
   it("collects tool outcomes already written for the task", () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-quiet-wins-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-quiet-wins-"));
     try {
       writeFileSync(join(root, "turn-1.json"), JSON.stringify({
         schemaVersion: 2,
@@ -163,7 +163,7 @@ describe("No Quiet Wins class (#237)", () => {
   });
 
   it("fails closed when malformed exit metadata would hide an edit", () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-quiet-wins-malformed-exit-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-quiet-wins-malformed-exit-"));
     try {
       writeFileSync(join(root, "turn-1.json"), JSON.stringify({
         schemaVersion: 2, recordType: "attempt", attemptId: "fixture-1", runId: "run-a", taskId: "task-a",
@@ -184,7 +184,7 @@ describe("No Quiet Wins class (#237)", () => {
     { tail: { toolName: "bash", isError: false, exitCode: 0 } },
     { tail: { toolName: "edit", isError: false, exitCode: "bad" } },
   ])("fails closed when stored outcomes would truncate trailing evidence $tail", ({ tail }) => {
-    const root = mkdtempSync(join(tmpdir(), "termina-quiet-wins-oversized-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-quiet-wins-oversized-"));
     try {
       const prefix = Array.from({ length: MAX_TOOL_OUTCOMES }, () => ({ toolName: "read_file", isError: false }));
       writeFileSync(join(root, "turn-1.json"), JSON.stringify({
@@ -202,7 +202,7 @@ describe("No Quiet Wins class (#237)", () => {
   });
 
   it("fails closed when settle cannot observe the trace directory", () => {
-    const missing = collectTaskToolOutcomes(join(tmpdir(), "termina-quiet-wins-missing"), "run-a", "task-a");
+    const missing = collectTaskToolOutcomes(join(tmpdir(), "selt-quiet-wins-missing"), "run-a", "task-a");
     expect(missing.readable).toBe(false);
     expect(applyNoQuietWins("success", missing.readable ? missing.outcomes : null)).toEqual({
       status: "failure",
@@ -221,7 +221,7 @@ function jsonLines(path: string): Row[] {
 }
 
 async function settleScenario(toolProgram: string): Promise<{ traces: Row[]; output: string }> {
-  const root = mkdtempSync(join(tmpdir(), "termina-quiet-wins-settle-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-quiet-wins-settle-"));
   const project = join(root, "project");
   const home = join(root, "home");
   const events = join(root, "events");
@@ -251,12 +251,12 @@ async function settleScenario(toolProgram: string): Promise<{ traces: Row[]; out
     await import(${JSON.stringify(mainUrl)});
   `;
   const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(TERMINA_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
+  for (const key of Object.keys(env)) if (/^(SELT_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
   Object.assign(env, {
-    HOME: home, TERMINA_AUTH_PATH: join(home, "auth.json"), TERMINA_CORE_TEST: "1",
-    TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", OPENAI_API_KEY: "test-only",
-    TERMINA_CORE_APPROVE: "all", TERMINA_EVENTS_DIR: events, TERMINA_TERMINAL_ID: terminalId,
-    TERMINA_CORE_SESSION_ID: sessionId, TERMINA_CORE_SESSION_FILE: sessionFile,
+    HOME: home, SELT_AUTH_PATH: join(home, "auth.json"), SELT_CORE_TEST: "1",
+    SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", OPENAI_API_KEY: "test-only",
+    SELT_CORE_APPROVE: "all", SELT_EVENTS_DIR: events, SELT_TERMINAL_ID: terminalId,
+    SELT_CORE_SESSION_ID: sessionId, SELT_CORE_SESSION_FILE: sessionFile,
   });
   const child = spawn(process.execPath, ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", script], {
     cwd: project, env, stdio: ["ignore", "pipe", "pipe"],

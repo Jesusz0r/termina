@@ -18,7 +18,7 @@ describe("plan board model chip", () => {
     fake = installFakeDom();
     dispatchRun = vi.fn().mockResolvedValue({ ok: true, dispatched: 1 });
     (globalThis as unknown as { window: unknown }).window = {
-      termina: {
+      selt: {
         dispatchRun,
         getPlan: vi.fn(),
         onPlanUpdate: () => () => {},

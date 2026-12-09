@@ -12,7 +12,7 @@ function sha256(text: string): string {
 
 describe("readPromotionEntry bounds (issue #176)", () => {
   it("streams small and multi-chunk files with exact hash and size", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "termina-promotion-entry-"));
+    const dir = await mkdtemp(join(tmpdir(), "selt-promotion-entry-"));
     try {
       const small = join(dir, "small.txt");
       await writeFile(small, "hello promotion", { mode: 0o640 });
@@ -38,7 +38,7 @@ describe("readPromotionEntry bounds (issue #176)", () => {
   });
 
   it("keeps the missing/symlink/directory guards", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "termina-promotion-entry-"));
+    const dir = await mkdtemp(join(tmpdir(), "selt-promotion-entry-"));
     try {
       expect(await readPromotionEntry(join(dir, "nope"))).toEqual({ state: { type: "missing" } });
       const target = join(dir, "target.txt");
@@ -57,7 +57,7 @@ describe("readPromotionEntry bounds (issue #176)", () => {
   });
 
   it("fails closed above the single-file cap without buffering", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "termina-promotion-entry-"));
+    const dir = await mkdtemp(join(tmpdir(), "selt-promotion-entry-"));
     try {
       const over = join(dir, "over.bin");
       await writeFile(over, "");
@@ -69,7 +69,7 @@ describe("readPromotionEntry bounds (issue #176)", () => {
   });
 
   it("reads a file at exactly the cap via streaming", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "termina-promotion-entry-"));
+    const dir = await mkdtemp(join(tmpdir(), "selt-promotion-entry-"));
     try {
       const at = join(dir, "at.bin");
       await writeFile(at, "");

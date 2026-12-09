@@ -2,7 +2,7 @@ import type { WorkOverview } from "../../shared/types";
 import { pathBasename } from "../../shared/types";
 import { reorderPermutation } from "../../shared/tab-order";
 
-/** Two-letter identity badge: `termina` → TE, `pi-editor` → PE. */
+/** Two-letter identity badge: `selt` → TE, `pi-editor` → PE. */
 function projectMonogram(name: string): string {
   const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   if (words.length >= 2) return `${words[0]![0]}${words[1]![0]}`.toUpperCase();

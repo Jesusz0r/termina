@@ -14,7 +14,7 @@ export async function writeVerifyPackage(root: string, scripts: Record<string, s
   await mkdir(join(root, "node_modules", ".bin"), { recursive: true });
   await writeFile(join(root, "package.json"), JSON.stringify({ name: "verify-fixture", version: "1.0.0", scripts }));
   await writeFile(join(root, ".npmrc"), "update-notifier=false\nignore-scripts=false\n");
-  await writeFile(join(root, "node_modules", ".bin", "termina-verify-fixture"), `#!/usr/bin/env node
+  await writeFile(join(root, "node_modules", ".bin", "selt-verify-fixture"), `#!/usr/bin/env node
 const fs = require("node:fs");
 const stage = JSON.stringify({
   args: process.argv.slice(2), event: process.env.npm_lifecycle_event,

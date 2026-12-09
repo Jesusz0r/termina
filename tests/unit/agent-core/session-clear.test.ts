@@ -5,9 +5,9 @@ import { dirname, join } from "node:path";
 
 const fixtureRoot = mkdtempSync(join(tmpdir(), "session-clear-"));
 const brokenSessionFile = join(fixtureRoot, "clear-broken", "current", "session.jsonl");
-process.env.TERMINA_CORE_TEST = "1";
-process.env.TERMINA_CORE_SESSION_ID = "clear-broken";
-process.env.TERMINA_CORE_SESSION_FILE = brokenSessionFile;
+process.env.SELT_CORE_TEST = "1";
+process.env.SELT_CORE_SESSION_ID = "clear-broken";
+process.env.SELT_CORE_SESSION_FILE = brokenSessionFile;
 
 import {
   SessionWriter,

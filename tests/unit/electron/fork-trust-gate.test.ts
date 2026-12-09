@@ -44,7 +44,7 @@ function makeRun(overrides: Partial<RunRecord> = {}): RunRecord {
 }
 
 async function makeManager(trustHashes: () => Promise<Record<string, string>>) {
-  const root = await mkdtemp(join(tmpdir(), "termina-fork-trust-"));
+  const root = await mkdtemp(join(tmpdir(), "selt-fork-trust-"));
   const worldsRoot = join(root, "worlds");
   const primaryRoot = join(root, "primary");
   const { mkdir } = await import("node:fs/promises");
@@ -228,8 +228,8 @@ describe("decodeTrustHashes", () => {
     // Pre-protocol cores answer {state, complete}; the resolver unwraps
     // `state`, so decode sees the bare map. Fail closed, but actionable.
     expect(() => decodeTrustHashes({ ...BASELINE }))
-      .toThrow("trust hashes returned a legacy core response (rebuild termina-core)");
-    expect(() => decodeTrustHashes({})).toThrow("trust hashes returned a legacy core response (rebuild termina-core)");
+      .toThrow("trust hashes returned a legacy core response (rebuild selt-core)");
+    expect(() => decodeTrustHashes({})).toThrow("trust hashes returned a legacy core response (rebuild selt-core)");
     expect(() => decodeTrustHashes({ complete: true })).toThrow("trust hashes returned an invalid response");
   });
 });

@@ -55,7 +55,7 @@ describe("DOMPurify build and optimizer isolation", () => {
   let testRoot: string;
 
   beforeAll(() => {
-    testRoot = mkdtempSync(join(tmpdir(), "termina-dompurify-security-"));
+    testRoot = mkdtempSync(join(tmpdir(), "selt-dompurify-security-"));
   });
 
   afterAll(() => {

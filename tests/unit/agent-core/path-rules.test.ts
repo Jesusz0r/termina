@@ -11,7 +11,7 @@ const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 function fixture() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "termina-path-rules-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "selt-path-rules-")));
   roots.push(root);
   const project = join(root, "project");
   const skillsRoot = join(project, ".agents", "skills");

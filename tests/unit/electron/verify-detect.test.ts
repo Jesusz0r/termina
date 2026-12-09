@@ -94,7 +94,7 @@ describe("verify-detect captured package scripts (refs #152)", () => {
     const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
-    const root = mkdtempSync(join(tmpdir(), "termina-verify-detect-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-verify-detect-"));
     try {
       expect(await detectTestFromFiles(root)).toBeNull();
       writeFileSync(join(root, "pytest.ini"), "[pytest]\n");
@@ -102,14 +102,14 @@ describe("verify-detect captured package scripts (refs #152)", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-    const cargo = mkdtempSync(join(tmpdir(), "termina-verify-cargo-"));
+    const cargo = mkdtempSync(join(tmpdir(), "selt-verify-cargo-"));
     try {
       writeFileSync(join(cargo, "Cargo.toml"), "[package]\n");
       expect(await detectTestFromFiles(cargo)).toEqual({ command: "cargo", args: ["test"], label: "cargo test" });
     } finally {
       rmSync(cargo, { recursive: true, force: true });
     }
-    const gom = mkdtempSync(join(tmpdir(), "termina-verify-go-"));
+    const gom = mkdtempSync(join(tmpdir(), "selt-verify-go-"));
     try {
       writeFileSync(join(gom, "go.mod"), "module x\n");
       expect(await detectTestFromFiles(gom)).toEqual({ command: "go", args: ["test", "./..."], label: "go test ./..." });
@@ -122,7 +122,7 @@ describe("verify-detect captured package scripts (refs #152)", () => {
 describe("verify-detect benchmark config (refs #152)", () => {
   const bench = (command: string): { readBlob: (stateId: string, path: string) => Promise<Buffer | null> } => ({
     readBlob: async (_stateId, path) =>
-      path === "package.json" ? Buffer.from(JSON.stringify({ termina: { benchmark: { command, unit: "ms" } } })) : null,
+      path === "package.json" ? Buffer.from(JSON.stringify({ selt: { benchmark: { command, unit: "ms" } } })) : null,
   });
 
   it("preserves the harness command verbatim through sh", async () => {

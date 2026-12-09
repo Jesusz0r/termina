@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 function skillRoot(files: Record<string, string>): string {
-  const root = mkdtempSync(join(tmpdir(), "termina-skill-discovery-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-skill-discovery-"));
   roots.push(root);
   for (const [name, content] of Object.entries(files)) {
     const dir = join(root, "skills", name);
@@ -39,7 +39,7 @@ describe("skill discovery line endings (#153)", () => {
   
   
   it("builds the allow-set and index from discovered skills only", () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-skill-frozen-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-skill-frozen-"));
     roots.push(root);
     const skillsDir = join(root, ".agents", "skills");
     for (const [name, content] of Object.entries({ on: CRLF_ENABLED, off: CRLF_DISABLED })) {

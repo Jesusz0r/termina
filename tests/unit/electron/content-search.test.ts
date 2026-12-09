@@ -13,7 +13,7 @@ import {
 import { validateGrepPattern } from "../../../shared/grep-pattern.ts";
 
 describe("content-search parseRipgrepJsonLine", () => {
-  const root = join(tmpdir(), "termina-content-root");
+  const root = join(tmpdir(), "selt-content-root");
 
   it("parses a match record into a 1-based hit", () => {
     const hit = parseRipgrepJsonLine(
@@ -99,7 +99,7 @@ describe("content-search parseRipgrepJsonLine", () => {
   });
 
   it("agrees with the fallback scan on multibyte columns (refs #173)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "termina-content-unicode-"));
+    const dir = mkdtempSync(join(tmpdir(), "selt-content-unicode-"));
     try {
       writeFileSync(join(dir, "unicode.txt"), "éé needle\n");
       const scanned = await searchProjectContent(dir, "needle", {
@@ -180,7 +180,7 @@ describe("content-search findRipgrep", () => {
   let binDir: string;
   let savedPath: string | undefined;
   beforeAll(() => {
-    binDir = mkdtempSync(join(tmpdir(), "termina-content-bin-"));
+    binDir = mkdtempSync(join(tmpdir(), "selt-content-bin-"));
     writeFileSync(join(binDir, "rg"), "#!/bin/sh\nexit 0\n");
   });
   afterAll(() => {
@@ -195,7 +195,7 @@ describe("content-search findRipgrep", () => {
 
   it("finds rg on PATH and skips relative entries", () => {
     process.env.PATH = ["relative-dir", "", binDir].join(delimiter);
-    expect(findRipgrep(join(tmpdir(), "termina-content-other"))).toBe(join(realpathSync(binDir), "rg"));
+    expect(findRipgrep(join(tmpdir(), "selt-content-other"))).toBe(join(realpathSync(binDir), "rg"));
   });
 
   it("never resolves a binary from inside the searched root", () => {
@@ -204,13 +204,13 @@ describe("content-search findRipgrep", () => {
   });
 
   it("returns null when rg is absent", () => {
-    process.env.PATH = join(tmpdir(), "termina-content-no-bin");
-    expect(findRipgrep(join(tmpdir(), "termina-content-other"))).toBeNull();
+    process.env.PATH = join(tmpdir(), "selt-content-no-bin");
+    expect(findRipgrep(join(tmpdir(), "selt-content-other"))).toBeNull();
   });
 
   it("rejects an external rg symlink whose target is inside the project (refs #174)", () => {
-    const project = mkdtempSync(join(tmpdir(), "termina-content-proj-"));
-    const external = mkdtempSync(join(tmpdir(), "termina-content-ext-"));
+    const project = mkdtempSync(join(tmpdir(), "selt-content-proj-"));
+    const external = mkdtempSync(join(tmpdir(), "selt-content-ext-"));
     try {
       writeFileSync(join(project, "fixture-rg"), "#!/bin/sh\nexit 0\n");
       symlinkSync(join(project, "fixture-rg"), join(external, "rg"));
@@ -224,8 +224,8 @@ describe("content-search findRipgrep", () => {
   });
 
   it("rejects an aliased PATH directory inside the project (refs #174)", () => {
-    const project = mkdtempSync(join(tmpdir(), "termina-content-alias-"));
-    const external = mkdtempSync(join(tmpdir(), "termina-content-aliasbin-"));
+    const project = mkdtempSync(join(tmpdir(), "selt-content-alias-"));
+    const external = mkdtempSync(join(tmpdir(), "selt-content-aliasbin-"));
     try {
       mkdirSync(join(project, "tools"), { recursive: true });
       writeFileSync(join(project, "tools", "rg"), "#!/bin/sh\nexit 0\n");
@@ -239,12 +239,12 @@ describe("content-search findRipgrep", () => {
   });
 
   it("accepts an external symlink to an external binary (refs #174)", () => {
-    const external = mkdtempSync(join(tmpdir(), "termina-content-extok-"));
+    const external = mkdtempSync(join(tmpdir(), "selt-content-extok-"));
     try {
       writeFileSync(join(external, "real-rg"), "#!/bin/sh\nexit 0\n");
       symlinkSync(join(external, "real-rg"), join(external, "rg"));
       process.env.PATH = external;
-      expect(findRipgrep(join(tmpdir(), "termina-content-other"))).toBe(join(realpathSync(external), "real-rg"));
+      expect(findRipgrep(join(tmpdir(), "selt-content-other"))).toBe(join(realpathSync(external), "real-rg"));
     } finally {
       rmSync(external, { recursive: true, force: true });
     }
@@ -254,7 +254,7 @@ describe("content-search findRipgrep", () => {
 describe("content-search scan engine", () => {
   let root: string;
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "termina-content-scan-"));
+    root = mkdtempSync(join(tmpdir(), "selt-content-scan-"));
     writeFileSync(join(root, "a.txt"), "first line\na needle in hay\nlast line\n");
     mkdirSync(join(root, "sub"), { recursive: true });
     writeFileSync(join(root, "sub", "b.txt"), "nothing\nneedle at start\n");
@@ -328,7 +328,7 @@ describe("content-search scan engine", () => {
   });
 
   it("matches an end anchor on a CRLF line", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "termina-content-crlf-"));
+    const dir = mkdtempSync(join(tmpdir(), "selt-content-crlf-"));
     try {
       writeFileSync(join(dir, "crlf.txt"), "needle\r\n");
       const scanned = await searchProjectContent(dir, "needle$", {
@@ -342,7 +342,7 @@ describe("content-search scan engine", () => {
   });
 
   it("does not report truncation when a file has exactly the per-file cap", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "termina-content-exact-"));
+    const dir = mkdtempSync(join(tmpdir(), "selt-content-exact-"));
     try {
       writeFileSync(join(dir, "exact.txt"), "needle\n".repeat(50));
       const exact = await searchProjectContent(dir, "needle", {
@@ -364,7 +364,7 @@ describe("content-search scan engine", () => {
   });
 
   it("windows a match that sits past the first 240 characters", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "termina-content-window-"));
+    const dir = mkdtempSync(join(tmpdir(), "selt-content-window-"));
     try {
       const line = `${"x".repeat(400)}needle\n`;
       writeFileSync(join(dir, "long.txt"), line);
@@ -402,7 +402,7 @@ describe("content-search scan engine", () => {
   });
 
   it.runIf(process.platform !== "win32")("never blocks on a FIFO .gitignore in the fallback (refs #170)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "termina-content-fifo-"));
+    const dir = mkdtempSync(join(tmpdir(), "selt-content-fifo-"));
     try {
       writeFileSync(join(dir, "a.txt"), "a needle in hay\n");
       expect(spawnSync("mkfifo", [join(dir, ".gitignore")]).status).toBe(0);
@@ -421,9 +421,9 @@ describe("content-search ripgrep engine", () => {
   let root: string;
   let binDir: string;
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "termina-content-rg-"));
+    root = mkdtempSync(join(tmpdir(), "selt-content-rg-"));
     writeFileSync(join(root, "real.txt"), "nothing\nneedle via scan\n");
-    binDir = mkdtempSync(join(tmpdir(), "termina-content-rgbin-"));
+    binDir = mkdtempSync(join(tmpdir(), "selt-content-rgbin-"));
     const match = JSON.stringify({
       type: "match",
       data: {

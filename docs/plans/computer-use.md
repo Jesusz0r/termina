@@ -9,8 +9,8 @@
 
 ## Decision
 
-Add a Termina-owned browser the agent can operate. Do not let that tool
-drive the Mac desktop, and do not let it click Termina's own window.
+Add a Selt-owned browser the agent can operate. Do not let that tool
+drive the Mac desktop, and do not let it click Selt's own window.
 
 A coding agent needs to open the app it just built, read a page, and fill
 a form. It does not need the login session. Anthropic splits the same
@@ -45,7 +45,7 @@ drive the desktop.
 - A visible browser window. v1 is headless. A visible window is a second
   control surface and can be mistaken for the user's browser. The user
   sees the approval text, not a live page.
-- Control of Termina's Electron window, Monaco, or the file explorer.
+- Control of Selt's Electron window, Monaco, or the file explorer.
   The terminal stays the source of truth. The renderer never talks to
   the agent.
 - Attaching to a running browser, or launching with the user's Chrome
@@ -53,7 +53,7 @@ drive the desktop.
   existing process is a failed start, not a fallback.
 - Anthropic's `bash_20250124` or text-editor tools.
 - An `exec_js` or `exec_py` computer-use tool. Page text is untrusted,
-  and Termina already has bash.
+  and Selt already has bash.
 - An MCP server as the browser transport. MCP results are bounded text.
   Do not extend MCP into an image protocol for this feature.
 - A skill or prompt that tells the model to drive the GUI through bash.
@@ -61,7 +61,7 @@ drive the desktop.
 - A computer-use panel, or any UI that exposes sidecars, leases, or the
   core protocol.
 - A password, purchase, or cookie classifier.
-- A saved preference, a `TERMINA_CORE_APPROVE` alias, or a `/permissions`
+- A saved preference, a `SELT_CORE_APPROVE` alias, or a `/permissions`
   mode for this tool. `/permissions` owns bash policy only.
 - A change to `FROZEN_IDENTITY`, `agent-core/stall.ts`, or settle in
   `agent-core/main.ts` in the same PR as the tool. Snapshot loops will
@@ -96,7 +96,7 @@ Approved 2026-10-31 as a separate owner, not as part of the browser.
   an app covers every later action on it until `/clear`; approve once
   covers a single action.
 - No screenshots, clipboard, notifications, app/window lifecycle, pointer
-  input, or headed mode. Termina's own window is blocked by the requested
+  input, or headed mode. Selt's own window is blocked by the requested
   name and by the app `agent-desktop` resolved (`Electron` in development).
 - Accessibility permission is required. A `PERM_DENIED` result names the
   System Settings pane and does not pretend the action completed.
@@ -105,7 +105,7 @@ Approved 2026-10-31 as a separate owner, not as part of the browser.
 - The browser slice remains headless and never drives the desktop.
 
 Desktop first-slice tests cover request parsing, exact argv, snapshot/ref
-ownership, reset, permission errors, the resolved-app Termina block,
+ownership, reset, permission errors, the resolved-app Selt block,
 interrupt, release staging, and the tool schema.
 
 ## Known holes
@@ -116,7 +116,7 @@ closing them.
 - The macOS desktop tool is unsandboxed and operates under the user's
   Accessibility permission. One observation approval plus one input
   approval per app is the control; it is not a sandbox.
-- macOS grants Accessibility to the responsible app, Termina. The grant
+- macOS grants Accessibility to the responsible app, Selt. The grant
   likely also reaches the agent's `bash` and the terminal shells
   (`osascript`, System Events), which have no per-app approval. Confirm
   in the manual smoke test.
@@ -191,7 +191,7 @@ confinement rule cannot hold for a Chrome driver.
   role and label. `snapshot`, `get`, and `wait` do not ask, and refuse until
   an approved `open` has loaded a page. Denial executes nothing. Without a
   local picker the call is denied, never left waiting.
-  `TERMINA_CORE_APPROVE=all` does not skip these asks; it only sets bash's
+  `SELT_CORE_APPROVE=all` does not skip these asks; it only sets bash's
   permission mode.
 - Page guard: the page stays on the origin of the last approved `open`.
   A redirect to another origin fails and leaves a blank page. Before
@@ -275,7 +275,7 @@ Checked 2026-09-28:
   `browser_toolset_20260801` entry. Member calls carry
   `toolset_name: "browser"`. The halt text is the browser-use text, not
   the computer-use text. Anthropic's injection classifiers run for
-  their toolset. A Termina function tool does not get them.
+  their toolset. A Selt function tool does not get them.
 - [OpenAI computer use](https://developers.openai.com/api/docs/guides/tools-computer-use).
   For GPT-6 Astra, OpenAI recommends code execution against a persistent
   browser. The `{ type: "computer" }` tool is the alternative: a
@@ -286,7 +286,7 @@ Checked 2026-09-28:
 If an Anthropic adapter is added, append the toolset from `requestTools`
 in `agent-core/main.ts`, next to `web_search`, and only for a model
 `agent-core/models/` says supports it. Dispatch on `toolset_name`.
-Member names such as `type` must not be looked up as Termina tools. Do
+Member names such as `type` must not be looked up as Selt tools. Do
 not register Anthropic bash or text-editor tools beside it.
 
-A VM, or control of Termina's window, stays out of this plan.
+A VM, or control of Selt's window, stays out of this plan.

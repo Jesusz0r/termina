@@ -20,12 +20,12 @@ test.describe("Multi-Project Tabs & Workspace Switching", () => {
     await expect(initialTabs).toHaveCount(1);
 
     // Open project A
-    await page.evaluate((dir) => (window as any).termina.projectOpenPath(dir), projA);
+    await page.evaluate((dir) => (window as any).selt.projectOpenPath(dir), projA);
     await expect(page.locator(".project-tab")).toHaveCount(2, { timeout: 10_000 });
     await expect(page.locator("#explorer-tree").getByText("file-in-a.txt")).toBeVisible({ timeout: 10_000 });
 
     // Open project B
-    await page.evaluate((dir) => (window as any).termina.projectOpenPath(dir), projB);
+    await page.evaluate((dir) => (window as any).selt.projectOpenPath(dir), projB);
     await expect(page.locator(".project-tab")).toHaveCount(3, { timeout: 10_000 });
     await expect(page.locator("#explorer-tree").getByText("file-in-b.txt")).toBeVisible({ timeout: 10_000 });
 
@@ -46,7 +46,7 @@ test.describe("Multi-Project Tabs & Workspace Switching", () => {
 
     // Empty signed-in projects collapse; the unauthenticated login hint is
     // deliberately occupied and must remain visible (covered below).
-    const agentDir = join(runRoot, "home", ".termina", "agent");
+    const agentDir = join(runRoot, "home", ".selt", "agent");
     mkdirSync(agentDir, { recursive: true });
     writeFileSync(join(agentDir, "auth.json"), JSON.stringify({ openai: { type: "api_key", key: "synthetic-layout-token" } }), { mode: 0o600 });
     const projA = join(runRoot, "collapse-a");
@@ -55,7 +55,7 @@ test.describe("Multi-Project Tabs & Workspace Switching", () => {
     mkdirSync(projB, { recursive: true });
     writeFileSync(join(projA, "file-in-a.txt"), "hello from A\n");
 
-    await page.evaluate((dir) => (window as any).termina.projectOpenPath(dir), projA);
+    await page.evaluate((dir) => (window as any).selt.projectOpenPath(dir), projA);
     const tabA = page.locator(".project-tab").filter({ hasText: "collapse-a" });
     await expect(tabA).toHaveClass(/active/, { timeout: 10_000 });
     await page.locator("#explorer-tree").getByText("file-in-a.txt").click();
@@ -63,7 +63,7 @@ test.describe("Multi-Project Tabs & Workspace Switching", () => {
     await expect(page.locator("#right-pane.minimized")).toHaveCount(0);
 
     // B has no open files, so the editor auto-collapses when it activates.
-    await page.evaluate((dir) => (window as any).termina.projectOpenPath(dir), projB);
+    await page.evaluate((dir) => (window as any).selt.projectOpenPath(dir), projB);
     const tabB = page.locator(".project-tab").filter({ hasText: "collapse-b" });
     await expect(tabB).toHaveClass(/active/, { timeout: 10_000 });
     await expect(page.locator("#right-pane.minimized")).toHaveCount(1);
@@ -79,11 +79,11 @@ test.describe("Multi-Project Tabs & Workspace Switching", () => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
     const project = join(runRoot, "login-empty");
     mkdirSync(project);
-    await page.evaluate((dir) => window.termina.projectOpenPath(dir), project);
+    await page.evaluate((dir) => window.selt.projectOpenPath(dir), project);
     await expect(page.locator(".project-tab.active")).toContainText("login-empty");
     await expect(page.locator(".empty-login:visible")).toHaveCount(1);
     await expect(page.locator("#right-pane.minimized")).toHaveCount(0);
-    const agentDir = join(runRoot, "home", ".termina", "agent");
+    const agentDir = join(runRoot, "home", ".selt", "agent");
     mkdirSync(agentDir, { recursive: true });
     writeFileSync(join(agentDir, "auth.json"), JSON.stringify({ openai: { type: "api_key", key: "synthetic-layout-token" } }), { mode: 0o600 });
     await expect(page.locator(".empty-login:visible")).toHaveCount(0);

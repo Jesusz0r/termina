@@ -7,7 +7,7 @@ describe("e2e temp isolation", () => {
     const repo = "/Users/dev/proyectos/pi-editor";
     expect(pathIsInside(repo, repo)).toBe(true);
     expect(pathIsInside(repo, join(repo, ".e2e-tmp"))).toBe(true);
-    expect(pathIsInside(repo, join(repo, ".e2e-tmp", "termina-playwright-x"))).toBe(true);
+    expect(pathIsInside(repo, join(repo, ".e2e-tmp", "selt-playwright-x"))).toBe(true);
   });
 
   it("treats sibling and system temp paths as outside", () => {

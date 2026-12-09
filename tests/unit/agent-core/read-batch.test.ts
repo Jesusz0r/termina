@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 function project(): string {
-  const root = mkdtempSync(join(tmpdir(), "termina-read-batch-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-read-batch-"));
   roots.push(root);
   return realpathSync(root);
 }

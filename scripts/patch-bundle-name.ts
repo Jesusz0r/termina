@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const PLIST_BUDDY = "/usr/libexec/PlistBuddy";
-const APP_NAME = "Termina";
+const APP_NAME = "Selt";
 
 export function patchBundleName() {
   if (process.platform !== "darwin") return false;

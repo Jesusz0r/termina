@@ -609,7 +609,7 @@ export class QuickOpen {
   }
 
   private async runAllFileSearch(query: string): Promise<void> {
-    if (typeof window === "undefined" || typeof window.termina?.searchFiles !== "function") return;
+    if (typeof window === "undefined" || typeof window.selt?.searchFiles !== "function") return;
     const gh = detectGithubOmnibarRef(query);
     if (gh?.isUrl) {
       this.allFileRows = [];
@@ -625,7 +625,7 @@ export class QuickOpen {
     this.allFilesError = null;
     this.renderAll(query);
     try {
-      const res = await window.termina.searchFiles(query, "quick-open");
+      const res = await window.selt.searchFiles(query, "quick-open");
       if (seq !== this.allFileLoadSeq || this.mode !== "all" || (this.input?.value ?? "") !== query) return;
       this.allFileQuery = query;
       this.allFilesTruncated = Boolean(res.truncated);
@@ -665,7 +665,7 @@ export class QuickOpen {
       this.syncComboboxAria();
       let res;
       try {
-        res = await window.termina.searchFiles(query, "quick-open");
+        res = await window.selt.searchFiles(query, "quick-open");
       } catch (err) {
         if (seq !== this.searchSeq) return;
         this.rowsQuery = query;
@@ -709,7 +709,7 @@ export class QuickOpen {
       this.syncComboboxAria();
       let res;
       try {
-        res = await window.termina.searchContent(pattern, "modal");
+        res = await window.selt.searchContent(pattern, "modal");
       } catch (err) {
         if (seq !== this.searchSeq) return;
         this.rowsQuery = pattern;
@@ -753,7 +753,7 @@ export class QuickOpen {
   }
 
   private async loadWorkOverview(): Promise<void> {
-    if (typeof window === "undefined" || typeof window.termina?.getWorkOverview !== "function") {
+    if (typeof window === "undefined" || typeof window.selt?.getWorkOverview !== "function") {
       this.workLoading = false;
       this.workUnavailable = false;
       return;
@@ -764,7 +764,7 @@ export class QuickOpen {
     if (this.mode === "actions") this.renderActions(this.input?.value ?? "");
     else if (this.mode === "all") this.renderAll(this.input?.value ?? "");
     try {
-      const value = await window.termina.getWorkOverview();
+      const value = await window.selt.getWorkOverview();
       if (sequence !== this.workLoadSequence) return;
       this.setWorkOverview(value);
     } catch {

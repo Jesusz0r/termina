@@ -5,7 +5,7 @@
  *
  * identity: Codex SSE, no identifiers / key only / key + aligned session headers.
  * transport: Codex SSE full replay / reused WebSocket full replay / WS incremental continuation.
- * mode: PUBLIC OpenAI implicit / Termina's explicit mode and marker placement.
+ * mode: PUBLIC OpenAI implicit / Selt's explicit mode and marker placement.
  *
  * Three requests per arm, <=24 total, no inference retries or silent transport fallback.
  * Requests have 20s deadlines; the whole probe has a 4-minute deadline. Synthetic

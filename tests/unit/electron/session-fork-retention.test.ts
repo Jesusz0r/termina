@@ -111,14 +111,14 @@ type TestComparisonAllocator = {
 
 describe("Session Fork Teardown and Retention Probes", () => {
   it("passes session fork teardown and retention regressions natively", async () => {
-    const work = mkdtempSync(join(tmpdir(), "termina-session-retention-"));
-    process.env.TERMINA_CORE_TEST = "1";
+    const work = mkdtempSync(join(tmpdir(), "selt-session-retention-"));
+    process.env.SELT_CORE_TEST = "1";
     const bundle = join(work, "worldlines.mjs");
     const retentionBundle = join(work, "session-retention.mjs");
     const sessionBundle = join(work, "agent-core-session.mjs");
     const sessionForkBundle = join(work, "session-fork.mjs");
     const sessionWorkerBundle = join(work, "session-worker.mjs");
-    const RETAINED_ROOT_MARKER = ".termina-retained-session-root";
+    const RETAINED_ROOT_MARKER = ".selt-retained-session-root";
     const activeChildren = new Set<ChildProcess>();
     let sessionForkClient: SessionForkClient | null = null;
     let disposeRetentionCoreClient: (() => void) | null = null;
@@ -196,7 +196,7 @@ describe("Session Fork Teardown and Retention Probes", () => {
     
     function mark(dir: string): void {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
-      writeFileSync(join(dir, ".termina-world"), "test-marker", { mode: 0o600 });
+      writeFileSync(join(dir, ".selt-world"), "test-marker", { mode: 0o600 });
     }
     
     function candidate(label: string, dir: string): TestCandidateFixture {
@@ -348,31 +348,31 @@ describe("Session Fork Teardown and Retention Probes", () => {
       return `
         import { existsSync, mkdirSync, writeFileSync } from "node:fs";
         import { dirname } from "node:path";
-        const root = process.env.TERMINA_RETENTION_ROOT;
-        const mode = process.env.TERMINA_RETENTION_MODE || "normal";
+        const root = process.env.SELT_RETENTION_ROOT;
+        const mode = process.env.SELT_RETENTION_MODE || "normal";
         if (mode === "pause-stale-recovery") {
           const realKill = process.kill.bind(process);
           let paused = false;
           process.kill = (pid, signal) => {
             if (!paused && signal === 0) {
               paused = true;
-              writeFileSync(process.env.TERMINA_RETENTION_INSPECTED, "inspected");
-              while (!existsSync(process.env.TERMINA_RETENTION_RESUME)) {
+              writeFileSync(process.env.SELT_RETENTION_INSPECTED, "inspected");
+              while (!existsSync(process.env.SELT_RETENTION_RESUME)) {
                 Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
               }
             }
             return realKill(pid, signal);
           };
         }
-        const { disposeWorldlineGitCore, SessionRetentionOwner } = await import(process.env.TERMINA_RETENTION_BUNDLE);
+        const { disposeWorldlineGitCore, SessionRetentionOwner } = await import(process.env.SELT_RETENTION_BUNDLE);
         const owner = new SessionRetentionOwner(root);
         try {
-          const tx = await owner.transact(process.env.TERMINA_RETENTION_RUN, async (destination) => {
+          const tx = await owner.transact(process.env.SELT_RETENTION_RUN, async (destination) => {
             mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
             writeFileSync(destination, "{}\\n", { mode: 0o600 });
             if (mode === "hold") {
-              writeFileSync(process.env.TERMINA_RETENTION_ENTERED, "entered");
-              while (!existsSync(process.env.TERMINA_RETENTION_RELEASE)) {
+              writeFileSync(process.env.SELT_RETENTION_ENTERED, "entered");
+              while (!existsSync(process.env.SELT_RETENTION_RELEASE)) {
                 Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
               }
             }
@@ -390,7 +390,7 @@ describe("Session Fork Teardown and Retention Probes", () => {
     function startRetentionChild(options: Record<string, string>) {
       const child = spawn(process.execPath, ["--no-warnings", "-e", retentionChildCode()], {
         cwd: process.cwd(),
-        env: { ...process.env, TERMINA_RETENTION_BUNDLE: pathToFileURL(retentionBundle).href, ...options },
+        env: { ...process.env, SELT_RETENTION_BUNDLE: pathToFileURL(retentionBundle).href, ...options },
         stdio: ["ignore", "pipe", "pipe"],
       });
       let stdout = "";
@@ -862,7 +862,7 @@ describe("Session Fork Teardown and Retention Probes", () => {
       const countOutcomes = await Promise.allSettled([firstCount, secondCount]);
       check(countOutcomes[0].status === "fulfilled", "count-cap first admission publishes under the bound");
       check(countOutcomes[1].status === "rejected" && /128/.test(String(countOutcomes[1].reason)), "count-cap concurrent admission is serialized and rejects the second bundle");
-      check(readdirSync(countRoot).filter((name) => name !== ".termina-retained-session-root" && name !== RETAINED_SESSION_ADMISSION_LOCK && name !== RETAINED_SESSION_USAGE_LEDGER).length === MAX_RETAINED_SESSION_BUNDLES, "count-cap transaction never exceeds 128 retained bundles");
+      check(readdirSync(countRoot).filter((name) => name !== ".selt-retained-session-root" && name !== RETAINED_SESSION_ADMISSION_LOCK && name !== RETAINED_SESSION_USAGE_LEDGER).length === MAX_RETAINED_SESSION_BUNDLES, "count-cap transaction never exceeds 128 retained bundles");
     
       // A successful durable bundle is owned by SessionRetentionOwner after the
       // claim is removed. Worldline run eviction must be able to prove and remove
@@ -963,7 +963,7 @@ describe("Session Fork Teardown and Retention Probes", () => {
         if (!outcome.ok) throw new Error(`FAIL repeated finalize/discard ${runId}: ${outcome.error}`);
       }
       check(
-        readdirSync(repeatedDiscardRoot).filter((name) => name !== ".termina-retained-session-root" && name !== RETAINED_SESSION_ADMISSION_LOCK && name !== RETAINED_SESSION_USAGE_LEDGER).length === 0,
+        readdirSync(repeatedDiscardRoot).filter((name) => name !== ".selt-retained-session-root" && name !== RETAINED_SESSION_ADMISSION_LOCK && name !== RETAINED_SESSION_USAGE_LEDGER).length === 0,
         "repeated finalize/discard reclaims retained count capacity beyond 128 cycles",
       );
     
@@ -1005,19 +1005,19 @@ describe("Session Fork Teardown and Retention Probes", () => {
       const replacementEntered = join(work, "replacement-entered");
       const replacementRelease = join(work, "replacement-release");
       const delayedStale = startRetentionChild({
-        TERMINA_RETENTION_ROOT: staleRoot,
-        TERMINA_RETENTION_RUN: "run-stale-delayed",
-        TERMINA_RETENTION_MODE: "pause-stale-recovery",
-        TERMINA_RETENTION_INSPECTED: staleInspected,
-        TERMINA_RETENTION_RESUME: staleResume,
+        SELT_RETENTION_ROOT: staleRoot,
+        SELT_RETENTION_RUN: "run-stale-delayed",
+        SELT_RETENTION_MODE: "pause-stale-recovery",
+        SELT_RETENTION_INSPECTED: staleInspected,
+        SELT_RETENTION_RESUME: staleResume,
       });
       await waitForFile(staleInspected, "stale contender did not pause after ESRCH");
       const replacement = startRetentionChild({
-        TERMINA_RETENTION_ROOT: staleRoot,
-        TERMINA_RETENTION_RUN: "run-stale-replacement",
-        TERMINA_RETENTION_MODE: "hold",
-        TERMINA_RETENTION_ENTERED: replacementEntered,
-        TERMINA_RETENTION_RELEASE: replacementRelease,
+        SELT_RETENTION_ROOT: staleRoot,
+        SELT_RETENTION_RUN: "run-stale-replacement",
+        SELT_RETENTION_MODE: "hold",
+        SELT_RETENTION_ENTERED: replacementEntered,
+        SELT_RETENTION_RELEASE: replacementRelease,
       });
       await waitForFile(replacementEntered, "replacement owner did not acquire the next lock generation");
       writeFileSync(staleResume, "resume");
@@ -1174,7 +1174,7 @@ describe("Session Fork Teardown and Retention Probes", () => {
         "real retained core finalization succeeds twice with the explicit shared lease",
       );
       check(!existsSync(join(realRoot, RETAINED_SESSION_ADMISSION_LOCK)), "direct retained finalization releases the shared admission lock");
-      check(readdirSync(realRoot).filter((name) => name !== ".termina-retained-session-root" && name !== ".termina-retained-session-admission.lock").filter((name) => /^t-[0-9a-f]{32}$/.test(name)).length >= 1, "real finalization staging evidence remains bounded and owned");
+      check(readdirSync(realRoot).filter((name) => name !== ".selt-retained-session-root" && name !== ".selt-retained-session-admission.lock").filter((name) => /^t-[0-9a-f]{32}$/.test(name)).length >= 1, "real finalization staging evidence remains bounded and owned");
     
       // Exercise the actual Electron worker boundary as well as direct owner
       // coverage. The retention owner must pass its exact generation lease through
@@ -1221,7 +1221,7 @@ describe("Session Fork Teardown and Retention Probes", () => {
         }));
         if (finalized.result.ok !== true) throw new Error(`FAIL real worker finalize cycle ${index + 1}: ${finalized.result.error ?? "unknown error"}`);
         const cycleStaging = readdirSync(workerCycleRoot).filter((name) => /^t-[0-9a-f]{32}$/.test(name));
-        if (!cycleStaging.every((name) => existsSync(join(workerCycleRoot, name, ".termina-retained-staging-owner.json")))) {
+        if (!cycleStaging.every((name) => existsSync(join(workerCycleRoot, name, ".selt-retained-staging-owner.json")))) {
           throw new Error(`FAIL real worker finalize cycle ${index + 1}: staging ownership evidence is missing`);
         }
         const discarded = await workerCycleOwner.discard(runId);
@@ -1230,7 +1230,7 @@ describe("Session Fork Teardown and Retention Probes", () => {
       await sessionForkClient!.dispose();
       sessionForkClient = null;
       check(
-        readdirSync(workerCycleRoot).filter((name) => name !== ".termina-retained-session-root" && name !== RETAINED_SESSION_ADMISSION_LOCK && !name.startsWith(".termina-promotion-cleanup-")).filter((name) => /^t-[0-9a-f]{32}$/.test(name)).length === 0,
+        readdirSync(workerCycleRoot).filter((name) => name !== ".selt-retained-session-root" && name !== RETAINED_SESSION_ADMISSION_LOCK && !name.startsWith(".selt-promotion-cleanup-")).filter((name) => /^t-[0-9a-f]{32}$/.test(name)).length === 0,
         "130 real worker finalize/discard cycles leave no retained staging siblings",
       );
       check(!existsSync(join(workerCycleRoot, RETAINED_SESSION_ADMISSION_LOCK)), "130 real worker cycles release the shared admission lock");
@@ -1305,8 +1305,8 @@ describe("Session Fork Teardown and Retention Probes", () => {
       const provenanceOwner = new SessionRetentionOwner(provenanceRestartRoot);
       await provenanceOwner.list();
       const restartedRetention = startRetentionChild({
-        TERMINA_RETENTION_ROOT: provenanceRestartRoot,
-        TERMINA_RETENTION_RUN: "run-provenance-restart",
+        SELT_RETENTION_ROOT: provenanceRestartRoot,
+        SELT_RETENTION_RUN: "run-provenance-restart",
       });
       const restartedRetentionResult = await restartedRetention.result();
       check(restartedRetentionResult.ok, "retained root provenance permits a legitimate owner restart");
@@ -1318,8 +1318,8 @@ describe("Session Fork Teardown and Retention Probes", () => {
         { mode: 0o600 },
       );
       const copiedMarkerRetention = startRetentionChild({
-        TERMINA_RETENTION_ROOT: copiedMarkerRoot,
-        TERMINA_RETENTION_RUN: "run-copied-marker",
+        SELT_RETENTION_ROOT: copiedMarkerRoot,
+        SELT_RETENTION_RUN: "run-copied-marker",
       });
       const copiedMarkerRetentionResult = await copiedMarkerRetention.result();
       check(!copiedMarkerRetentionResult.ok && /provenance|marker|identity|root/i.test(copiedMarkerRetentionResult.error), "copied-marker retained root is rejected after restart");

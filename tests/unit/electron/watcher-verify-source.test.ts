@@ -8,7 +8,7 @@ import { isVerifySourceCurrent } from "../../../electron/main/verify-source.ts";
 import type { VerifySource } from "../../../shared/types.ts";
 
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "termina-verify-observer-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-verify-observer-"));
   writeFileSync(join(root, ".gitignore"), "/stages.jsonl\nvendor/\n");
   mkdirSync(join(root, "vendor"));
   writeFileSync(join(root, "vendor", "input.ts"), "export const input = 1;\n");

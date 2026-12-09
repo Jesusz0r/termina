@@ -56,7 +56,7 @@ pub(crate) fn retained_root_hex_staging(name: &str) -> bool {
 }
 
 pub(crate) fn retained_root_claim(name: &str) -> bool {
-    let Some(rest) = name.strip_prefix(".termina-retained-claim-") else {
+    let Some(rest) = name.strip_prefix(".selt-retained-claim-") else {
         return false;
     };
     let Some(run_id) = rest.strip_suffix(".json") else {
@@ -66,11 +66,11 @@ pub(crate) fn retained_root_claim(name: &str) -> bool {
 }
 
 pub(crate) fn retained_root_metadata(name: &str) -> bool {
-    name == ".termina-retained-session-root"
-        || name == ".termina-retained-session-root.tmp"
-        || name == ".termina-retained-session-admission.lock"
-        || name == ".termina-retained-session-usage.json"
-        || (name.starts_with(".termina-retained-session-usage.json.tmp-") && name.len() <= 256)
+    name == ".selt-retained-session-root"
+        || name == ".selt-retained-session-root.tmp"
+        || name == ".selt-retained-session-admission.lock"
+        || name == ".selt-retained-session-usage.json"
+        || (name.starts_with(".selt-retained-session-usage.json.tmp-") && name.len() <= 256)
 }
 
 pub(crate) fn retained_root_top_level_name(name: &str) -> Result<bool, String> {

@@ -134,7 +134,7 @@ export class ExplorerRefresh {
       empty.className = "explorer-empty";
       empty.textContent = "Open folder";
       empty.addEventListener("click", () => {
-        void window.termina.projectOpen().catch((err) => {
+        void window.selt.projectOpen().catch((err) => {
           toast(`could not open a project: ${(err as Error).message}`, "warning");
         });
       });

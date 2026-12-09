@@ -32,22 +32,22 @@ describe("stored auth requires POSIX", () => {
   }
 
   beforeAll(async () => {
-    process.env.TERMINA_CORE_TEST = "1";
-    root = mkdtempSync(join(tmpdir(), "termina-auth-win32-"));
+    process.env.SELT_CORE_TEST = "1";
+    root = mkdtempSync(join(tmpdir(), "selt-auth-win32-"));
     authFile = join(root, "auth.json");
-    process.env.TERMINA_AUTH_PATH = authFile;
+    process.env.SELT_AUTH_PATH = authFile;
     store = await import("../../../agent-core/auth/store.ts");
     login = await import("../../../agent-core/auth/login.ts");
   });
 
   afterAll(() => {
     Object.defineProperty(process, "platform", { value: realPlatform });
-    delete process.env.TERMINA_AUTH_PATH;
+    delete process.env.SELT_AUTH_PATH;
     rmSync(root, { recursive: true, force: true });
   });
 
   beforeEach(() => {
-    process.env.TERMINA_AUTH_PATH = authFile;
+    process.env.SELT_AUTH_PATH = authFile;
     store.resetAuthCache();
     writeFileSync(authFile, "{}\n", { mode: 0o600 });
     store.resetAuthCache();

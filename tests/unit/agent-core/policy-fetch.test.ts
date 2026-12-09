@@ -9,8 +9,8 @@ describe("policy HTTP decoding lifecycle", () => {
   let oldTest: string | undefined;
 
   beforeEach(() => {
-    oldTest = process.env.TERMINA_CORE_TEST;
-    process.env.TERMINA_CORE_TEST = "1";
+    oldTest = process.env.SELT_CORE_TEST;
+    process.env.SELT_CORE_TEST = "1";
   });
 
   afterEach(async () => {
@@ -20,8 +20,8 @@ describe("policy HTTP decoding lifecycle", () => {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
-    if (oldTest === undefined) delete process.env.TERMINA_CORE_TEST;
-    else process.env.TERMINA_CORE_TEST = oldTest;
+    if (oldTest === undefined) delete process.env.SELT_CORE_TEST;
+    else process.env.SELT_CORE_TEST = oldTest;
   });
 
   async function request(send: (res: ServerResponse) => void, signal?: AbortSignal) {

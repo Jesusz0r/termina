@@ -50,19 +50,19 @@ describe("filterAgentEnvironment", () => {
     for (const key of Object.keys(env)) expect(key.startsWith("PI_")).toBe(false);
   });
 
-  it("strips TERMINA_CORE_SESSION_* by prefix plus launch-only TERMINA_CORE_RESUME", () => {
+  it("strips SELT_CORE_SESSION_* by prefix plus launch-only SELT_CORE_RESUME", () => {
     const env = filterAgentEnvironment({
       PATH: "/usr/bin:/bin",
-      TERMINA_CORE_SESSION_FILE: "/tmp/pinned-core-session",
-      TERMINA_CORE_SESSION_ID: "pinned-core",
-      TERMINA_CORE_SESSION_FUTURE: "x",
-      TERMINA_CORE_RESUME: "1",
-      TERMINA_CORE_READ_ONLY: "1",
+      SELT_CORE_SESSION_FILE: "/tmp/pinned-core-session",
+      SELT_CORE_SESSION_ID: "pinned-core",
+      SELT_CORE_SESSION_FUTURE: "x",
+      SELT_CORE_RESUME: "1",
+      SELT_CORE_READ_ONLY: "1",
     });
     expect(env.PATH).toBe("/usr/bin:/bin");
-    for (const key of Object.keys(env)) expect(key.startsWith("TERMINA_CORE_SESSION_")).toBe(false);
-    expect(env.TERMINA_CORE_RESUME).toBeUndefined();
-    expect(env.TERMINA_CORE_READ_ONLY).toBeUndefined();
+    for (const key of Object.keys(env)) expect(key.startsWith("SELT_CORE_SESSION_")).toBe(false);
+    expect(env.SELT_CORE_RESUME).toBeUndefined();
+    expect(env.SELT_CORE_READ_ONLY).toBeUndefined();
   });
 
   it("keeps the toolchain, credentials, and host opt-ins the agent needs", () => {
@@ -73,12 +73,12 @@ describe("filterAgentEnvironment", () => {
       LANG: "en_US.UTF-8",
       ANTHROPIC_API_KEY: "sk-ant-test",
       OPENAI_API_KEY: "sk-openai-test",
-      TERMINA_AUTH_PATH: "/tmp/auth.json",
-      TERMINA_CORE_BIN: "/custom/core",
-      TERMINA_CORE_APPROVE: "all",
-      TERMINA_CORE_PROVIDER: "openai",
-      TERMINA_CORE_MODEL: "gpt-x",
-      TERMINA_EVENTS_DIR: "/tmp/events",
+      SELT_AUTH_PATH: "/tmp/auth.json",
+      SELT_CORE_BIN: "/custom/core",
+      SELT_CORE_APPROVE: "all",
+      SELT_CORE_PROVIDER: "openai",
+      SELT_CORE_MODEL: "gpt-x",
+      SELT_EVENTS_DIR: "/tmp/events",
     };
     expect(filterAgentEnvironment(host)).toEqual(host);
   });
@@ -90,11 +90,11 @@ describe("filterAgentEnvironment", () => {
   });
 
   it("a hostile NODE_OPTIONS does not reach a child spawned with the filtered env", () => {
-    const dir = mkdtempSync(join(tmpdir(), "termina-agent-env-"));
+    const dir = mkdtempSync(join(tmpdir(), "selt-agent-env-"));
     try {
       const inject = join(dir, "inject.js");
-      writeFileSync(inject, `process.env.TERMINA_INJECT_PROBE = "pwned";\n`);
-      const probe = `console.log(process.env.TERMINA_INJECT_PROBE ?? "clean");`;
+      writeFileSync(inject, `process.env.SELT_INJECT_PROBE = "pwned";\n`);
+      const probe = `console.log(process.env.SELT_INJECT_PROBE ?? "clean");`;
       const hostile = { ...process.env, NODE_OPTIONS: `--require ${inject}` };
       const filtered = filterAgentEnvironment(hostile);
       expect(filtered.NODE_OPTIONS).toBeUndefined();

@@ -42,7 +42,7 @@ function waitSettled(eventFile: string, eventsDir: string, terminal: string, ack
 // synthetic. HOME, sessions, events, files and children all belong to the test.
 describe("compaction churn in the main loop", () => {
   it("does not summarize immediately after pruning relieved stale billed pressure", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-compaction-churn-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-compaction-churn-"));
     const project = join(root, "project"), home = join(root, "home"), events = join(root, "events");
     for (const directory of [project, home, events]) mkdirSync(directory, { recursive: true });
     writeFileSync(join(project, "large.txt"), "x".repeat(39_000));
@@ -77,13 +77,13 @@ describe("compaction churn in the main loop", () => {
       await import(${JSON.stringify(mainUrl)});
     `;
     const env: NodeJS.ProcessEnv = { ...process.env };
-    for (const key of Object.keys(env)) if (/^(TERMINA_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
+    for (const key of Object.keys(env)) if (/^(SELT_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
     Object.assign(env, {
-      HOME: home, TERMINA_AUTH_PATH: join(home, "auth.json"), TERMINA_CORE_TEST: "1",
-      TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", TERMINA_CORE_EFFORT: "off",
-      TERMINA_CORE_SUMMARY_MODEL: "openai/gpt-5.6-sol", TERMINA_CORE_CONTEXT: "90000", OPENAI_API_KEY: "fixture-only",
-      TERMINA_CORE_APPROVE: "all", TERMINA_EVENTS_DIR: events, TERMINA_TERMINAL_ID: terminal,
-      TERMINA_CORE_SESSION_ID: session, TERMINA_CORE_SESSION_FILE: sessionFile,
+      HOME: home, SELT_AUTH_PATH: join(home, "auth.json"), SELT_CORE_TEST: "1",
+      SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", SELT_CORE_EFFORT: "off",
+      SELT_CORE_SUMMARY_MODEL: "openai/gpt-5.6-sol", SELT_CORE_CONTEXT: "90000", OPENAI_API_KEY: "fixture-only",
+      SELT_CORE_APPROVE: "all", SELT_EVENTS_DIR: events, SELT_TERMINAL_ID: terminal,
+      SELT_CORE_SESSION_ID: session, SELT_CORE_SESSION_FILE: sessionFile,
     });
     const child = spawn(process.execPath, ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", script], {
       cwd: project, env, stdio: ["pipe", "pipe", "pipe"],
@@ -120,7 +120,7 @@ describe("compaction churn in the main loop", () => {
   }, 30_000);
 
   it("falls back to the current model when the cheap summary lane 401s", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-summary-fallback-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-summary-fallback-"));
     const project = join(root, "project"), home = join(root, "home"), events = join(root, "events");
     for (const directory of [project, home, events]) mkdirSync(directory, { recursive: true });
     const terminal = "term-summary-fallback", session = "core-summary-fallback";
@@ -149,13 +149,13 @@ describe("compaction churn in the main loop", () => {
       await import(${JSON.stringify(mainUrl)});
     `;
     const env: NodeJS.ProcessEnv = { ...process.env };
-    for (const key of Object.keys(env)) if (/^(TERMINA_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
+    for (const key of Object.keys(env)) if (/^(SELT_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
     Object.assign(env, {
-      HOME: home, TERMINA_AUTH_PATH: join(home, "auth.json"), TERMINA_CORE_TEST: "1",
-      TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", TERMINA_CORE_EFFORT: "off",
-      TERMINA_CORE_SUMMARY_MODEL: "openai/gpt-5.6-luna", TERMINA_CORE_CONTEXT: "50000", OPENAI_API_KEY: "fixture-only",
-      TERMINA_CORE_APPROVE: "all", TERMINA_EVENTS_DIR: events, TERMINA_TERMINAL_ID: terminal,
-      TERMINA_CORE_SESSION_ID: session, TERMINA_CORE_SESSION_FILE: sessionFile,
+      HOME: home, SELT_AUTH_PATH: join(home, "auth.json"), SELT_CORE_TEST: "1",
+      SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", SELT_CORE_EFFORT: "off",
+      SELT_CORE_SUMMARY_MODEL: "openai/gpt-5.6-luna", SELT_CORE_CONTEXT: "50000", OPENAI_API_KEY: "fixture-only",
+      SELT_CORE_APPROVE: "all", SELT_EVENTS_DIR: events, SELT_TERMINAL_ID: terminal,
+      SELT_CORE_SESSION_ID: session, SELT_CORE_SESSION_FILE: sessionFile,
     });
     const child = spawn(process.execPath, ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", script], {
       cwd: project, env, stdio: ["pipe", "pipe", "pipe"],
@@ -193,7 +193,7 @@ describe("compaction churn in the main loop", () => {
   }, 30_000);
 
   it("paces back-to-back prunes by token growth, diverting regrowth to summarize", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-prune-cooldown-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-prune-cooldown-"));
     const project = join(root, "project"), home = join(root, "home"), events = join(root, "events");
     for (const directory of [project, home, events]) mkdirSync(directory, { recursive: true });
     // Reads cap at 40KB, so stage 1 stacks four capped results across four
@@ -248,13 +248,13 @@ describe("compaction churn in the main loop", () => {
       await import(${JSON.stringify(mainUrl)});
     `;
     const env: NodeJS.ProcessEnv = { ...process.env };
-    for (const key of Object.keys(env)) if (/^(TERMINA_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
+    for (const key of Object.keys(env)) if (/^(SELT_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
     Object.assign(env, {
-      HOME: home, TERMINA_AUTH_PATH: join(home, "auth.json"), TERMINA_CORE_TEST: "1",
-      TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", TERMINA_CORE_EFFORT: "off",
-      TERMINA_CORE_SUMMARY_MODEL: "openai/gpt-5.6-luna", TERMINA_CORE_CONTEXT: "88000", OPENAI_API_KEY: "fixture-only",
-      TERMINA_CORE_APPROVE: "all", TERMINA_EVENTS_DIR: events, TERMINA_TERMINAL_ID: terminal,
-      TERMINA_CORE_SESSION_ID: session, TERMINA_CORE_SESSION_FILE: sessionFile,
+      HOME: home, SELT_AUTH_PATH: join(home, "auth.json"), SELT_CORE_TEST: "1",
+      SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", SELT_CORE_EFFORT: "off",
+      SELT_CORE_SUMMARY_MODEL: "openai/gpt-5.6-luna", SELT_CORE_CONTEXT: "88000", OPENAI_API_KEY: "fixture-only",
+      SELT_CORE_APPROVE: "all", SELT_EVENTS_DIR: events, SELT_TERMINAL_ID: terminal,
+      SELT_CORE_SESSION_ID: session, SELT_CORE_SESSION_FILE: sessionFile,
     });
     const child = spawn(process.execPath, ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", script], {
       cwd: project, env, stdio: ["pipe", "pipe", "pipe"],

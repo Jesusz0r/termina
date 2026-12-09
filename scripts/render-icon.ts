@@ -18,7 +18,7 @@ const electronPath = require("electron");
 const projectRoot = join(import.meta.dirname, "..");
 const outFile = process.argv[2] ?? join(projectRoot, "build", "icon-master.png");
 
-const work = join(tmpdir(), "termina-icon-render");
+const work = join(tmpdir(), "selt-icon-render");
 mkdirSync(work, { recursive: true });
 
 const mainJs = `

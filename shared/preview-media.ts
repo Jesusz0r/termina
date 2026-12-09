@@ -35,7 +35,7 @@ export function isPdfPreviewUrl(value: string): boolean {
   try {
     const url = new URL(value);
     const path = url.searchParams.get("path");
-    return url.protocol === "termina-media:" && url.hostname === "media"
+    return url.protocol === "selt-media:" && url.hostname === "media"
       && url.pathname === "/file" && !url.username && !url.password && !url.port
       && !!path && !path.includes("\0") && previewKind(path) === "pdf";
   } catch {
@@ -45,7 +45,7 @@ export function isPdfPreviewUrl(value: string): boolean {
 
 /** URL the renderer loads. `version` is the file mtime so a rewrite refetches. */
 export function previewMediaUrl(absPath: string, version: number): string {
-  const url = new URL("termina-media://media/file");
+  const url = new URL("selt-media://media/file");
   url.searchParams.set("path", absPath);
   url.searchParams.set("v", String(version));
   return url.href;

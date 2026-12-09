@@ -24,7 +24,7 @@ const roots: string[] = [];
 const servers: CliControlServer[] = [];
 
 function tempRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), "termina-cli-test-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-cli-test-"));
   roots.push(root);
   return root;
 }
@@ -169,20 +169,20 @@ describe("main CLI wiring", () => {
       spawn.indexOf("if (!opts?.launch) {"),
       spawn.indexOf('if (type === "shell" && this.externalHooks) {'),
     );
-    expect(guarded).toContain("env.TERMINA_TERMINAL_ID = target.id;");
-    expect(guarded).toContain("env.TERMINA_TERMINAL_GENERATION = String(target.generation);");
-    expect(guarded).toContain("env.TERMINA_CLI_SOCK = this.cliServer.socketPath;");
-    expect(guarded).toContain("env.TERMINA_CLI_TOKEN = this.cliServer.token;");
+    expect(guarded).toContain("env.SELT_TERMINAL_ID = target.id;");
+    expect(guarded).toContain("env.SELT_TERMINAL_GENERATION = String(target.generation);");
+    expect(guarded).toContain("env.SELT_CLI_SOCK = this.cliServer.socketPath;");
+    expect(guarded).toContain("env.SELT_CLI_TOKEN = this.cliServer.token;");
     // Exactly one injection site for each capability value.
-    expect(main.match(/TERMINA_CLI_SOCK/g)).toHaveLength(1);
-    expect(main.match(/TERMINA_CLI_TOKEN/g)).toHaveLength(1);
+    expect(main.match(/SELT_CLI_SOCK/g)).toHaveLength(1);
+    expect(main.match(/SELT_CLI_TOKEN/g)).toHaveLength(1);
 
     // Worldline candidates launch sandboxed copies, never the control env.
     const candidateLaunch = span("if (opts?.launch) {", "} else if (externalCli) {");
-    expect(candidateLaunch).not.toContain("TERMINA_CLI_");
+    expect(candidateLaunch).not.toContain("SELT_CLI_");
     // Project-controlled Verify and candidate commands get minted envs.
-    expect(span("function verifyEnv(", "const AGENT_THINKING_LEVELS")).not.toContain("TERMINA_CLI_");
-    expect(span("function candidateEnv(", "function verifyEnv(")).not.toContain("TERMINA_CLI_");
+    expect(span("function verifyEnv(", "const AGENT_THINKING_LEVELS")).not.toContain("SELT_CLI_");
+    expect(span("function candidateEnv(", "function verifyEnv(")).not.toContain("SELT_CLI_");
   });
 
   it("rejects non-localhost URLs for the preview subcommand", () => {
@@ -289,9 +289,9 @@ describe("runCliClient over the control socket", () => {
     const io = capture();
     const code = await runCliClient(["open", "src/app.ts:12", "--no-focus"], {
       env: {
-        TERMINA_CLI_SOCK: server.socketPath,
-        TERMINA_CLI_TOKEN: server.token,
-        TERMINA_TERMINAL_ID: "term-7",
+        SELT_CLI_SOCK: server.socketPath,
+        SELT_CLI_TOKEN: server.token,
+        SELT_TERMINAL_ID: "term-7",
       },
       cwd: "/work",
       stdout: io.stdout,
@@ -313,7 +313,7 @@ describe("runCliClient over the control socket", () => {
         return next;
       },
     });
-    const env = { TERMINA_CLI_SOCK: server.socketPath, TERMINA_CLI_TOKEN: server.token };
+    const env = { SELT_CLI_SOCK: server.socketPath, SELT_CLI_TOKEN: server.token };
     const run = async () => {
       const io = capture();
       const code = await runCliClient(["verify", "--wait"], {
@@ -345,7 +345,7 @@ describe("runCliClient over the control socket", () => {
     });
     const io = capture();
     const code = await runCliClient(["preview", "http://localhost:5173"], {
-      env: { TERMINA_CLI_SOCK: server.socketPath, TERMINA_CLI_TOKEN: server.token },
+      env: { SELT_CLI_SOCK: server.socketPath, SELT_CLI_TOKEN: server.token },
       cwd: "/work",
       stdout: io.stdout,
       stderr: io.stderr,
@@ -363,7 +363,7 @@ describe("runCliClient over the control socket", () => {
     const { userDataDir } = await startServer({ attention: async () => ({ ok: true, exitCode: 0, data }) });
     const io = capture();
     const code = await runCliClient(["attention", "--json"], {
-      env: { TERMINA_USER_DATA_DIR: userDataDir },
+      env: { SELT_USER_DATA_DIR: userDataDir },
       cwd: "/work",
       stdout: io.stdout,
       stderr: io.stderr,
@@ -372,34 +372,34 @@ describe("runCliClient over the control socket", () => {
     expect(JSON.parse(io.out())).toEqual(data);
   });
 
-  it("returns 2 with a clear message when Termina is not running", async () => {
+  it("returns 2 with a clear message when Selt is not running", async () => {
     const noDiscovery = capture();
     expect(
       await runCliClient(["verify"], {
-        env: { TERMINA_USER_DATA_DIR: tempRoot() },
+        env: { SELT_USER_DATA_DIR: tempRoot() },
         cwd: "/work",
         stdout: noDiscovery.stdout,
         stderr: noDiscovery.stderr,
       }),
     ).toBe(2);
-    expect(noDiscovery.err()).toContain("Termina is not running");
+    expect(noDiscovery.err()).toContain("Selt is not running");
 
     const deadSocket = capture();
     expect(
       await runCliClient(["verify"], {
-        env: { TERMINA_CLI_SOCK: join(tempRoot(), "missing.sock"), TERMINA_CLI_TOKEN: "token" },
+        env: { SELT_CLI_SOCK: join(tempRoot(), "missing.sock"), SELT_CLI_TOKEN: "token" },
         cwd: "/work",
         stdout: deadSocket.stdout,
         stderr: deadSocket.stderr,
       }),
     ).toBe(2);
-    expect(deadSocket.err()).toContain("Termina is not running");
+    expect(deadSocket.err()).toContain("Selt is not running");
   });
 
   it("prints help for --help and a usage error for unknown flags", async () => {
     const help = capture();
     expect(await runCliClient(["open", "--help"], { stdout: help.stdout, stderr: help.stderr })).toBe(0);
-    expect(help.out()).toContain("termina open");
+    expect(help.out()).toContain("selt open");
     expect(help.err()).toBe("");
 
     const bad = capture();

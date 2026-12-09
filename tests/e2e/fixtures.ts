@@ -8,7 +8,7 @@ import { patchBundleName } from "../../scripts/patch-bundle-name.ts";
 import { OwnedProcessTree } from "./owned-processes.ts";
 import { e2eTempDir } from "./tmpdir.ts";
 
-export interface TerminaE2EFixtures {
+export interface SeltE2EFixtures {
   electronApp: ElectronApplication;
   page: Page;
   projectRoot: string;
@@ -183,11 +183,11 @@ export async function launchOwnedElectron(
   env: Record<string, string>, runRoot: string, launchOptions: { executablePath?: string } = {},
 ): Promise<ElectronApplication> {
   preservedRunRoots.add(runRoot);
-  const executablePath = launchOptions.executablePath ?? process.env.TERMINA_E2E_PACKAGED_EXECUTABLE;
+  const executablePath = launchOptions.executablePath ?? process.env.SELT_E2E_PACKAGED_EXECUTABLE;
   const app = await electron.launch({
     ...launchOptions,
     ...(executablePath ? { executablePath } : {}),
-    args: [...(executablePath ? [] : [resolve(".")]), `--user-data-dir=${env.TERMINA_USER_DATA_DIR}`, "--disable-gpu",
+    args: [...(executablePath ? [] : [resolve(".")]), `--user-data-dir=${env.SELT_USER_DATA_DIR}`, "--disable-gpu",
       // AppKit persistence is bundle-scoped, not Electron-user-data-scoped.
       // Ignore that external saved state without changing host preferences.
       ...(process.platform === "darwin" ? ["-ApplePersistenceIgnoreState", "YES"] : []),
@@ -226,7 +226,7 @@ export async function launchOwnedElectron(
   return app;
 }
 
-export const test = base.extend<TerminaE2EFixtures>({
+export const test = base.extend<SeltE2EFixtures>({
   terminalEngine: ["core", { option: true }],
   // The app writes the real system pasteboard (copy, paste, native editor
   // commands). Keep the user's text clipboard: restore it after every test,
@@ -238,7 +238,7 @@ export const test = base.extend<TerminaE2EFixtures>({
     if (execFileSync("/usr/bin/pbpaste", { encoding: "utf8" }) !== saved) execFileSync("/usr/bin/pbcopy", { input: saved });
   }, { auto: true }],
   runRoot: async ({}, use) => {
-    const runRoot = mkdtempSync(join(e2eTempDir(), "termina-playwright-"));
+    const runRoot = mkdtempSync(join(e2eTempDir(), "selt-playwright-"));
     await use(runRoot);
     // A restarted app still belongs to this fixture if the test exits early.
     for (const app of [...(activeElectrons.get(runRoot) ?? [])]) {
@@ -272,8 +272,8 @@ export const test = base.extend<TerminaE2EFixtures>({
 
     try {
       execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
-      execFileSync("git", ["config", "user.email", "dev@termina.local"], { cwd: root });
-      execFileSync("git", ["config", "user.name", "termina"], { cwd: root });
+      execFileSync("git", ["config", "user.email", "dev@selt.local"], { cwd: root });
+      execFileSync("git", ["config", "user.name", "selt"], { cwd: root });
       execFileSync("git", ["add", "-A"], { cwd: root });
       execFileSync("git", ["commit", "-qm", "initial"], { cwd: root });
       execFileSync("git", ["rev-parse", "--verify", "HEAD"], { cwd: root, stdio: "ignore" });
@@ -311,15 +311,15 @@ export const test = base.extend<TerminaE2EFixtures>({
       ...process.env as Record<string, string>,
       HOME: homeDir,
       USERPROFILE: homeDir,
-      TERMINA_INITIAL_CWD: projectRoot,
-      TERMINA_EVENTS_DIR: eventsDir,
-      TERMINA_WORLDS_DIR: worldsDir,
-      TERMINA_USER_DATA_DIR: userData,
-      TERMINA_E2E_RUN_ROOT: runRoot,
+      SELT_INITIAL_CWD: projectRoot,
+      SELT_EVENTS_DIR: eventsDir,
+      SELT_WORLDS_DIR: worldsDir,
+      SELT_USER_DATA_DIR: userData,
+      SELT_E2E_RUN_ROOT: runRoot,
       NODE_ENV: "test",
       // Keep the window off screen and out of the Dock: the suite drives the
       // real app, and a shown window would hold the user's focus for the run.
-      TERMINA_E2E_HIDDEN: "1",
+      SELT_E2E_HIDDEN: "1",
     };
     delete env.ELECTRON_RUN_AS_NODE;
 

@@ -131,9 +131,9 @@ export class ReviewView {
     let res;
     let current;
     try {
-      res = await window.termina.reviewBaseline(terminalId, path);
+      res = await window.selt.reviewBaseline(terminalId, path);
       if (seq !== this.loadSeq) return;
-      current = await window.termina.openFile(path, owner);
+      current = await window.selt.openFile(path, owner);
     } catch (err) {
       if (seq !== this.loadSeq) return;
       hint.textContent = (err as Error).message;
@@ -199,8 +199,8 @@ export class ReviewView {
     let cand: { ok: boolean; content?: string; error?: string };
     try {
       [base, cand] = await Promise.all([
-        window.termina.getWorldlineBaseFile(comparisonId, relPath),
-        window.termina.getWorldlineFile(comparisonId, label, relPath),
+        window.selt.getWorldlineBaseFile(comparisonId, relPath),
+        window.selt.getWorldlineFile(comparisonId, label, relPath),
       ]);
     } catch (err) {
       if (seq !== this.loadSeq) return;
@@ -236,8 +236,8 @@ export class ReviewView {
     let b: { ok: boolean; content?: string; error?: string };
     try {
       [a, b] = await Promise.all([
-        window.termina.getWorldlineFile(comparisonId, "A", relPath),
-        window.termina.getWorldlineFile(comparisonId, "B", relPath),
+        window.selt.getWorldlineFile(comparisonId, "A", relPath),
+        window.selt.getWorldlineFile(comparisonId, "B", relPath),
       ]);
     } catch (err) {
       if (seq !== this.loadSeq) return;
@@ -325,7 +325,7 @@ export class ReviewView {
         try {
           current = request.content !== undefined
             ? { ok: true, content: request.content }
-            : await window.termina.openFile(request.path, request.owner);
+            : await window.selt.openFile(request.path, request.owner);
         } catch (err) {
           if (request.version === this.refreshVersion && sameReview()) {
             toast(`could not refresh review: ${(err as Error).message}`, "error");
@@ -356,7 +356,7 @@ export class ReviewView {
     const preRevertContent = this.currentText;
     let res;
     try {
-      res = await window.termina.reviewRevert(this.terminalId, targetPath);
+      res = await window.selt.reviewRevert(this.terminalId, targetPath);
     } catch (err) {
       toast(`revert failed: ${(err as Error).message}`, "error");
       return;
@@ -381,7 +381,7 @@ export class ReviewView {
             if (timer) clearTimeout(timer);
             handle.dismiss();
             try {
-              const saveRes = await window.termina.saveFile(targetPath, preRevertContent, targetOwner);
+              const saveRes = await window.selt.saveFile(targetPath, preRevertContent, targetOwner);
               if (!saveRes.ok) {
                 toast(saveRes.error ?? "could not undo revert", "error");
                 return;
@@ -405,7 +405,7 @@ export class ReviewView {
     const terminalId = this.terminalId;
     this.hunkPending = true;
     try {
-      const res = await window.termina.reviewAcceptHunk(terminalId, targetPath, hunk);
+      const res = await window.selt.reviewAcceptHunk(terminalId, targetPath, hunk);
       if (this.path !== targetPath || this.terminalId !== terminalId) return;
       if (!res.ok) {
         toast(res.error ?? "accept hunk failed", "error");
@@ -435,7 +435,7 @@ export class ReviewView {
     const terminalId = this.terminalId;
     this.hunkPending = true;
     try {
-      const res = await window.termina.reviewRevertHunk(terminalId, targetPath, hunk);
+      const res = await window.selt.reviewRevertHunk(terminalId, targetPath, hunk);
       if (this.path !== targetPath || this.terminalId !== terminalId) return;
       if (!res.ok) {
         toast(res.error ?? "revert hunk failed", "error");

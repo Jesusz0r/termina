@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-package_log=$(mktemp "${TMPDIR:-/tmp}/termina-package.XXXXXX")
+package_log=$(mktemp "${TMPDIR:-/tmp}/selt-package.XXXXXX")
 trap 'rm -f "$package_log"' EXIT
 
 set -- --publish never

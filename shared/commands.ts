@@ -1,5 +1,5 @@
 /**
- * Canonical command registry for Termina.
+ * Canonical command registry for Selt.
  * Defines all application commands, their default shortcuts, and metadata.
  */
 

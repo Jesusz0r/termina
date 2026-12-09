@@ -388,7 +388,7 @@ async function rollbackPromotionPaths(
         const parentPlan = parentPlans.get(resolve(dirname(abs)));
         if (!parentPlan) throw new Error(`promotion recovery parent was not pre-bound: ${dirname(abs)}`);
         const parent = await promotionParentIdentity(abs, canonicalRoot, canonicalPath, parentPlan);
-        restoreTmp = join(parent.path, `.termina-promotion-${randomUUID()}.tmp`);
+        restoreTmp = join(parent.path, `.selt-promotion-${randomUUID()}.tmp`);
         restoreRecord = { status: "planned", rel: p.rel, path: restoreTmp, parent: parent.path, parentDev: parent.dev, parentIno: parent.ino };
         journal.rollbackTemps = [restoreRecord];
         await persistJournal();
@@ -439,7 +439,7 @@ async function rollbackPromotionPaths(
         await assertPromotionState(abs, afterState, `filesystem state changed before rollback at ${p.rel}`);
         const rootIdentity = promotionIdentityOf(primaryRootBindingResolved);
         const parentIdentity = { dev: String(finalParent.dev), ino: String(finalParent.ino) };
-        const retainedName = basename(p.retainedName ?? `.termina-promotion-retained-${sha256Hex(Buffer.from(`${journal.opId ?? "promotion"}:${p.rel}`)).slice(0, 24)}.tmp`);
+        const retainedName = basename(p.retainedName ?? `.selt-promotion-retained-${sha256Hex(Buffer.from(`${journal.opId ?? "promotion"}:${p.rel}`)).slice(0, 24)}.tmp`);
         if (!p.retainedName) {
           p.retainedName = retainedName;
           journal.paths = paths;

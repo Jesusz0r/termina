@@ -1,9 +1,9 @@
 /**
- * Preload script: exposes the typed `window.termina` bridge to the renderer.
+ * Preload script: exposes the typed `window.selt` bridge to the renderer.
  */
 import { contextBridge, ipcRenderer as electronIpcRenderer, webUtils } from "electron";
 import type {
-  TerminaBridge,
+  SeltBridge,
   TerminalPasteResult,
   InstanceSummary,
   ExplorerEntry,
@@ -49,7 +49,7 @@ function bindPushEvent<T>(channel: string, cb: (payload: T) => void): () => void
   };
 }
 
-const bridge: TerminaBridge = {
+const bridge: SeltBridge = {
   // ---- push events ----
   onPtyData: (cb) => bindPushEvent("pty:data", cb),
   onPtyExit: (cb) => bindPushEvent("pty:exit", cb),
@@ -212,4 +212,4 @@ const bridge: TerminaBridge = {
 // A foreign or stale document may still execute this preload during a
 // navigation race, but it must not receive even a callable bridge surface.
 // Main has already failed closed by returning no capability for that frame.
-if (rendererCapability) contextBridge.exposeInMainWorld("termina", bridge);
+if (rendererCapability) contextBridge.exposeInMainWorld("selt", bridge);

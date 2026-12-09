@@ -18,7 +18,7 @@ interface MeasureOpts {
 }
 
 async function measured(opts: MeasureOpts): Promise<EvidenceRecord[]> {
-  const root = await mkdtemp(join(tmpdir(), "termina-evidence-harden-"));
+  const root = await mkdtemp(join(tmpdir(), "selt-evidence-harden-"));
   try {
     await writeFile(join(root, "package.json"), opts.headFiles?.["package.json"] ?? JSON.stringify({ dependencies: {} }));
     for (const [rel, content] of Object.entries(opts.headFiles ?? {})) {

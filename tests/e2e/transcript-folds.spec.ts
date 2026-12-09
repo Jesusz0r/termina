@@ -7,8 +7,8 @@ import { test, expect } from "./fixtures.ts";
 const THINKING = "Inspect the fixture before changing its greeting.";
 const DRAFT = "keep this unsent composer draft";
 const ENV_KEYS = [
-  "TERMINA_CORE_TEST", "TERMINA_CORE_PROVIDER", "TERMINA_CORE_MODEL",
-  "TERMINA_TEST_MODELS_URL", "OPENAI_API_KEY", "OPENAI_BASE_URL",
+  "SELT_CORE_TEST", "SELT_CORE_PROVIDER", "SELT_CORE_MODEL",
+  "SELT_TEST_MODELS_URL", "OPENAI_API_KEY", "OPENAI_BASE_URL",
 ] as const;
 
 async function terminalText(page: Page): Promise<string> {
@@ -138,8 +138,8 @@ test.describe("clickable Core transcript folds", () => {
       });
     });
     Object.assign(process.env, {
-      TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol",
-      TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
+      SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol",
+      SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
       OPENAI_API_KEY: "e2e-loopback-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
     });
   });

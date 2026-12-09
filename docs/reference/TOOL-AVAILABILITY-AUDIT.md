@@ -1,4 +1,4 @@
-# Herramientas disponibles y autorizadas en Termina
+# Herramientas disponibles y autorizadas en Selt
 
 Fecha: 7 de octubre de 2026.
 
@@ -6,7 +6,7 @@ Estado: auditoría del 7 de octubre de 2026, con una decisión de prefijo aplica
 
 Código revisado: `2b468678591c58159df6b6ea6cf49b6c7294fba5`. No había cambios en archivos rastreados durante esta revisión. Se conservó el directorio `.worktrees/` sin seguimiento.
 
-Termina filtra algunas herramientas según el proveedor, el tipo de agente y las conexiones disponibles. Todavía no tiene una selección general que anuncie al modelo únicamente las herramientas elegibles para cada tarea. En algunos casos anuncia una herramienta y rechaza su ejecución después.
+Selt filtra algunas herramientas según el proveedor, el tipo de agente y las conexiones disponibles. Todavía no tiene una selección general que anuncie al modelo únicamente las herramientas elegibles para cada tarea. En algunos casos anuncia una herramienta y rechaza su ejecución después.
 
 ## Qué hace actualmente
 

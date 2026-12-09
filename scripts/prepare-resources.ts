@@ -764,31 +764,31 @@ export async function prepareNode({
   });
 }
 
-/** Copy the release core binary into resources/termina-core. */
+/** Copy the release core binary into resources/selt-core. */
 export function prepareCore() {
-  if (process.env.TERMINA_SKIP_CORE_BUILD !== "1") buildCore();
+  if (process.env.SELT_SKIP_CORE_BUILD !== "1") buildCore();
   mkdirSync(RESOURCES, { recursive: true });
-  stageCoreBinary(join(process.cwd(), "dist-electron", "termina-core"), join(RESOURCES, "termina-core"));
-  console.log("✓ termina-core staged");
+  stageCoreBinary(join(process.cwd(), "dist-electron", "selt-core"), join(RESOURCES, "selt-core"));
+  console.log("✓ selt-core staged");
 }
 
 /** Stage the CLI launcher and its client bundle into resources/bin. */
 export function prepareBin(
   resourcesDir = RESOURCES,
-  cliClientSrc = join(process.cwd(), "dist-electron", "termina-cli.mjs"),
+  cliClientSrc = join(process.cwd(), "dist-electron", "selt-cli.mjs"),
 ) {
   const binDir = join(resourcesDir, "bin");
   mkdirSync(binDir, { recursive: true });
-  const src = join(process.cwd(), "bin", "termina");
-  const dest = join(binDir, "termina");
+  const src = join(process.cwd(), "bin", "selt");
+  const dest = join(binDir, "selt");
   if (!existsSync(src)) throw new Error(`missing CLI launcher: ${src}`);
   copyFileSync(src, dest);
   chmodSync(dest, 0o755);
   if (!existsSync(cliClientSrc)) throw new Error(`missing CLI client bundle: ${cliClientSrc}`);
-  const cliDest = join(binDir, "termina-cli.mjs");
+  const cliDest = join(binDir, "selt-cli.mjs");
   copyFileSync(cliClientSrc, cliDest);
   chmodSync(cliDest, 0o644);
-  console.log("✓ bin/termina staged");
+  console.log("✓ bin/selt staged");
 }
 
 async function main() {

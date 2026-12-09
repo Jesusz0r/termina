@@ -24,7 +24,7 @@ fn check_transition(kind: &str, replace_vacated: bool) {
     } else {
         primary.join("file")
     };
-    let retained = ".termina-promotion-retained-test.tmp";
+    let retained = ".selt-promotion-retained-test.tmp";
     let moved = if kind == "install" {
         primary.join("file")
     } else {

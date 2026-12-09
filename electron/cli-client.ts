@@ -1,9 +1,9 @@
 /**
- * Standalone Termina CLI client: parses subcommand arguments, discovers the
+ * Standalone Selt CLI client: parses subcommand arguments, discovers the
  * running app's authenticated control socket, and prints the response.
  *
- * Pure Node plus the shared protocol so the bundled `termina-cli.mjs` runs
- * without Electron. `bin/termina` routes subcommands here with the app's node.
+ * Pure Node plus the shared protocol so the bundled `selt-cli.mjs` runs
+ * without Electron. `bin/selt` routes subcommands here with the app's node.
  */
 import { readFileSync, realpathSync } from "node:fs";
 import { createConnection } from "node:net";
@@ -36,19 +36,19 @@ export interface CliClientDeps {
   send?: (target: CliDiscoveryTarget, command: CliCommandRequest) => Promise<CliResponseEnvelope>;
 }
 
-const OFFLINE_MESSAGE = "Termina is not running. Launch Termina first.\n";
+const OFFLINE_MESSAGE = "Selt is not running. Launch Selt first.\n";
 
 const USAGE: Record<CliSubcommand, string> = {
-  open: "Usage: termina open <file[:line[:col]]> [--no-focus]",
-  verify: "Usage: termina verify [--wait] [--json]",
-  preview: "Usage: termina preview <url>",
-  attention: "Usage: termina attention [--json]",
+  open: "Usage: selt open <file[:line[:col]]> [--no-focus]",
+  verify: "Usage: selt verify [--wait] [--json]",
+  preview: "Usage: selt preview <url>",
+  attention: "Usage: selt attention [--json]",
 };
 
 function helpText(subcommand?: CliSubcommand): string {
   if (subcommand) return `${USAGE[subcommand]}\n`;
   return [
-    "Usage: termina <command> [options]",
+    "Usage: selt <command> [options]",
     "",
     "Commands:",
     "  open <file[:line[:col]]> [--no-focus]  Open a file at a line and column",
@@ -148,8 +148,8 @@ export function parseCliArgs(argv: string[], cwd: string, terminalId?: string): 
 }
 
 function defaultUserDataDir(env: NodeJS.ProcessEnv): string {
-  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "Termina");
-  return join(env.XDG_CONFIG_HOME || join(homedir(), ".config"), "Termina");
+  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "Selt");
+  return join(env.XDG_CONFIG_HOME || join(homedir(), ".config"), "Selt");
 }
 
 function readDiscoveryFile(path: string): CliDiscoveryTarget | null {
@@ -167,10 +167,10 @@ function readDiscoveryFile(path: string): CliDiscoveryTarget | null {
 
 /** Explicit environment first, then the running app's discovery file. */
 export function resolveCliDiscovery(env: NodeJS.ProcessEnv = process.env): CliDiscoveryTarget | null {
-  const socketPath = env.TERMINA_CLI_SOCK;
-  const token = env.TERMINA_CLI_TOKEN;
+  const socketPath = env.SELT_CLI_SOCK;
+  const token = env.SELT_CLI_TOKEN;
   if (socketPath && token) return { socketPath, token };
-  const userDataDir = env.TERMINA_USER_DATA_DIR || defaultUserDataDir(env);
+  const userDataDir = env.SELT_USER_DATA_DIR || defaultUserDataDir(env);
   return readDiscoveryFile(join(userDataDir, "cli-control.json"));
 }
 
@@ -223,7 +223,7 @@ export function sendCliRequest(
       const line = Buffer.concat(chunks).toString("utf8");
       const response = parseResponse(line.slice(0, line.indexOf("\n")));
       if (response === null) {
-        fail(new Error("Invalid response from Termina"));
+        fail(new Error("Invalid response from Selt"));
         return;
       }
       settled = true;
@@ -231,7 +231,7 @@ export function sendCliRequest(
       resolve(response);
     });
     socket.on("end", () => {
-      if (!settled) fail(new Error("Termina closed the connection without a response"));
+      if (!settled) fail(new Error("Selt closed the connection without a response"));
     });
   });
 }
@@ -276,7 +276,7 @@ export async function runCliClient(argv: string[], deps: CliClientDeps = {}): Pr
   const stderr = deps.stderr ?? ((text: string) => { process.stderr.write(text); });
   const send = deps.send ?? sendCliRequest;
 
-  const parsed = parseCliArgs(argv, cwd, env.TERMINA_TERMINAL_ID || undefined);
+  const parsed = parseCliArgs(argv, cwd, env.SELT_TERMINAL_ID || undefined);
   if (parsed.kind === "help") {
     stdout(parsed.text);
     return 0;

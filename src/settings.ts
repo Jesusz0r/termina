@@ -252,8 +252,8 @@ export class SettingsView {
       ),
       this.checkRow(
         "notifyOnlyWhenUnfocused",
-        "Only when Termina is not focused",
-        "Skip notifications while the Termina window is in front.",
+        "Only when Selt is not focused",
+        "Skip notifications while the Selt window is in front.",
       ),
     )));
     content.appendChild(this.settingGroup("Remote Companion", this.renderCompanionSection()));
@@ -344,7 +344,7 @@ export class SettingsView {
     pairBtn.className = "settings-companion-btn";
     pairBtn.textContent = "Start pairing (2 min)";
     pairBtn.addEventListener("click", () => {
-      const api = typeof window !== "undefined" ? window.termina : undefined;
+      const api = typeof window !== "undefined" ? window.selt : undefined;
       if (!api?.companionStartPairing) return;
       void api.companionStartPairing().then((res) => {
         if (!this.backdrop) return;
@@ -366,7 +366,7 @@ export class SettingsView {
     revokeBtn.className = "settings-companion-btn";
     revokeBtn.textContent = "Revoke all remote devices";
     revokeBtn.addEventListener("click", () => {
-      const api = typeof window !== "undefined" ? window.termina : undefined;
+      const api = typeof window !== "undefined" ? window.selt : undefined;
       if (!api?.companionRevokeAll) return;
       void api.companionRevokeAll().then((res) => {
         if (!this.backdrop) return;
@@ -390,7 +390,7 @@ export class SettingsView {
       this.companionTimer = null;
     }
     const fetchStatus = (): void => {
-      const api = typeof window !== "undefined" ? window.termina : undefined;
+      const api = typeof window !== "undefined" ? window.selt : undefined;
       if (!api?.companionStatus || !this.backdrop) return;
       void api.companionStatus().then((status) => {
         if (token !== this.companionToken || !this.backdrop) return;

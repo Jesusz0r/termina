@@ -37,7 +37,7 @@ fn generation_fifo_rejects_and_core_can_capture_after_repair() {
             payload[key] = value.clone();
         }
     }
-    let marker = store.join("termina-store-generation");
+    let marker = store.join("selt-store-generation");
     let bytes = fs::read(&marker).unwrap();
     fs::remove_file(&marker).unwrap();
     fifo(&marker);

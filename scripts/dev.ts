@@ -8,7 +8,7 @@ import { createServer } from "vite";
 import { patchBundleName } from "./patch-bundle-name.ts";
 import { buildCore } from "./build-core.ts";
 import { generateThemeTokens } from "./theme-tokens.ts";
-import { TERMINA_BUNDLES, terminaBuildOptions } from "./bundle-defs.ts";
+import { SELT_BUNDLES, seltBuildOptions } from "./bundle-defs.ts";
 
 const require = createRequire(import.meta.url);
 // Under plain Node, `require("electron")` resolves to the path of the Electron binary.
@@ -24,7 +24,7 @@ buildCore();
 generateThemeTokens();
 
 const run = async () => {
-  await Promise.all(Object.values(TERMINA_BUNDLES).map((def) => build(terminaBuildOptions(def))));
+  await Promise.all(Object.values(SELT_BUNDLES).map((def) => build(seltBuildOptions(def))));
 
   const server = await createServer({
     configFile: "vite.config.ts",

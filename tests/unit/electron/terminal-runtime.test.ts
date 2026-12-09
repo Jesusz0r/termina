@@ -218,7 +218,7 @@ describe("TerminalRuntime", () => {
   });
 
   it("rejects admission before spawning or watching a child", () => {
-    const runtime = new TerminalRuntime(hostWithSends([]), { eventsDir: "/tmp/termina-admission-test" });
+    const runtime = new TerminalRuntime(hostWithSends([]), { eventsDir: "/tmp/selt-admission-test" });
     const tailer = fakeTailer();
     const targets: Array<{ id: string; generation: number }> = [];
     assert.throws(() => runtime.spawn({
@@ -266,8 +266,8 @@ describe("TerminalRuntime", () => {
   });
 
   it("owns the configured events dir", () => {
-    const runtime = new TerminalRuntime(hostWithSends([]), { eventsDir: "/tmp/termina-phase-b-events" });
-    assert.equal(runtime.eventsDir, "/tmp/termina-phase-b-events");
+    const runtime = new TerminalRuntime(hostWithSends([]), { eventsDir: "/tmp/selt-phase-b-events" });
+    assert.equal(runtime.eventsDir, "/tmp/selt-phase-b-events");
     assert.ok(runtime.tailer);
     runtime.disposeEgress();
   });
@@ -490,7 +490,7 @@ describe("TerminalRuntime", () => {
     vi.useFakeTimers();
     const primaryStopped: string[] = [];
     const runtime = new TerminalRuntime(hostWithSends([]), {
-      eventsDir: "/tmp/termina-candidate-sidecar-owner",
+      eventsDir: "/tmp/selt-candidate-sidecar-owner",
       flushIntervalMs: 0,
     });
     const primary = runtime.tailer;
@@ -521,7 +521,7 @@ describe("TerminalRuntime", () => {
     vi.useFakeTimers();
     const primaryStopped: string[] = [];
     const runtime = new TerminalRuntime(hostWithSends([]), {
-      eventsDir: "/tmp/termina-recycled-term-sidecar",
+      eventsDir: "/tmp/selt-recycled-term-sidecar",
       flushIntervalMs: 0,
     });
     const primary = runtime.tailer;
@@ -560,7 +560,7 @@ describe("TerminalRuntime", () => {
   it("stale stopSidecar generation cannot cancel a recycled term-N watch", async () => {
     vi.useFakeTimers();
     const runtime = new TerminalRuntime(hostWithSends([]), {
-      eventsDir: "/tmp/termina-stale-stop-sidecar",
+      eventsDir: "/tmp/selt-stale-stop-sidecar",
       flushIntervalMs: 0,
     });
     const first = fakeTailer();
@@ -590,10 +590,10 @@ describe("TerminalRuntime", () => {
 
   it("keeps candidate events dirs off the primary tailer", () => {
     const runtime = new TerminalRuntime(hostWithSends([]), {
-      eventsDir: "/tmp/termina-primary-events-dir",
+      eventsDir: "/tmp/selt-primary-events-dir",
       flushIntervalMs: 0,
     });
-    const candidate = runtime.startCandidateSidecar("term-9", "/tmp/termina-candidate-events-dir");
+    const candidate = runtime.startCandidateSidecar("term-9", "/tmp/selt-candidate-events-dir");
     assert.ok(candidate);
     assert.notEqual(candidate, runtime.tailer);
     assert.equal(runtime.hasCandidateSidecar("term-9"), true);

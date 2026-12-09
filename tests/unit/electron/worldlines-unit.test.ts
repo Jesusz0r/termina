@@ -14,7 +14,7 @@ import type { ChallengeProfile, TimelineEvent, WorldlineSummary } from "../../..
 describe("Worldline Manager, Core Client & Retention Performance Unit Suite", () => {
 
   it("passes worldline ready failure checks natively", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-worldline-ready-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-worldline-ready-"));
     const worldsRoot = join(root, "worlds");
     const primaryRoot = join(root, "primary");
     await mkdir(worldsRoot);
@@ -86,7 +86,7 @@ describe("Worldline Manager, Core Client & Retention Performance Unit Suite", ()
   });
 
   it("passes worldline reopen flow contracts natively", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-worldline-reopen-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-worldline-reopen-"));
     let manager: any;
     let mode = "immediate";
     let sequence = 0;
@@ -639,7 +639,7 @@ function supportPaths(cand: CandidateState) {
 
 async function makeReadyManager(): Promise<{ manager: WorldlineManager; root: string; updates: WorldlineSummary[] }> {
   const updates: WorldlineSummary[] = [];
-  const root = await realpath(await mkdtemp(join(tmpdir(), "termina-worldline-construct-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "selt-worldline-construct-")));
   const worldsRoot = join(root, "worlds");
   const primaryRoot = join(root, "primary");
   await ensurePromotionRoots(worldsRoot, primaryRoot);

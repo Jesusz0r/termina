@@ -8,10 +8,10 @@ import { build } from "esbuild";
 
 describe("Sidecar Concurrency & Race Condition Invariants", () => {
   it("passes sidecar sealed rotation race tests", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-sidecar-rotation-race-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-sidecar-rotation-race-"));
     const eventsDir = join(root, "events");
     const bundle = join(root, "sidecar.mjs");
-    const virtualPath = "termina-delayed-sealed-unlink";
+    const virtualPath = "selt-delayed-sealed-unlink";
     const virtualSource = `
     import { link as realLink, open as realOpen, readdir as realReaddir, rename as realRename, stat as realStat, unlink as realUnlink } from "node:fs/promises";
     export const link = realLink;
@@ -96,14 +96,14 @@ describe("Sidecar Concurrency & Race Condition Invariants", () => {
   }, 30_000);
 
   it("passes sidecar shutdown marker race tests", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-sidecar-shutdown-race-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-sidecar-shutdown-race-"));
     const eventsDir = join(root, "events");
     const bundle = join(root, "sidecar.mjs");
     const ready = join(root, "marker-rename.ready");
     const release = join(root, "marker-rename.release");
-    process.env.TERMINA_MARKER_RENAME_READY = ready;
-    process.env.TERMINA_MARKER_RENAME_RELEASE = release;
-    const virtualPath = "termina-delayed-marker-rename";
+    process.env.SELT_MARKER_RENAME_READY = ready;
+    process.env.SELT_MARKER_RENAME_RELEASE = release;
+    const virtualPath = "selt-delayed-marker-rename";
     const virtualSource = `
     import { link, open, readdir, stat, unlink } from "node:fs/promises";
     import { existsSync, writeFileSync } from "node:fs";
@@ -111,8 +111,8 @@ describe("Sidecar Concurrency & Race Condition Invariants", () => {
     export { link, open, readdir, stat, unlink };
     export async function rename(from, to) {
       if (String(to).includes(".backpressure-")) {
-        writeFileSync(process.env.TERMINA_MARKER_RENAME_READY, "ready");
-        while (!existsSync(process.env.TERMINA_MARKER_RENAME_RELEASE)) await new Promise((resolve) => setTimeout(resolve, 5));
+        writeFileSync(process.env.SELT_MARKER_RENAME_READY, "ready");
+        while (!existsSync(process.env.SELT_MARKER_RENAME_RELEASE)) await new Promise((resolve) => setTimeout(resolve, 5));
       }
       return realRename(from, to);
     }
@@ -171,7 +171,7 @@ describe("Sidecar Concurrency & Race Condition Invariants", () => {
   }, 30_000);
 
   it("passes sidecar runtime flow tests", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-sidecar-runtime-flow-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-sidecar-runtime-flow-"));
     const sidecarBundle = join(root, "sidecar.mjs");
     await build({ entryPoints: ["electron/sidecar.ts"], bundle: true, platform: "node", format: "esm", outfile: sidecarBundle, logLevel: "silent" });
     const { SidecarTailer } = await import(`${pathToFileURL(sidecarBundle).href}?${Date.now()}`);

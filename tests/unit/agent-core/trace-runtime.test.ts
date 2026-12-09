@@ -29,7 +29,7 @@ interface TraceLinkIndexEntry {
 
 describe("Agent Core Trace Runtime Invariants", () => {
   it("passes agent-core trace runtime tests", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-trace-runtime-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-trace-runtime-"));
     process.on("exit", () => rmSync(root, { recursive: true, force: true }));
     
     const asyncContractRuntime = createTraceRuntime({
@@ -921,7 +921,7 @@ describe("Agent Core Trace Runtime Invariants", () => {
   });
 
   it("retries bare provider terminations exactly once", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
+    process.env.SELT_CORE_TEST = "1";
     const { isRetriableProviderTermination } = await import("../../../agent-core/trace.ts");
     assert.equal(isRetriableProviderTermination("terminated"), true);
     assert.equal(isRetriableProviderTermination("  Terminated  "), true);

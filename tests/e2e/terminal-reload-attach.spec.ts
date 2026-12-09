@@ -31,19 +31,19 @@ test.describe("terminal reload attach (issue #292)", () => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
     await expect(page.locator("#terminal-container")).toBeVisible();
 
-    const created = await page.evaluate(() => window.termina.createTerminal({ type: "shell" }));
+    const created = await page.evaluate(() => window.selt.createTerminal({ type: "shell" }));
     expect(created.ok).toBe(true);
     expect(created.id).toBeTruthy();
     const shellId = created.id!;
 
     await expect.poll(async () => {
-      const list = await page.evaluate(() => window.termina.getInstances());
+      const list = await page.evaluate(() => window.selt.getInstances());
       return list.find((item) => item.id === shellId && item.generation > 0) ?? null;
     }, { timeout: 15_000 }).toBeTruthy();
-    const before = (await page.evaluate(() => window.termina.getInstances())).find((item) => item.id === shellId)!;
+    const before = (await page.evaluate(() => window.selt.getInstances())).find((item) => item.id === shellId)!;
 
     const beforeMarker = `RELOAD_ATTACH_${Date.now()}`;
-    await page.evaluate(({ id, text }) => window.termina.writeTerminal(id, `printf '%s\\n' '${text}'\r`), {
+    await page.evaluate(({ id, text }) => window.selt.writeTerminal(id, `printf '%s\\n' '${text}'\r`), {
       id: before.id,
       text: beforeMarker,
     });
@@ -54,13 +54,13 @@ test.describe("terminal reload attach (issue #292)", () => {
     await expect(page.locator("#terminal-container")).toBeVisible();
 
     await expect.poll(async () => {
-      const list = await page.evaluate(() => window.termina.getInstances());
+      const list = await page.evaluate(() => window.selt.getInstances());
       const shell = list.find((item) => item.id === before.id);
       return shell?.generation === before.generation ? shell.generation : null;
     }, { timeout: 15_000 }).toBe(before.generation);
 
     const afterMarker = `RELOAD_LIVE_${Date.now()}`;
-    await page.evaluate(({ id, text }) => window.termina.writeTerminal(id, `printf '%s\\n' '${text}'\r`), {
+    await page.evaluate(({ id, text }) => window.selt.writeTerminal(id, `printf '%s\\n' '${text}'\r`), {
       id: before.id,
       text: afterMarker,
     });

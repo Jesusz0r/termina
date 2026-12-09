@@ -297,7 +297,7 @@ export class WebPreviewManager {
       return { ok: false, error: `Close a preview tab first (limit ${MAX_OPEN_PREVIEWS})` };
     }
 
-    const partition = `termina-preview:${projectId}`;
+    const partition = `selt-preview:${projectId}`;
     const session = this.deps.sessionForPartition(partition);
     this.configureSession(partition, session);
 
@@ -510,7 +510,7 @@ export class WebPreviewManager {
 
     if (target.kind === "external-cli") {
       const dir = this.deps.tempDir?.() ?? tmpdir();
-      const path = join(dir, `termina-preview-${this.deps.randomId?.() ?? randomUUID()}.png`);
+      const path = join(dir, `selt-preview-${this.deps.randomId?.() ?? randomUUID()}.png`);
       try {
         await writeFile(path, selection.png, { mode: 0o600, flag: "wx" });
       } catch {

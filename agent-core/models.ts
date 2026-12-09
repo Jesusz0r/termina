@@ -3,7 +3,7 @@
  *
  * The provider's own list is the source. This module does not read
  * another product's models-store. Tests point GET at loopback with
- * TERMINA_TEST_MODELS_URL.
+ * SELT_TEST_MODELS_URL.
  */
 import {
   DEFAULT_MODELS,
@@ -53,7 +53,7 @@ const SKIP_CHAT =
   /embedding|whisper|tts|dall-e|dalle|moderation|transcribe|sora|gpt-image|image|omni-moderation|realtime|^ada$|babbage|davinci|computer-use/;
 
 function testModelsUrl(): string | null {
-  return testLoopbackOverride("TERMINA_TEST_MODELS_URL") ?? null;
+  return testLoopbackOverride("SELT_TEST_MODELS_URL") ?? null;
 }
 
 export function modelsUrl(provider: ProviderId, baseUrl: string): string {
@@ -363,7 +363,7 @@ export function parseModelSwitch(
 }
 
 export function catalogFetchAllowed(): boolean {
-  return process.env.TERMINA_CORE_TEST === "1" ? testModelsUrl() !== null : true;
+  return process.env.SELT_CORE_TEST === "1" ? testModelsUrl() !== null : true;
 }
 
 function catalogSignal(user?: AbortSignal): AbortSignal {

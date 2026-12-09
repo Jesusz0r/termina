@@ -2,7 +2,7 @@ import { describe, it } from "vitest";
 /**
  * Focused retention-ledger performance regressions.
  *
- * Run with: TERMINA_CORE_TEST=1 node --experimental-strip-types --no-warnings
+ * Run with: SELT_CORE_TEST=1 node --experimental-strip-types --no-warnings
  * scripts/session-retention-performance-test.mjs
  */
 import assert from "node:assert/strict";
@@ -29,8 +29,8 @@ import { pathToFileURL } from "node:url";
 
 describe("Session Retention Performance Probes", () => {
   it("passes retention ledger focused performance regressions natively", async () => {
-    process.env.TERMINA_CORE_TEST = "1";
-    const work = mkdtempSync(join(tmpdir(), "termina-retention-ledger-test-"));
+    process.env.SELT_CORE_TEST = "1";
+    const work = mkdtempSync(join(tmpdir(), "selt-retention-ledger-test-"));
     const retentionBundle = join(work, "session-retention.mjs");
     const worldlineBundle = join(work, "worldlines.mjs");
     
@@ -181,7 +181,7 @@ describe("Session Retention Performance Probes", () => {
       const deepRoot = join(work, "retained-deep-scan");
       const deepOwner = new SessionRetentionOwner(deepRoot);
       await deepOwner.list();
-      const deepClaim = join(deepRoot, ".termina-retained-claim-deep-scan.json");
+      const deepClaim = join(deepRoot, ".selt-retained-claim-deep-scan.json");
       const deepDestination = join(deepRoot, "deep-scan");
       let deepPath = deepDestination;
       for (let depth = 0; depth < 80; depth++) {
@@ -195,16 +195,16 @@ describe("Session Retention Performance Probes", () => {
       // Runtime rejects an existing retained root without current provenance.
       const unprovenRoot = join(work, "retained-unproven");
       mkdirSync(unprovenRoot, { recursive: true, mode: 0o700 });
-      writeFileSync(join(unprovenRoot, ".termina-retained-session-root"), ".termina-retained-session-root\n", { mode: 0o600 });
+      writeFileSync(join(unprovenRoot, ".selt-retained-session-root"), ".selt-retained-session-root\n", { mode: 0o600 });
       writeBundle(join(unprovenRoot, "unproven-session", "current", "session.jsonl"), 2);
       const strictOwner = new SessionRetentionOwner(unprovenRoot);
       await assert.rejects(strictOwner.list(), /previously trusted expectedIdentity/, "runtime rejects an unproven retained root");
     
       function freshRetentionList(rootPath: string) {
         return spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", `
-          const { SessionRetentionOwner, disposeWorldlineGitCore } = await import(process.env.TERMINA_RETENTION_BUNDLE);
+          const { SessionRetentionOwner, disposeWorldlineGitCore } = await import(process.env.SELT_RETENTION_BUNDLE);
           try {
-            await new SessionRetentionOwner(process.env.TERMINA_RETENTION_ROOT).list();
+            await new SessionRetentionOwner(process.env.SELT_RETENTION_ROOT).list();
             process.exitCode = 0;
           } catch (error) {
             console.error(error instanceof Error ? error.message : String(error));
@@ -216,9 +216,9 @@ describe("Session Retention Performance Probes", () => {
           cwd: process.cwd(),
           env: {
             ...process.env,
-            TERMINA_CORE_TEST: "1",
-            TERMINA_RETENTION_BUNDLE: pathToFileURL(retentionBundle).href,
-            TERMINA_RETENTION_ROOT: rootPath,
+            SELT_CORE_TEST: "1",
+            SELT_RETENTION_BUNDLE: pathToFileURL(retentionBundle).href,
+            SELT_RETENTION_ROOT: rootPath,
           },
           encoding: "utf8",
         });
@@ -232,7 +232,7 @@ describe("Session Retention Performance Probes", () => {
       await new SessionRetentionOwner(boundRoot).list();
       const boundAbsolute = realpathSync(boundRoot);
       const boundProvenance = readdirSync(dirname(boundRoot)).find((name) => {
-        if (!name.startsWith(".termina-promotion-root-") || !name.endsWith(".json")) return false;
+        if (!name.startsWith(".selt-promotion-root-") || !name.endsWith(".json")) return false;
         try {
           return JSON.parse(readFileSync(join(dirname(boundRoot), name), "utf8")).path === boundAbsolute;
         } catch {
@@ -244,7 +244,7 @@ describe("Session Retention Performance Probes", () => {
       assert.equal(existsSync(boundState), true, "current root binding persists durable root state");
 
       const markerHardlink = join(dirname(boundRoot), `${boundProvenance}.marker-hardlink`);
-      linkSync(join(boundRoot, ".termina-retained-session-root"), markerHardlink);
+      linkSync(join(boundRoot, ".selt-retained-session-root"), markerHardlink);
       const hardlinkedMarkerRestart = freshRetentionList(boundRoot);
       const hardlinkedMarkerOutput = `${hardlinkedMarkerRestart.stdout}\n${hardlinkedMarkerRestart.stderr}`;
       assert.equal(hardlinkedMarkerRestart.error, undefined, `hardlinked retained marker restart failed to spawn: ${hardlinkedMarkerOutput}`);
@@ -266,11 +266,11 @@ describe("Session Retention Performance Probes", () => {
       // exists, not only the already-bound provenance path above.
       const hardlinkedTempRoot = join(work, "retained-hardlinked-temp");
       mkdirSync(hardlinkedTempRoot, { recursive: true, mode: 0o700 });
-      writeFileSync(join(hardlinkedTempRoot, ".termina-retained-session-root"), ".termina-retained-session-root\n", { mode: 0o600 });
+      writeFileSync(join(hardlinkedTempRoot, ".selt-retained-session-root"), ".selt-retained-session-root\n", { mode: 0o600 });
       writeBundle(join(hardlinkedTempRoot, "hardlinked-session", "current", "session.jsonl"), 1);
       const hardlinkedTempAbsolute = realpathSync(hardlinkedTempRoot);
       const hardlinkedTempDigest = createHash("sha256").update(hardlinkedTempAbsolute).digest("hex");
-      const hardlinkedTempProvenance = join(dirname(hardlinkedTempRoot), `.termina-promotion-root-${hardlinkedTempDigest}.json`);
+      const hardlinkedTempProvenance = join(dirname(hardlinkedTempRoot), `.selt-promotion-root-${hardlinkedTempDigest}.json`);
       const hardlinkedStateTemp = `${hardlinkedTempProvenance}.state.tmp`;
       const hardlinkedSeed = join(work, "retained-hardlinked-state-seed");
       writeFileSync(hardlinkedSeed, "not-a-state", { mode: 0o600 });
@@ -299,12 +299,12 @@ describe("Session Retention Performance Probes", () => {
         const ready = join(work, `retained-root-crash-${stage}.ready`);
         const release = join(work, `retained-root-crash-${stage}.release`);
         const child = spawn(process.execPath, ["--no-warnings", "--input-type=module", "-e", `
-          const { SessionRetentionOwner, disposeWorldlineGitCore } = await import(process.env.TERMINA_RETENTION_BUNDLE);
-          const owner = new SessionRetentionOwner(process.env.TERMINA_RETENTION_ROOT, {
+          const { SessionRetentionOwner, disposeWorldlineGitCore } = await import(process.env.SELT_RETENTION_BUNDLE);
+          const owner = new SessionRetentionOwner(process.env.SELT_RETENTION_ROOT, {
             testHooks: { beforeRootBinding: {
-              stage: process.env.TERMINA_RETENTION_STAGE,
-              readyPath: process.env.TERMINA_RETENTION_READY,
-              releasePath: process.env.TERMINA_RETENTION_RELEASE,
+              stage: process.env.SELT_RETENTION_STAGE,
+              readyPath: process.env.SELT_RETENTION_READY,
+              releasePath: process.env.SELT_RETENTION_RELEASE,
             } },
           });
           await owner.list();
@@ -313,12 +313,12 @@ describe("Session Retention Performance Probes", () => {
           cwd: process.cwd(),
           env: {
             ...process.env,
-            TERMINA_CORE_TEST: "1",
-            TERMINA_RETENTION_BUNDLE: pathToFileURL(retentionBundle).href,
-            TERMINA_RETENTION_ROOT: root,
-            TERMINA_RETENTION_STAGE: stage,
-            TERMINA_RETENTION_READY: ready,
-            TERMINA_RETENTION_RELEASE: release,
+            SELT_CORE_TEST: "1",
+            SELT_RETENTION_BUNDLE: pathToFileURL(retentionBundle).href,
+            SELT_RETENTION_ROOT: root,
+            SELT_RETENTION_STAGE: stage,
+            SELT_RETENTION_READY: ready,
+            SELT_RETENTION_RELEASE: release,
           },
           stdio: ["ignore", "pipe", "pipe"],
         });
@@ -330,9 +330,9 @@ describe("Session Retention Performance Probes", () => {
         assert.equal(exitCode.signal, "SIGKILL", `${stage} probe was killed at the native seam (${stderr})`);
         rmSync(release, { force: true });
         const restart = spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", `
-          const { SessionRetentionOwner, disposeWorldlineGitCore } = await import(process.env.TERMINA_RETENTION_BUNDLE);
+          const { SessionRetentionOwner, disposeWorldlineGitCore } = await import(process.env.SELT_RETENTION_BUNDLE);
           try {
-            await new SessionRetentionOwner(process.env.TERMINA_RETENTION_ROOT).list();
+            await new SessionRetentionOwner(process.env.SELT_RETENTION_ROOT).list();
             process.exitCode = 0;
           } catch (error) {
             console.error(error instanceof Error ? error.message : String(error));
@@ -344,9 +344,9 @@ describe("Session Retention Performance Probes", () => {
           cwd: process.cwd(),
           env: {
             ...process.env,
-            TERMINA_CORE_TEST: "1",
-            TERMINA_RETENTION_BUNDLE: pathToFileURL(retentionBundle).href,
-            TERMINA_RETENTION_ROOT: root,
+            SELT_CORE_TEST: "1",
+            SELT_RETENTION_BUNDLE: pathToFileURL(retentionBundle).href,
+            SELT_RETENTION_ROOT: root,
           },
           encoding: "utf8",
         });
@@ -356,9 +356,9 @@ describe("Session Retention Performance Probes", () => {
           assert.notEqual(restart.status, 0, `${stage} crash deterministically rejects an uncommitted empty root`);
           assert.match(`${restart.stdout}\n${restart.stderr}`, /root|marker|provenance/i);
         }
-        const metadataTemps = readdirSync(dirname(root)).filter((name) => name.startsWith(".termina-promotion-root-") && name.endsWith(".tmp"));
+        const metadataTemps = readdirSync(dirname(root)).filter((name) => name.startsWith(".selt-promotion-root-") && name.endsWith(".tmp"));
         assert.equal(metadataTemps.length, 0, `${stage} crash recovery leaves no provenance/state temporary records`);
-        assert.equal(existsSync(join(root, ".termina-retained-session-root.tmp")), false, `${stage} crash recovery leaves no marker temporary record`);
+        assert.equal(existsSync(join(root, ".selt-retained-session-root.tmp")), false, `${stage} crash recovery leaves no marker temporary record`);
       }
       for (const stage of [
         "retained-root-created",
@@ -390,8 +390,8 @@ describe("Session Retention Performance Probes", () => {
       const copiedMarkerRoot = join(work, "retained-provenance-copied");
       mkdirSync(copiedMarkerRoot, { recursive: true, mode: 0o700 });
       writeFileSync(
-        join(copiedMarkerRoot, ".termina-retained-session-root"),
-        readFileSync(join(provenanceRoot, ".termina-retained-session-root")),
+        join(copiedMarkerRoot, ".selt-retained-session-root"),
+        readFileSync(join(provenanceRoot, ".selt-retained-session-root")),
         { mode: 0o600 },
       );
       const copiedMarkerOwner = new SessionRetentionOwner(copiedMarkerRoot);
@@ -433,17 +433,17 @@ describe("Session Retention Performance Probes", () => {
         if (mode === "leaf") {
           if (existsSync(raceRoot)) renameSync(raceRoot, `${raceRoot}.original`);
           mkdirSync(raceRoot, { recursive: true, mode: 0o700 });
-          writeFileSync(join(raceRoot, ".termina-retained-session-root"), ".termina-retained-session-root\n", { mode: 0o600 });
+          writeFileSync(join(raceRoot, ".selt-retained-session-root"), ".selt-retained-session-root\n", { mode: 0o600 });
         } else {
           renameSync(raceBase, `${raceBase}.original`);
           mkdirSync(raceRoot, { recursive: true, mode: 0o700 });
-          writeFileSync(join(raceRoot, ".termina-retained-session-root"), ".termina-retained-session-root\n", { mode: 0o600 });
+          writeFileSync(join(raceRoot, ".selt-retained-session-root"), ".selt-retained-session-root\n", { mode: 0o600 });
         }
         writeFileSync(release, "release", { mode: 0o600 });
         await assert.rejects(pending, /identity|root|marker|bound|provenance/i, `${mode} replacement during native root bind fails closed`);
         assert.equal(existsSync(join(raceRoot, RETAINED_SESSION_USAGE_LEDGER)), false, `${mode} replacement receives no retained ledger`);
         if (mode === "ancestor") {
-          assert.equal(readdirSync(raceBase).some((name) => name.startsWith(".termina-promotion-root-") && name.endsWith(".json")), false, `${mode} replacement receives no retained provenance`);
+          assert.equal(readdirSync(raceBase).some((name) => name.startsWith(".selt-promotion-root-") && name.endsWith(".json")), false, `${mode} replacement receives no retained provenance`);
         }
         }
       }
@@ -469,7 +469,7 @@ describe("Session Retention Performance Probes", () => {
         });
         const pending = swapOwner.list();
         await waitForFile(ready, `${mode} bound-state swap did not reach the rename seam`);
-        const stateName = readdirSync(base).find((name) => name.startsWith(".termina-promotion-root-") && name.endsWith(".json"));
+        const stateName = readdirSync(base).find((name) => name.startsWith(".selt-promotion-root-") && name.endsWith(".json"));
         assert.ok(stateName, "bound-state swap exposes its provenance name");
         if (mode === "temp") {
           const stateTemp = join(base, `${stateName}.tmp`);
@@ -499,8 +499,8 @@ describe("Session Retention Performance Probes", () => {
         mkdirSync(base, { recursive: true, mode: 0o700 });
         writeFileSync(release, "release", { mode: 0o600 });
         await assert.rejects(pending, /changed|identity|state|root|provenance/i, "state ancestor ABA fails closed");
-        assert.equal(readdirSync(base).some((name) => name.startsWith(".termina-promotion-root-") && name.endsWith(".json")), false, "state ancestor replacement receives no metadata");
-        assert.ok(readdirSync(parked).some((name) => name.startsWith(".termina-promotion-root-") && name.endsWith(".json")), "state ancestor ABA retains parked metadata");
+        assert.equal(readdirSync(base).some((name) => name.startsWith(".selt-promotion-root-") && name.endsWith(".json")), false, "state ancestor replacement receives no metadata");
+        assert.ok(readdirSync(parked).some((name) => name.startsWith(".selt-promotion-root-") && name.endsWith(".json")), "state ancestor ABA retains parked metadata");
       }
       await runBoundStateReplacementSwap("temp");
       await runBoundStateReplacementSwap("final");

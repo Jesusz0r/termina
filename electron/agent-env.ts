@@ -11,9 +11,9 @@
  *   the child.
  * - ELECTRON_* pins: the host's Electron flags must not leak into children; the
  *   spawn sites set ELECTRON_RUN_AS_NODE explicitly after filtering.
- * - Session pins: PI_* (any pi-mono leftover) and TERMINA_CORE_SESSION_* would
+ * - Session pins: PI_* (any pi-mono leftover) and SELT_CORE_SESSION_* would
  *   attach the child to the wrong session; the spawn sites mint fresh session
- *   bindings explicitly after filtering. TERMINA_CORE_RESUME is launch-only and
+ *   bindings explicitly after filtering. SELT_CORE_RESUME is launch-only and
  *   likewise minted per spawn.
  *
  * This is a denylist, not the candidate allowlist: the primary agent is the
@@ -28,18 +28,18 @@ const AGENT_ENV_DENY_EXACT = new Set([
   "NODE_PATH",
   "LD_PRELOAD",
   "LD_LIBRARY_PATH",
-  "TERMINA_CORE_RESUME",
-  "TERMINA_CORE_READ_ONLY",
-  "TERMINA_CORE_COMPANION",
+  "SELT_CORE_RESUME",
+  "SELT_CORE_READ_ONLY",
+  "SELT_CORE_COMPANION",
 ]);
 
 /** Host variable prefixes that never reach an agent child. */
-const AGENT_ENV_DENY_PREFIX = ["PI_", "TERMINA_CORE_SESSION_", "DYLD_", "ELECTRON_"] as const;
+const AGENT_ENV_DENY_PREFIX = ["PI_", "SELT_CORE_SESSION_", "DYLD_", "ELECTRON_"] as const;
 
 /**
  * Pure agent-env policy used by main's cleanEnv factory. Copies the host env
  * minus loader-injection variables, Electron pins, and session pins. The
- * caller sets the child's own ELECTRON_RUN_AS_NODE / TERMINA_CORE_SESSION_*
+ * caller sets the child's own ELECTRON_RUN_AS_NODE / SELT_CORE_SESSION_*
  * bindings after filtering.
  */
 export function filterAgentEnvironment(

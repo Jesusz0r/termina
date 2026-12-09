@@ -210,8 +210,8 @@ describe("Agent Core MCP Protocol, Stability & Bounded Output", () => {
     });
 
     it("freezes the selected tool binding in live McpSession", async () => {
-      const originalTestFlag = process.env.TERMINA_CORE_TEST;
-      process.env.TERMINA_CORE_TEST = "1";
+      const originalTestFlag = process.env.SELT_CORE_TEST;
+      process.env.SELT_CORE_TEST = "1";
       const server = createServer((req, res) => {
         let raw = "";
         req.on("data", (chunk) => {
@@ -259,14 +259,14 @@ describe("Agent Core MCP Protocol, Stability & Bounded Output", () => {
         session.shutdown();
       } finally {
         server.close();
-        if (originalTestFlag === undefined) delete process.env.TERMINA_CORE_TEST;
-        else process.env.TERMINA_CORE_TEST = originalTestFlag;
+        if (originalTestFlag === undefined) delete process.env.SELT_CORE_TEST;
+        else process.env.SELT_CORE_TEST = originalTestFlag;
       }
     });
 
     it("publishes a finished server before a slower one completes", async () => {
-      const originalTestFlag = process.env.TERMINA_CORE_TEST;
-      process.env.TERMINA_CORE_TEST = "1";
+      const originalTestFlag = process.env.SELT_CORE_TEST;
+      process.env.SELT_CORE_TEST = "1";
       const server = createServer((req, res) => {
         let raw = "";
         req.on("data", (chunk) => { raw += chunk; });
@@ -309,8 +309,8 @@ describe("Agent Core MCP Protocol, Stability & Bounded Output", () => {
         session.shutdown();
       } finally {
         server.close();
-        if (originalTestFlag === undefined) delete process.env.TERMINA_CORE_TEST;
-        else process.env.TERMINA_CORE_TEST = originalTestFlag;
+        if (originalTestFlag === undefined) delete process.env.SELT_CORE_TEST;
+        else process.env.SELT_CORE_TEST = originalTestFlag;
       }
     });
   });

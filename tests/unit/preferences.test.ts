@@ -41,7 +41,7 @@ describe("AppPreferencesStore", () => {
   });
 
   async function openStore(): Promise<AppPreferencesStore> {
-    root = await mkdtemp(join(tmpdir(), "termina-prefs-"));
+    root = await mkdtemp(join(tmpdir(), "selt-prefs-"));
     filePath = join(root, "preferences.json");
     return new AppPreferencesStore(filePath);
   }

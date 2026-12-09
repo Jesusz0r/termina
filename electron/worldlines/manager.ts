@@ -1465,7 +1465,7 @@ export class WorldlineManager {
       sourceObjectsDir: join(cmp.sourceGitDir, "objects"),
       boundRootIdentity: promotionIdentityOf(templateBinding),
     });
-    // The template repo has exactly one commit ("termina base"). Its SHA
+    // The template repo has exactly one commit ("selt base"). Its SHA
     // is the shared comparison base for both candidates.
     cmp.baseCommit = baseCommit;
     // Clone or copy ignored runtime dependencies into the template.
@@ -1703,13 +1703,13 @@ export class WorldlineManager {
 
   /** Copy agent-core auth and user skills into each candidate home. */
   private async copyCoreResources(cmp: ComparisonState): Promise<void> {
-    const authSrc = join(this.deps.realHome, ".termina", "agent", "auth.json");
-    const mcpSrc = join(this.deps.realHome, ".termina", "agent", "mcp.json");
+    const authSrc = join(this.deps.realHome, ".selt", "agent", "auth.json");
+    const mcpSrc = join(this.deps.realHome, ".selt", "agent", "mcp.json");
     const agentsSrc = join(this.deps.realHome, ".agents");
     for (const cand of cmp.candidates.values()) {
       if (!cand.homeBinding) throw new Error(`candidate ${cand.label} home is not natively bound`);
       const authDstDir = await ensureBoundChildDirectory(
-        await ensureBoundChildDirectory(cand.homeBinding, ".termina", true),
+        await ensureBoundChildDirectory(cand.homeBinding, ".selt", true),
         "agent",
         true,
       );
@@ -1898,7 +1898,7 @@ export class WorldlineManager {
       primaryEventsDir: this.deps.primaryEventsDir,
       userData: this.deps.userData,
       appReadPaths: this.deps.appReadPaths(),
-      agentHomeDir: join(cand.homeDir, ".termina", "agent"),
+      agentHomeDir: join(cand.homeDir, ".selt", "agent"),
       denyNetwork: false,
       scratchDirs: sandboxScratchDirs(),
     };
@@ -1923,19 +1923,19 @@ export class WorldlineManager {
       ...baseEnv,
       HOME: cand.homeDir,
       TMPDIR: cand.tmpDir,
-      TERMINA_EVENTS_DIR: cand.eventsDir,
+      SELT_EVENTS_DIR: cand.eventsDir,
       ELECTRON_RUN_AS_NODE: "1",
-      TERMINA_CORE_SESSION_FILE: cand.sessionFile ?? undefined,
-      TERMINA_CORE_SESSION_ID: session.sessionId,
-      TERMINA_CORE_APPROVE: "all",
-      TERMINA_WORLDLINE_CANDIDATE: "1",
-      ...(sessionBundleHasContent(cand.sessionFile!) ? { TERMINA_CORE_RESUME: "1" } : {}),
+      SELT_CORE_SESSION_FILE: cand.sessionFile ?? undefined,
+      SELT_CORE_SESSION_ID: session.sessionId,
+      SELT_CORE_APPROVE: "all",
+      SELT_WORLDLINE_CANDIDATE: "1",
+      ...(sessionBundleHasContent(cand.sessionFile!) ? { SELT_CORE_RESUME: "1" } : {}),
       ...(model && cut > 0
-        ? { TERMINA_CORE_PROVIDER: model.slice(0, cut), TERMINA_CORE_MODEL: model.slice(cut + 1) }
+        ? { SELT_CORE_PROVIDER: model.slice(0, cut), SELT_CORE_MODEL: model.slice(cut + 1) }
         : {}),
       // Candidates replay the recorded effort, like primary spawns. There are
       // no --model/--thinking CLI flags; the env is the contract.
-      ...(cmp.thinkingLevel ? { TERMINA_CORE_EFFORT: cmp.thinkingLevel } : {}),
+      ...(cmp.thinkingLevel ? { SELT_CORE_EFFORT: cmp.thinkingLevel } : {}),
     };
     const launch = candidateSandboxLaunch(cand.profilePath, [
       this.deps.electronExecPath,
@@ -2694,7 +2694,7 @@ export class WorldlineManager {
             : await promotionParentIdentity(abs, canonicalPrimaryRoot, this.deps.canonicalPath, destinationPlan).then((value) => ({ path: value.path, dev: String(value.dev), ino: String(value.ino), capability: value.capability }));
           const parentIdentity = promotionIdentityOf(destinationParent);
           if (p.kind === "delete") {
-            const retainedName = basename(p.retainedName ?? `.termina-promotion-retained-${sha256Hex(Buffer.from(`${opId}:${p.rel}`)).slice(0, 24)}.tmp`);
+            const retainedName = basename(p.retainedName ?? `.selt-promotion-retained-${sha256Hex(Buffer.from(`${opId}:${p.rel}`)).slice(0, 24)}.tmp`);
             // Retained names accumulate in memory and ride on the applied-phase
             // write below: crash recovery re-derives an unpersisted name
             // deterministically from opId and rel.

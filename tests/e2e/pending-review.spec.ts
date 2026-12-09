@@ -16,7 +16,7 @@ type EditorWindow = Window & { __editorMgr: {
 } };
 
 async function identities(page: Page) {
-  return page.evaluate(async () => (await window.termina.getInstances())
+  return page.evaluate(async () => (await window.selt.getInstances())
     .map(({ id, cwd, generation, projectId, workspaceId }) => ({ id, cwd, generation, projectId, workspaceId }))
     .sort((left, right) => left.id.localeCompare(right.id)));
 }
@@ -62,8 +62,8 @@ test.describe("Result pending review", () => {
       });
     });
     for (const [key, value] of Object.entries({
-      TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol",
-      TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
+      SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol",
+      SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
       OPENAI_API_KEY: "synthetic-pending-review-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
     })) { previous.set(key, process.env[key]); process.env[key] = value; }
   });
@@ -96,9 +96,9 @@ test.describe("Result pending review", () => {
     }, draft)).toBe(true);
     expect(await page.evaluate(() => (window as unknown as EditorWindow).__editorMgr.flushDrafts())).toBe(true);
     const beforeInstances = await identities(page);
-    const beforePlan = await page.evaluate((id) => window.termina.getPlan(id), ownerId);
+    const beforePlan = await page.evaluate((id) => window.selt.getPlan(id), ownerId);
     const rosterBefore = JSON.parse(await readFile(target.roster, "utf8")) as { terminals: Array<{ plan?: PlanTask[] }> };
-    const before = await page.evaluate(() => window.termina.getWorkOverview());
+    const before = await page.evaluate(() => window.selt.getWorkOverview());
     expect(before.items).toHaveLength(1);
     const item = before.items[0]!;
     expect(item).toMatchObject({ projectId: target.project.id, terminalId: ownerId, taskText: completed.text, reason: "pending-review",
@@ -116,8 +116,8 @@ test.describe("Result pending review", () => {
     await expect(page.locator("#project-work-inspector, #project-details")).toHaveCount(0);
     expect(await activeProject(page)).toMatchObject({ id: current.project.id, activationGeneration: current.project.activationGeneration });
     expect(await identities(page)).toEqual(beforeInstances);
-    expect(await page.evaluate((id) => window.termina.getPlan(id), ownerId)).toEqual(beforePlan);
-    expect((await page.evaluate(() => window.termina.getWorkOverview())).items.map(withoutModel)).toEqual(before.items.map(withoutModel));
+    expect(await page.evaluate((id) => window.selt.getPlan(id), ownerId)).toEqual(beforePlan);
+    expect((await page.evaluate(() => window.selt.getWorkOverview())).items.map(withoutModel)).toEqual(before.items.map(withoutModel));
     expect(await readFile(draftPath, "utf8")).toBe(disk);
     expect(await page.evaluate(() => (window as unknown as EditorWindow).__editorMgr.editor.getModel()?.getValue())).toBe(draft);
     expect(calls).toBe(0);
@@ -131,8 +131,8 @@ test.describe("Result pending review", () => {
     await expect(page.locator("#attention-view")).toBeVisible();
     expect((await activeProject(page)).id).toBe(target.project.id);
     await expect(page.locator("#plan-list")).toContainText(completed.text);
-    expect(await page.evaluate((id) => window.termina.getPlan(id), ownerId)).toEqual(beforePlan);
-    expect((await page.evaluate(() => window.termina.getWorkOverview())).items.map(withoutModel)).toEqual(before.items.map(withoutModel));
+    expect(await page.evaluate((id) => window.selt.getPlan(id), ownerId)).toEqual(beforePlan);
+    expect((await page.evaluate(() => window.selt.getWorkOverview())).items.map(withoutModel)).toEqual(before.items.map(withoutModel));
     expect((JSON.parse(await readFile(target.roster, "utf8")) as typeof rosterBefore).terminals.map((terminal) => terminal.plan))
       .toEqual(rosterBefore.terminals.map((terminal) => terminal.plan));
     expect(await identities(page)).toEqual(beforeInstances);
@@ -157,11 +157,11 @@ test.describe("Result pending review", () => {
     const ownerId = target.owners[0]!;
     await writeFile(join(target.project.cwd, "hello.txt"), "Modified paths are not completed dispatch results\n");
     await writeFile(join(target.project.cwd, ".gitignore"), "/stages.jsonl\nnode_modules/\n");
-    await writeVerifyPackage(target.project.cwd, { test: "termina-verify-fixture pass" });
-    expect(await page.evaluate((id) => window.termina.runVerify(id), ownerId)).toEqual({ ok: true });
-    await expect.poll(() => page.evaluate(async (id) => (await window.termina.getInstances()).find((instance) => instance.id === id)?.verify, ownerId))
+    await writeVerifyPackage(target.project.cwd, { test: "selt-verify-fixture pass" });
+    expect(await page.evaluate((id) => window.selt.runVerify(id), ownerId)).toEqual({ ok: true });
+    await expect.poll(() => page.evaluate(async (id) => (await window.selt.getInstances()).find((instance) => instance.id === id)?.verify, ownerId))
       .toMatchObject({ state: "pass", result: { state: "pass", exitCode: 0 } });
-    const overview = await page.evaluate(() => window.termina.getWorkOverview());
+    const overview = await page.evaluate(() => window.selt.getWorkOverview());
     const owner = overview.projects.find((project) => project.projectId === target.project.id)!.terminals.find((terminal) => terminal.terminalId === ownerId)!;
     expect(owner.activity?.state).toBe("idle");
     // Test-fixture Git proves the source is changed; trackedChanges is the
@@ -179,7 +179,7 @@ test.describe("Result pending review", () => {
     await expect(page.locator("#plan-list .plan-task").filter({ hasText: tasks[0]!.text })).toHaveClass(/state-done/);
     await expect(page.locator("#attention-view")).toBeVisible();
     await expect(page.locator("#project-work-inspector, #project-details")).toHaveCount(0);
-    expect(await page.evaluate((id) => window.termina.getPlan(id), ownerId)).toEqual(tasks);
+    expect(await page.evaluate((id) => window.selt.getPlan(id), ownerId)).toEqual(tasks);
     expect(await readVerifyStages(target.project.cwd)).toHaveLength(1);
     expect(calls).toBe(0);
   });

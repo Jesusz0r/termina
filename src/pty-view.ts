@@ -177,7 +177,7 @@ export class PtyView {
       this.onOpenWeb(url);
       return;
     }
-    void window.termina.openExternal(url).then((result) => {
+    void window.selt.openExternal(url).then((result) => {
       if (!result.ok) this.reportTerminalError(result.error ?? "could not open the link");
     }).catch(() => this.reportTerminalError("could not open the link"));
   }

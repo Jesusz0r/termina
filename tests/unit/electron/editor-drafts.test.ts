@@ -33,7 +33,7 @@ function recordPath(project = root, file = path): string {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  temporary = await mkdtemp(join(tmpdir(), "termina-editor-drafts-"));
+  temporary = await mkdtemp(join(tmpdir(), "selt-editor-drafts-"));
   directory = join(temporary, "private", "drafts");
   store = new EditorDraftStore(directory);
 });

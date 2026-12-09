@@ -1659,7 +1659,7 @@ export class AgentTui {
     const separator = "  ·  ";
     const modelSuffix = ` · ${this.effort}`;
     const fixedTitleCells = (parts: string[]): number =>
-      cellWidth("▸ termina") +
+      cellWidth("▸ selt") +
       cellWidth(separator) +
       cellWidth(modelSuffix) +
       parts.reduce((sum, part) => sum + cellWidth(separator) + cellWidth(part), 0) +
@@ -1673,7 +1673,7 @@ export class AgentTui {
       fixedCells = fixedTitleCells(extraParts);
     }
     const visibleModel = truncateMiddle(modelLabel, Math.max(1, cols - fixedCells));
-    const leftParts = [`▸ termina`, `${visibleModel}${modelSuffix}`, ...extraParts];
+    const leftParts = [`▸ selt`, `${visibleModel}${modelSuffix}`, ...extraParts];
     const leftTitle = leftParts.join(separator);
     return ` ${leftTitle}`;
   }

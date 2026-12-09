@@ -38,7 +38,7 @@ export const COMPANION_MAX_SESSIONS = 32;
 export const COMPANION_MAX_BODY_BYTES = 16 * 1024;
 export const COMPANION_MAX_PROMPT_CHARS = 8 * 1024;
 
-const COOKIE_NAME = "termina_companion";
+const COOKIE_NAME = "selt_companion";
 const PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const STATIC_ASSETS: Record<string, { file: string; contentType: string }> = {
   "/": { file: "index.html", contentType: "text/html; charset=utf-8" },

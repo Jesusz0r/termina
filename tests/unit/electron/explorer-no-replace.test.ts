@@ -10,7 +10,7 @@ import { renameBoundEntry, disposeWorldlineGitCore } from "../../../electron/wor
 /**
  * Explorer no-replace mutations (refs #167).
  *
- * The real TerminaApp helpers are extracted from electron/main.ts and
+ * The real SeltApp helpers are extracted from electron/main.ts and
  * transpiled (the save-revert-lease suite's pattern: main imports Electron
  * and cannot be imported here), then exercised against real temp files.
  * Handler wiring is asserted structurally below.
@@ -63,21 +63,21 @@ const createFileExclusive = loadMethod(
   [open, isErrno],
 ) as (abs: string) => Promise<void>;
 
-const debugCore = join(root, "core/target/debug/termina-core");
-const releaseCore = join(root, "core/target/release/termina-core");
-const originalCoreBin = process.env.TERMINA_CORE_BIN;
+const debugCore = join(root, "core/target/debug/selt-core");
+const releaseCore = join(root, "core/target/release/selt-core");
+const originalCoreBin = process.env.SELT_CORE_BIN;
 beforeAll(() => {
-  process.env.TERMINA_CORE_BIN = existsSync(debugCore) ? debugCore : releaseCore;
+  process.env.SELT_CORE_BIN = existsSync(debugCore) ? debugCore : releaseCore;
 });
 afterAll(() => {
   disposeWorldlineGitCore();
-  if (originalCoreBin === undefined) delete process.env.TERMINA_CORE_BIN;
-  else process.env.TERMINA_CORE_BIN = originalCoreBin;
+  if (originalCoreBin === undefined) delete process.env.SELT_CORE_BIN;
+  else process.env.SELT_CORE_BIN = originalCoreBin;
 });
 const renameNoReplace = (src: string, dest: string) => renameBoundEntry(dirname(src), src, dest);
 
 function tmp(): string {
-  return mkdtempSync(join(tmpdir(), "termina-no-replace-"));
+  return mkdtempSync(join(tmpdir(), "selt-no-replace-"));
 }
 
 describe("explorer no-replace mutations (refs #167)", () => {

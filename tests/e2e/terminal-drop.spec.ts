@@ -42,7 +42,7 @@ test.describe("terminal file drop", () => {
   test.beforeEach(async ({ page }) => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
     await page.locator(".term-pane.active .xterm").waitFor({ timeout: 20_000 });
-    await expect.poll(() => composerText(page), { timeout: 20_000 }).toContain("termina");
+    await expect.poll(() => composerText(page), { timeout: 20_000 }).toContain("selt");
   });
 
   test("a drop on the terminal body inserts the file tag", async ({ page, projectRoot }) => {
@@ -102,8 +102,8 @@ test.describe("terminal file drop", () => {
   });
 
   test("a drop on another terminal's tab goes to that terminal", async ({ page, projectRoot }) => {
-    const agentId = await page.evaluate(async () => (await (window as any).termina.getInstances())[0].id as string);
-    const shellId = await page.evaluate(async () => (await (window as any).termina.createTerminal({ type: "shell" })).id as string);
+    const agentId = await page.evaluate(async () => (await (window as any).selt.getInstances())[0].id as string);
+    const shellId = await page.evaluate(async () => (await (window as any).selt.createTerminal({ type: "shell" })).id as string);
     await expect(page.locator(".terminal-tab")).toHaveCount(2);
     // Bring the agent back to the front so the shell tab is the inactive one.
     await page.locator(".terminal-tab").first().click();

@@ -302,15 +302,15 @@ function sweepStaleAuthTempFiles(binding: AuthPathBinding): void {
 }
 
 function maybeCrashAuthWrite(stage: AuthWriteTestStage): void {
-  if (process.env.TERMINA_CORE_TEST !== "1" || process.env.TERMINA_AUTH_WRITE_CRASH !== stage) return;
+  if (process.env.SELT_CORE_TEST !== "1" || process.env.SELT_AUTH_WRITE_CRASH !== stage) return;
   process.kill(process.pid, "SIGKILL");
 }
 
 
 function maybePauseAuthWrite(stage: AuthWriteTestStage): void {
-  if (process.env.TERMINA_CORE_TEST !== "1" || process.env.TERMINA_AUTH_WRITE_PAUSE !== stage) return;
-  const marker = process.env.TERMINA_AUTH_WRITE_PAUSED?.trim();
-  const resume = process.env.TERMINA_AUTH_WRITE_RESUME?.trim();
+  if (process.env.SELT_CORE_TEST !== "1" || process.env.SELT_AUTH_WRITE_PAUSE !== stage) return;
+  const marker = process.env.SELT_AUTH_WRITE_PAUSED?.trim();
+  const resume = process.env.SELT_AUTH_WRITE_RESUME?.trim();
   if (!marker || !resume) throw new Error("auth write pause requires marker and resume paths");
   writeFileSync(marker, "paused\n", { mode: 0o600, flag: "wx" });
   while (!existsSync(resume)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);

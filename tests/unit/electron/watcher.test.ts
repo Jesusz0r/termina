@@ -14,7 +14,7 @@ const deferred = () => {
 
 describe("Project Watcher Bounded-Emitter & Backpressure", () => {
   it("enforces queue limits, backpressure controls, and idle certification", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-watcher-backpressure-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-watcher-backpressure-"));
     const rawCallbacks: any[] = [];
     const fakeWatch = (...args: any[]) => {
       if (typeof args[2] === "function") rawCallbacks.push(args[2]);
@@ -81,7 +81,7 @@ describe("Project Watcher Bounded-Emitter & Backpressure", () => {
         content: "latest",
       });
 
-      const raceRoot = mkdtempSync(join(tmpdir(), "termina-watcher-reconcile-race-"));
+      const raceRoot = mkdtempSync(join(tmpdir(), "selt-watcher-reconcile-race-"));
       writeFileSync(join(raceRoot, "a.txt"), "before");
       const raceWatcher = new ProjectWatcher(raceRoot, undefined, fakeWatch as any, {
         maxPendingItems: 4,
@@ -107,7 +107,7 @@ describe("Project Watcher Bounded-Emitter & Backpressure", () => {
       raceWatcher.stop();
       rmSync(raceRoot, { recursive: true, force: true });
 
-      const hugeRoot = mkdtempSync(join(tmpdir(), "termina-watcher-100001-"));
+      const hugeRoot = mkdtempSync(join(tmpdir(), "selt-watcher-100001-"));
       const syntheticEntries = Array.from({ length: 100001 }, (_, i) => ({
         name: `synthetic-${i}.txt`,
         isDirectory: () => false,
@@ -130,7 +130,7 @@ describe("Project Watcher Bounded-Emitter & Backpressure", () => {
       hugeWatcher.stop();
       rmSync(hugeRoot, { recursive: true, force: true });
 
-      const scanFailureRoot = mkdtempSync(join(tmpdir(), "termina-watcher-scan-retry-"));
+      const scanFailureRoot = mkdtempSync(join(tmpdir(), "selt-watcher-scan-retry-"));
       let scanReads = 0;
       const scanReadDirectory = async () => {
         scanReads += 1;
@@ -149,7 +149,7 @@ describe("Project Watcher Bounded-Emitter & Backpressure", () => {
       scanFailureWatcher.stop();
       rmSync(scanFailureRoot, { recursive: true, force: true });
 
-      const callbackFailureRoot = mkdtempSync(join(tmpdir(), "termina-watcher-callback-retry-"));
+      const callbackFailureRoot = mkdtempSync(join(tmpdir(), "selt-watcher-callback-retry-"));
       const callbackFailureWatcher = new ProjectWatcher(callbackFailureRoot, undefined, fakeWatch as any, { maxPendingItems: 4, maxPendingBytes: 1024, maxInFlight: 1 });
       const callbackFailureInternals = callbackFailureWatcher as any;
       const callbackAttempts: any[] = [];
@@ -173,7 +173,7 @@ describe("Project Watcher Bounded-Emitter & Backpressure", () => {
       callbackFailureWatcher.stop();
       rmSync(callbackFailureRoot, { recursive: true, force: true });
 
-      const shutdownRoot = mkdtempSync(join(tmpdir(), "termina-watcher-shutdown-"));
+      const shutdownRoot = mkdtempSync(join(tmpdir(), "selt-watcher-shutdown-"));
       const shutdownWatcher = new ProjectWatcher(shutdownRoot, undefined, fakeWatch as any, { maxPendingItems: 2, maxInFlight: 1 });
       const shutdownGate = deferred();
       const shutdownChanges: string[] = [];
@@ -198,7 +198,7 @@ describe("Project Watcher Bounded-Emitter & Backpressure", () => {
   }, 45_000);
 
   it("reports deleted directories so the explorer drops the row", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-watcher-dirdelete-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-watcher-dirdelete-"));
     mkdirSync(join(root, "sub"));
     writeFileSync(join(root, "sub", "inner.txt"), "x");
     const fakeWatch = (...args: any[]) => {
@@ -241,7 +241,7 @@ describe("Project Watcher Bounded-Emitter & Backpressure", () => {
   }, 30_000);
 
   it("reports oversized and binary files without caching content", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-watcher-uncached-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-watcher-uncached-"));
     const fakeWatch = (..._args: any[]) => Object.assign(new EventEmitter(), { close() {} }) as any;
     const watcher = new ProjectWatcher(root, undefined, fakeWatch as any, {
       maxPendingItems: 8,

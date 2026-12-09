@@ -94,7 +94,7 @@ export function createTimelinePane<TPane extends TimelinePaneState>(
       const requestedGeneration = bindings.getActiveProject().generation;
       const requestToken = ++pane.timelineRequestToken;
       pane.timelineLoaded = true;
-      void window.termina.getTimeline(id).then((events) => {
+      void window.selt.getTimeline(id).then((events) => {
         const p = bindings.getPaneById(id);
         if (!p) return;
         if (p !== pane || p.timelineRequestToken !== requestToken) return;
@@ -117,7 +117,7 @@ export function createTimelinePane<TPane extends TimelinePaneState>(
         p.timelineLoaded = false;
         toast(`could not load timeline: ${(err as Error).message}`, "error");
       });
-      void window.termina.getTimelinePrefix(id).then((prefix) => {
+      void window.selt.getTimelinePrefix(id).then((prefix) => {
         const p = bindings.getPaneById(id);
         if (!p || p !== pane || p.timelineRequestToken !== requestToken) return;
         const current = bindings.getActiveProject();
@@ -148,7 +148,7 @@ export function createTimelinePane<TPane extends TimelinePaneState>(
       try {
         // The existing close gate owns Save / Discard / Cancel and recovery copies.
         if (!await editor.requestCloseTab(ev.path) || !current()) return;
-        const result = await window.termina.restoreTimelineFile(pane.instanceId, source.terminalGeneration, ev.seq);
+        const result = await window.selt.restoreTimelineFile(pane.instanceId, source.terminalGeneration, ev.seq);
         if (!current()) return;
         if (!result.ok) toast(`could not restore ${ev.relPath ?? ev.path}: ${result.error ?? "unknown error"}`, "warning");
         else toast(`restored ${ev.relPath ?? ev.path}`, "info");
@@ -174,7 +174,7 @@ export function createTimelinePane<TPane extends TimelinePaneState>(
       // Main waits for a write-snapshot ready signal; one call is enough.
       let res;
       try {
-        res = await window.termina.getTimelineContent(pane.instanceId, ev.seq);
+        res = await window.selt.getTimelineContent(pane.instanceId, ev.seq);
         if (!isCurrent()) return;
       } catch (err) {
         if (!isCurrent()) return;
@@ -206,7 +206,7 @@ export function createTimelinePane<TPane extends TimelinePaneState>(
       renderPendingForks();
       void (async () => {
         try {
-          const res = await window.termina.forkPoint(pane.instanceId, ev.seq);
+          const res = await window.selt.forkPoint(pane.instanceId, ev.seq);
           // Success needs no toast: the new candidate cards are the confirmation.
           if (!res.ok && isActiveMomentSource(fork)) toast(`fork at this moment failed: ${res.error ?? "unknown error"}`, "warning");
         } catch (err) {
@@ -222,7 +222,7 @@ export function createTimelinePane<TPane extends TimelinePaneState>(
       if (!pane) return Promise.resolve({ ok: false, seq });
       const requestedProjectId = bindings.getActiveProject().id;
       const requestedGeneration = bindings.getActiveProject().generation;
-      return window.termina.getTimelineProgress(pane.instanceId, seq).then((progress) => {
+      return window.selt.getTimelineProgress(pane.instanceId, seq).then((progress) => {
         const current = bindings.getActiveProject();
         if (current.id !== requestedProjectId || current.generation !== requestedGeneration || bindings.getActivePaneId() !== pane.instanceId) {
           return { ok: false, seq };
@@ -236,7 +236,7 @@ export function createTimelinePane<TPane extends TimelinePaneState>(
   });
 
   const unsubs = [
-    window.termina.onTimelineEvent(({ terminalId, event }) => {
+    window.selt.onTimelineEvent(({ terminalId, event }) => {
       const pane = bindings.getPaneById(terminalId);
       if (!pane) return;
       // Updates from main re-use the seq — replace in place, never duplicate.
@@ -248,13 +248,13 @@ export function createTimelinePane<TPane extends TimelinePaneState>(
       // A settled run may have become forkable: refresh the Fork Run button.
       if (event.t === "agent_settled") bindings.onAgentSettled(pane);
     }),
-    window.termina.onTimelineEvict(({ terminalId, seqs }) => {
+    window.selt.onTimelineEvict(({ terminalId, seqs }) => {
       const pane = bindings.getPaneById(terminalId);
       if (!pane) return;
       pane.timeline = pane.timeline.filter((e) => !seqs.includes(e.seq));
       if (bindings.getActivePaneId() === terminalId) view.evict(seqs);
     }),
-    window.termina.onTimelineClear(({ terminalId }) => {
+    window.selt.onTimelineClear(({ terminalId }) => {
       const pane = bindings.getPaneById(terminalId);
       if (!pane) return;
       pane.timeline = [];
@@ -265,13 +265,13 @@ export function createTimelinePane<TPane extends TimelinePaneState>(
       }
       bindings.onTimelineCleared(pane);
     }),
-    window.termina.onTimelinePrefix((p) => {
+    window.selt.onTimelinePrefix((p) => {
       const pane = bindings.getPaneById(p.terminalId);
       if (!pane) return;
       pane.timelinePrefix = p;
       if (bindings.getActivePaneId() === p.terminalId) view.setPrefix(p);
     }),
-    window.termina.onRecorderState(({ terminalId, state, detail }) => {
+    window.selt.onRecorderState(({ terminalId, state, detail }) => {
       const pane = bindings.getPaneById(terminalId);
       if (!pane) return;
       pane.recorderState = state;

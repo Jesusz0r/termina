@@ -9,7 +9,7 @@
 
 ## 1. Product invariants
 
-A fork point is valid only when Termina has both:
+A fork point is valid only when Selt has both:
 
 1. the exact persisted agent session entry for that point; and
 2. the exact captured project source state for that point.
@@ -21,12 +21,12 @@ root. It does not include ignored runtime data, the user's staging metadata,
 empty directories, hard-link topology, timestamps, ownership, access control
 lists, extended attributes, process memory, databases, or remote services.
 
-Termina must never show a point as forkable when either half is missing or a
+Selt must never show a point as forkable when either half is missing or a
 capture changed while it was in progress. Every visible Release 2 timeline dot
 must be forkable. Evict the dot and its source state together.
 
 Candidate processes must not be able to write to the primary project or the
-user's real home directory. Disable Worldlines when Termina cannot establish
+user's real home directory. Disable Worldlines when Selt cannot establish
 an operating-system write boundary. A detached directory alone is not an
 isolation boundary.
 
@@ -48,7 +48,7 @@ Fork a completed run into two isolated candidates:
 - **Candidate B — Alternative:** the run-start source state and the agent session
   immediately before the original effective prompt.
 
-For a text-only prompt, Termina puts the effective prompt in Candidate B's agent editor
+For a text-only prompt, Selt puts the effective prompt in Candidate B's agent editor
 editor without submitting it. The user can change it or submit it unchanged.
 For a structured prompt with images, Release 1 offers **Run unchanged** and
 preserves the original content blocks. It does not pretend that the TUI can edit
@@ -105,7 +105,7 @@ shows four direct actions:
 
 One click creates a sibling candidate from the same base, injects the selected
 constraint, submits the original effective task, and runs the same captured
-provider, model, and thinking level by default. Termina then runs a deterministic evidence
+provider, model, and thinking level by default. Selt then runs a deterministic evidence
 contract created before the challenger starts.
 
 Do not ask a model to choose the winner. Rank only with measured evidence:
@@ -126,14 +126,14 @@ correct or objectively better.
 1. Run one agent in the primary project.
 2. Select its completed run in the timeline.
 3. Click **Fork Run**.
-4. Termina creates Candidate A from the settled run and Candidate B from the
+4. Selt creates Candidate A from the settled run and Candidate B from the
    run start.
 5. Two real agent terminals open in two isolated candidates.
 6. Candidate B receives the original effective prompt through startup control.
 7. Run Verify in both candidates.
 8. Compare evidence and diffs.
 9. Click **Promote** on the preferred candidate.
-10. Termina performs a three-way merge against the current primary project.
+10. Selt performs a three-way merge against the current primary project.
 
 The 60-second demo records the primary state immediately before step 3 and shows
 that candidate creation and work do not change primary source, Git index, Git
@@ -176,7 +176,7 @@ refs, or real home before step 9.
 - Build an immutable evidence contract before the challenger starts.
 - Show eligibility, constraint results, raw measurements, freshness, and
   ranking reasons.
-- Disable a profile when Termina cannot measure its required evidence.
+- Disable a profile when Selt cannot measure its required evidence.
 
 ### Preflight failures
 
@@ -227,7 +227,7 @@ assumptions.
 
 ### What exactly can be reconstructed?
 
-Termina reconstructs the captured source domain and the persisted agent session
+Selt reconstructs the captured source domain and the persisted agent session
 branch. It does not claim to reconstruct ignored caches, operating-system state,
 shell state, clocks, random seeds, services, or network responses. The UI must
 say **source state** instead of the broader **workspace state**.
@@ -293,7 +293,7 @@ cannot be replayed fairly.
 ### Can the original prompt be replayed exactly?
 
 Capture the effective prompt and image content at run start, after
-skill and prompt-template expansion. Capture the one-shot Termina context
+skill and prompt-template expansion. Capture the one-shot Selt context
 injected for the turn. Store both in app-private files, not renderer state.
 Text-only Fork Run prompts can be edited in the agent editor. Structured prompts can run
 unchanged. Steering messages and follow-ups make Release 1 replay ineligible.
@@ -355,7 +355,7 @@ implementation surface. Hash the required command, configuration, discovered
 test and benchmark roots, and dependencies that remain inside the evaluation
 asset set. Imports from the harness into the declared implementation surface
 stay mutable. A candidate that changes an immutable evaluation asset is
-ineligible for ranking. If Termina cannot make that separation or bound the
+ineligible for ranking. If Selt cannot make that separation or bound the
 asset set, ranking is unavailable. Added tests can appear as candidate changes,
 but they do not replace the immutable required checks.
 
@@ -618,7 +618,7 @@ timeline states are gone.
 
 Give the snapshot store read-only object access to the source repository through
 Git alternates. Keep every temporary index, blob, tree, commit, and ref in the
-app store. Never create `refs/termina`, objects, index locks, or worktree records
+app store. Never create `refs/selt`, objects, index locks, or worktree records
 in the user's Git directory.
 
 Run Git as argument arrays without a shell and with a fixed `C` locale. Disable
@@ -738,7 +738,7 @@ or refs.
 Create one immutable comparison template:
 
 1. Create an app-private directory outside the Git root but on the same volume
-   as the primary project. Fail preflight when Termina cannot create one.
+   as the primary project. Fail preflight when Selt cannot create one.
 2. Create an independent local Git repository with read-only object alternates
    to the source repository.
 3. Fetch the base synthetic commit from the app snapshot store.
@@ -787,7 +787,7 @@ Run candidate agent, shell, dispatch, Verify, and child processes under one poli
   the group when the main-process control channel closes.
 
 Use the existing native process model: bounded app-managed work, lifecycle
-controls, timeouts, and tracked-group cleanup. Termina imposes no hard numerical
+controls, timeouts, and tracked-group cleanup. Selt imposes no hard numerical
 descendant budget and does not set `RLIMIT_NPROC`, which limits processes for the
 user rather than one candidate. Rapid process creation and resource exhaustion
 are not prevented by a per-candidate kernel process-count limit. Seatbelt
@@ -805,7 +805,7 @@ dependency directories and local environment inputs read-only inside the
 candidate sandbox. Give build output,
 temporary data, and caches separate disposable writable paths. Reset those
 paths before deterministic evidence runs and validate runtime fingerprints.
-Disable ranking when the harness depends on mutable ignored state that Termina
+Disable ranking when the harness depends on mutable ignored state that Selt
 cannot reset or measure.
 
 Record runtime creation time and fingerprints for diagnostics, but never store
@@ -920,7 +920,7 @@ Starting a Challenge on an existing candidate first snapshots that candidate as
 the new reference. The challenger still starts from that candidate's recorded
 comparison base and pre-task session anchor, not from the implemented head.
 If either anchor is missing, or the candidate head includes additional manual
-prompts that Termina cannot replay as one task, Challenge is unavailable. If
+prompts that Selt cannot replay as one task, Challenge is unavailable. If
 another alternative occupies B, require discard confirmation before the
 one-click launch can continue. Challenge ranking uses these fixed profiles.
 
@@ -1172,7 +1172,7 @@ Work:
 
 - Launch the bundled agent binary.
 - Move the bridge to an app-owned CLI extension.
-- Remove the old project bridge when it has Termina's generated marker. Never
+- Remove the old project bridge when it has Selt's generated marker. Never
   delete a user-owned file that only shares the name.
 - Add workspace ids, generations, versions, and write leases.
 - Replace global path helpers with workspace-root helpers.
@@ -1349,7 +1349,7 @@ Work:
 - Run one challenger and one evidence worker at a time.
 
 **Release 3 gate:** One click launches the selected adversarial alternative, and
-Termina ranks only current measured evidence without a model judging another
+Selt ranks only current measured evidence without a model judging another
 model's work.
 
 ## 8. IPC additions
@@ -1436,7 +1436,7 @@ fallback.
 
 Run the Electron matrix with `pnpm run test:e2e` (`tests/e2e/`, including
 `tests/e2e/worldlines.spec.ts`). Use fresh Electron instances, clean fixtures,
-dedicated event directories, and a dedicated `TERMINA_WORLDS_DIR` on the
+dedicated event directories, and a dedicated `SELT_WORLDS_DIR` on the
 fixture's filesystem for every suite.
 
 Implementation owners: `electron/worldlines/` (comparisons, promotion,
@@ -1486,7 +1486,7 @@ evidence, runs; preflight and capture live in `bootstrap.ts`) and
   sessions, and temporary directories.
 - Enforce memory, CPU time, file-size, output, and free-space limits.
 - Verify existing bounded app-managed work, lifecycle controls, timeouts, and
-  tracked-group cleanup without a Termina-imposed hard numerical descendant
+  tracked-group cleanup without a Selt-imposed hard numerical descendant
   budget or `RLIMIT_NPROC` setting. Do not claim these controls prevent rapid
   process creation or resource exhaustion through a per-candidate kernel
   process-count limit.

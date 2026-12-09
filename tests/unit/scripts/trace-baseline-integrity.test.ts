@@ -42,7 +42,7 @@ function attempt(overrides: Record<string, unknown> = {}): Record<string, unknow
 }
 
 function writeCorpus(files: Array<{ name: string; content: string }>): string {
-  const dir = mkdtempSync(join(tmpdir(), "termina-trace-integrity-"));
+  const dir = mkdtempSync(join(tmpdir(), "selt-trace-integrity-"));
   fixtures.push(dir);
   for (const file of files) writeFileSync(join(dir, file.name), file.content);
   return dir;
@@ -127,7 +127,7 @@ describe("trace-baseline integrity (#137)", () => {
   });
 
   it("rejects non-regular turn files", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "termina-trace-integrity-"));
+    const dir = mkdtempSync(join(tmpdir(), "selt-trace-integrity-"));
     fixtures.push(dir);
     mkdirSync(join(dir, "turn-5.json"));
     writeFileSync(join(dir, "real.json"), json(attempt({})));

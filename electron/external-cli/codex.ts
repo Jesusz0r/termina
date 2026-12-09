@@ -10,7 +10,7 @@ import type { CliRoots, PreparedCli } from "./types.ts";
 
 export const CODEX_LAUNCH = { bin: "codex", label: "Codex" };
 
-const PROFILE_NAME = "termina";
+const PROFILE_NAME = "selt";
 
 const HOOK_EVENTS = [
   "SessionStart",

@@ -31,7 +31,7 @@ export async function revertReviewedFile(root: string, path: string, expected: P
     return;
   }
   if (!("identity" in destination)) return;
-  const retainedName = `.termina-promotion-retained-${randomUUID()}.tmp`;
+  const retainedName = `.selt-promotion-retained-${randomUUID()}.tmp`;
   const result = await boundPromotionTransition({
     primaryRoot: root, primaryRootIdentity: rootIdentity, destinationComponents: components,
     parentIdentity: promotionIdentityOf(parent), transition: { kind: "retire", retainedName, expectedDestination: destination },

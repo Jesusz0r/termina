@@ -48,8 +48,8 @@ export function createRunForkFeedback<TPane extends ForkPane>(bindings: {
     const failure = profile ? "Challenge failed" : "Fork Run failed";
     try {
       const res = profile
-        ? await window.termina.challengeRun(runId, profile)
-        : await window.termina.forkRun(runId);
+        ? await window.selt.challengeRun(runId, profile)
+        : await window.selt.forkRun(runId);
       // The candidate cards confirm success; don't flash another success toast.
       if (!res.ok && isCurrent()) toast(`${failure}: ${res.error ?? "unknown error"}`, "warning");
     } catch (err) {

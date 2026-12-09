@@ -1,18 +1,18 @@
-import { test, expect, type TerminaE2EFixtures } from "./fixtures.ts";
+import { test, expect, type SeltE2EFixtures } from "./fixtures.ts";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseSidecarRecord } from "../../electron/sidecar.ts";
 import { quoteShellArg } from "../../shared/terminal-control.ts";
 import { answerLifecycleDialog, lifecycleDialogs, mockLifecycleDialogs } from "./lifecycle-dialog.ts";
 
-async function firstAgent(page: TerminaE2EFixtures["page"]) {
+async function firstAgent(page: SeltE2EFixtures["page"]) {
   await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
-  const instances = await page.evaluate(() => window.termina.getInstances());
+  const instances = await page.evaluate(() => window.selt.getInstances());
   return instances.find((instance) => instance.type === "agent")!;
 }
 
 /** Append a producer-bound event, using the canonical sidecar parser. */
-async function workingAgent(page: TerminaE2EFixtures["page"], runRoot: string, id: string): Promise<void> {
+async function workingAgent(page: SeltE2EFixtures["page"], runRoot: string, id: string): Promise<void> {
   const path = join(runRoot, "events", `${id}.jsonl`);
   const stream = () => {
     if (!existsSync(path)) return null;
@@ -27,31 +27,31 @@ async function workingAgent(page: TerminaE2EFixtures["page"], runRoot: string, i
   await expect.poll(stream, { timeout: 15_000 }).not.toBeNull();
   const last = stream()!;
   appendFileSync(path, JSON.stringify({ bridgeId: last.bridgeId, seq: last.seq! + 1, producerPid: last.producerPid, t: "agent_start" }) + "\n");
-  await expect.poll(() => page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.activity?.state), id)).toBe("working");
-  await expect.poll(() => page.evaluate((id) => window.termina.getRuns(id).then((runs) => runs.some((run) => run.settledAt === null)), id)).toBe(true);
+  await expect.poll(() => page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.activity?.state), id)).toBe("working");
+  await expect.poll(() => page.evaluate((id) => window.selt.getRuns(id).then((runs) => runs.some((run) => run.settledAt === null)), id)).toBe(true);
 }
 
-async function clickTerminalClose(page: TerminaE2EFixtures["page"], id: string): Promise<void> {
+async function clickTerminalClose(page: SeltE2EFixtures["page"], id: string): Promise<void> {
   await page.evaluate((id) => {
     const pane = (window as unknown as { __panes: Map<string, { tabEl: HTMLElement }> }).__panes.get(id)!;
     (pane.tabEl.querySelector(".tab-close") as HTMLElement).click();
   }, id);
 }
 
-async function paneExists(page: TerminaE2EFixtures["page"], id: string): Promise<boolean> {
+async function paneExists(page: SeltE2EFixtures["page"], id: string): Promise<boolean> {
   return page.evaluate((id) => (window as unknown as { __panes: Map<string, unknown> }).__panes.has(id), id);
 }
 
-async function shellCommand(page: TerminaE2EFixtures["page"], root: string) {
-  const created = await page.evaluate(() => window.termina.createTerminal({ type: "shell" }));
+async function shellCommand(page: SeltE2EFixtures["page"], root: string) {
+  const created = await page.evaluate(() => window.selt.createTerminal({ type: "shell" }));
   expect(created.ok).toBe(true);
   const id = created.id!;
   const pidFile = join(root, `${id}-command.pid`);
   const script = `const fs=require('node:fs');fs.writeFileSync(${JSON.stringify(pidFile)},String(process.pid));setInterval(()=>{},1000)`;
-  await page.evaluate(({ id, command }) => window.termina.writeTerminal(id, command), { id, command: `node -e ${quoteShellArg(script)}\r` });
+  await page.evaluate(({ id, command }) => window.selt.writeTerminal(id, command), { id, command: `node -e ${quoteShellArg(script)}\r` });
   await expect.poll(() => existsSync(pidFile)).toBe(true);
   const pid = Number(readFileSync(pidFile, "utf8"));
-  const instance = await page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((instance) => instance.id === id)!), id);
+  const instance = await page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((instance) => instance.id === id)!), id);
   return { instance, pid };
 }
 
@@ -65,7 +65,7 @@ test("closing a busy agent terminal is immediate, without a dialog", async ({ pa
   await mockLifecycleDialogs(electronApp, 1);
   await clickTerminalClose(page, agent.id);
   await expect.poll(() => paneExists(page, agent.id)).toBe(false);
-  await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((instances) => instances.map((instance) => instance.id)))).not.toContain(agent.id);
+  await expect.poll(() => page.evaluate(() => window.selt.getInstances().then((instances) => instances.map((instance) => instance.id)))).not.toContain(agent.id);
   expect(await lifecycleDialogs(electronApp)).toHaveLength(0);
 });
 
@@ -73,7 +73,7 @@ test("closing a shell with a long command stops it without a dialog", async ({ p
   await firstAgent(page);
   const { instance, pid } = await shellCommand(page, projectRoot);
   await mockLifecycleDialogs(electronApp, 1);
-  expect(await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), instance)).toEqual({ ok: true });
+  expect(await page.evaluate(({ id, generation }) => window.selt.closeTerminal(id, generation), instance)).toEqual({ ok: true });
   expect(await lifecycleDialogs(electronApp)).toHaveLength(0);
   await expect.poll(() => paneExists(page, instance.id)).toBe(false);
   await expect.poll(() => alive(pid), { timeout: 10_000 }).toBe(false);
@@ -85,11 +85,11 @@ test("background project close names its work without stopping the foreground pr
   const otherRoot = join(runRoot, "close-other-project");
   mkdirSync(otherRoot, { recursive: true });
   writeFileSync(join(otherRoot, "other.txt"), "other project\n");
-  await page.evaluate((path) => window.termina.projectOpenPath(path), otherRoot);
+  await page.evaluate((path) => window.selt.projectOpenPath(path), otherRoot);
   await expect(page.locator(".project-tab.active")).toContainText("close-other-project");
   const { instance: otherShell, pid } = await shellCommand(page, otherRoot);
   await mockLifecycleDialogs(electronApp, 1);
-  expect(await page.evaluate((id) => window.termina.projectClose(id), agent.projectId!)).toMatchObject({ ok: false, cancelled: true });
+  expect(await page.evaluate((id) => window.selt.projectClose(id), agent.projectId!)).toMatchObject({ ok: false, cancelled: true });
   const options = (await lifecycleDialogs(electronApp))[0];
   expect(options.message).toBe(`Close project ${projectRoot}?`);
   expect(options.detail).toContain(agent.id);
@@ -98,7 +98,7 @@ test("background project close names its work without stopping the foreground pr
   expect(await paneExists(page, agent.id)).toBe(true);
   expect(alive(pid)).toBe(true);
   await answerLifecycleDialog(electronApp, 0);
-  expect(await page.evaluate((id) => window.termina.projectClose(id), agent.projectId!)).toMatchObject({ ok: true });
+  expect(await page.evaluate((id) => window.selt.projectClose(id), agent.projectId!)).toMatchObject({ ok: true });
   expect(await paneExists(page, agent.id)).toBe(false);
   expect(await paneExists(page, otherShell.id)).toBe(true);
   expect(alive(pid)).toBe(true);
@@ -107,9 +107,9 @@ test("background project close names its work without stopping the foreground pr
 
 test("a rejected stale close leaves the actual pane intact", async ({ page }) => {
   const agent = await firstAgent(page);
-  expect(await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation + 1), agent)).toMatchObject({ ok: false, error: expect.any(String) });
+  expect(await page.evaluate(({ id, generation }) => window.selt.closeTerminal(id, generation + 1), agent)).toMatchObject({ ok: false, error: expect.any(String) });
   expect(await paneExists(page, agent.id)).toBe(true);
-  expect(await page.evaluate((id) => window.termina.getInstances().then((instances) => instances.some((instance) => instance.id === id)), agent.id)).toBe(true);
+  expect(await page.evaluate((id) => window.selt.getInstances().then((instances) => instances.some((instance) => instance.id === id)), agent.id)).toBe(true);
 });
 
 test("discarding dirty buffers then cancelling close retains text and recovery copies", async ({ page, electronApp, projectRoot, runRoot }) => {
@@ -126,7 +126,7 @@ test("discarding dirty buffers then cancelling close retains text and recovery c
   expect(await page.evaluate(() => (window as any).__editorMgr.flushDrafts())).toBe(true);
   await workingAgent(page, runRoot, agent.id);
   await mockLifecycleDialogs(electronApp, 1);
-  const close = page.evaluate((id) => window.termina.projectClose(id), agent.projectId!);
+  const close = page.evaluate((id) => window.selt.projectClose(id), agent.projectId!);
   const modal = page.locator(".modal");
   await expect(modal).toContainText("Unsaved changes");
   expect(await lifecycleDialogs(electronApp)).toHaveLength(0);
@@ -135,18 +135,18 @@ test("discarding dirty buffers then cancelling close retains text and recovery c
   expect(await lifecycleDialogs(electronApp)).toHaveLength(1);
   expect(await paneExists(page, agent.id)).toBe(true);
   expect(await page.evaluate(() => (window as any).__editorMgr.editor.getModel().getValue())).toBe("// retain on cancelled close\n");
-  const drafts = await page.evaluate((id) => window.termina.getEditorDrafts(id), agent.projectId!);
+  const drafts = await page.evaluate((id) => window.selt.getEditorDrafts(id), agent.projectId!);
   expect(drafts.files.some((file) => file.path.endsWith("/greeting.ts"))).toBe(true);
   expect(readFileSync(path, "utf8")).toBe(original);
 });
 
 test("app quit closes an unfinished hook connection before stopping its terminal", async ({ page, electronApp, projectRoot }) => {
   await firstAgent(page);
-  const created = await page.evaluate(() => window.termina.createTerminal({ type: "shell" }));
+  const created = await page.evaluate(() => window.selt.createTerminal({ type: "shell" }));
   expect(created.ok).toBe(true);
   const pidFile = join(projectRoot, "unfinished-hook.pid");
-  const script = `const socket=require('node:net').connect(process.env.TERMINA_EXTERNAL_HOOK_SOCKET);socket.on('connect',()=>{socket.write('{"v":1');require('node:fs').writeFileSync(${JSON.stringify(pidFile)},String(process.pid));});setInterval(()=>{},1000);`;
-  await page.evaluate(({ id, command }) => window.termina.writeTerminal(id, command), {
+  const script = `const socket=require('node:net').connect(process.env.SELT_EXTERNAL_HOOK_SOCKET);socket.on('connect',()=>{socket.write('{"v":1');require('node:fs').writeFileSync(${JSON.stringify(pidFile)},String(process.pid));});setInterval(()=>{},1000);`;
+  await page.evaluate(({ id, command }) => window.selt.writeTerminal(id, command), {
     id: created.id!, command: `node -e ${quoteShellArg(script)}\r`,
   });
   await expect.poll(() => existsSync(pidFile)).toBe(true);
@@ -164,7 +164,7 @@ test("app quit closes every project without a dialog and stops their work", asyn
   const otherRoot = join(runRoot, "quit-other-project");
   mkdirSync(otherRoot, { recursive: true });
   writeFileSync(join(otherRoot, "other.txt"), "other project\n");
-  await page.evaluate((path) => window.termina.projectOpenPath(path), otherRoot);
+  await page.evaluate((path) => window.selt.projectOpenPath(path), otherRoot);
   const other = await shellCommand(page, otherRoot);
   await mockLifecycleDialogs(electronApp, 1);
   const closed = electronApp.waitForEvent("close");

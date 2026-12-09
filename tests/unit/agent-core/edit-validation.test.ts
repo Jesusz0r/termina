@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 function project(): string {
-  const root = mkdtempSync(join(tmpdir(), "termina-edit-validation-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-edit-validation-"));
   roots.push(root);
   return root;
 }

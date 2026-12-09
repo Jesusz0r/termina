@@ -10,7 +10,7 @@ import { readVerifyStages, writeVerifyPackage } from "../fixtures/verify-package
 const test = base.extend({
   projectRoot: async ({ projectRoot }, use) => {
     await writeFile(join(projectRoot, ".gitignore"), "/stages.jsonl\nnode_modules/\n");
-    await writeVerifyPackage(projectRoot, { test: "termina-verify-fixture fail" });
+    await writeVerifyPackage(projectRoot, { test: "selt-verify-fixture fail" });
     await use(projectRoot);
   },
 });
@@ -46,20 +46,20 @@ for (const theme of THEME_IDS) {
   for (const family of ["Departure Mono", "Menlo"] as const) {
     test(`keyboard owner inspection, saved source and reflow in ${theme} with ${family}`, async ({ page, electronApp, projectRoot, runRoot }, testInfo) => {
       await expect(page.locator("#splash")).toBeHidden();
-      const projectA = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
+      const projectA = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
       const rootB = join(runRoot, "other", "test-project");
       await mkdir(join(runRoot, "other"));
       execFileSync("git", ["clone", "-q", "--no-hardlinks", projectRoot, rootB]);
       await writeFile(join(rootB, ".gitignore"), "/stages.jsonl\nnode_modules/\n");
-      await writeVerifyPackage(rootB, { test: "termina-verify-fixture fail" });
-      await page.evaluate((root) => window.termina.projectOpenPath(root), rootB);
-      const projectB = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
-      const agents = await page.evaluate(() => window.termina.getInstances());
+      await writeVerifyPackage(rootB, { test: "selt-verify-fixture fail" });
+      await page.evaluate((root) => window.selt.projectOpenPath(root), rootB);
+      const projectB = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
+      const agents = await page.evaluate(() => window.selt.getInstances());
       const ownerA = agents.find((agent) => agent.projectId === projectA.id)!;
       const ownerB = agents.find((agent) => agent.projectId === projectB.id)!;
       for (const owner of [ownerA, ownerB]) {
-        expect(await page.evaluate((id) => window.termina.runVerify(id), owner.id)).toEqual({ ok: true });
-        await expect.poll(() => page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((entry) => entry.id === id)?.verify?.state), owner.id)).toBe("fail");
+        expect(await page.evaluate((id) => window.selt.runVerify(id), owner.id)).toEqual({ ok: true });
+        await expect.poll(() => page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((entry) => entry.id === id)?.verify?.state), owner.id)).toBe("fail");
       }
       await page.evaluate(() => (window as unknown as { __openSettings(): void }).__openSettings());
       await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
@@ -74,7 +74,7 @@ for (const theme of THEME_IDS) {
       await page.locator(`.settings-theme-card[data-theme="${theme}"]`).click();
       await page.getByRole("button", { name: "Close settings", exact: true }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      await expect.poll(() => page.evaluate(() => window.termina.getPreferences())).toMatchObject({ theme, fontFamily: family, editorFontSize: 20, terminalFontSize: 20 });
+      await expect.poll(() => page.evaluate(() => window.selt.getPreferences())).toMatchObject({ theme, fontFamily: family, editorFontSize: 20, terminalFontSize: 20 });
       const railA = page.locator(`#project-tabs .project-tab[data-project-id="${projectA.id}"] .project-select`);
       const railB = page.locator(`#project-tabs .project-tab[data-project-id="${projectB.id}"] .project-select`);
       await railB.focus();
@@ -91,7 +91,7 @@ for (const theme of THEME_IDS) {
       await page.keyboard.insertText(changed);
       await page.keyboard.press("ControlOrMeta+s");
       await expect.poll(() => readFile(join(projectRoot, "greeting.ts"), "utf8")).toBe(changed);
-      await expect.poll(() => page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((entry) => entry.id === id)?.verify?.state), ownerA.id)).toBe("stale");
+      await expect.poll(() => page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((entry) => entry.id === id)?.verify?.state), ownerA.id)).toBe("stale");
       await railB.focus();
       await page.keyboard.press("Enter");
       await expect(railB).toHaveAttribute("aria-current", "page");
@@ -142,7 +142,7 @@ for (const theme of THEME_IDS) {
       await focusInspection();
       await page.keyboard.press("Enter");
       await expect(region).toBeHidden();
-      await expect.poll(() => page.evaluate(() => window.termina.projectList().then((projects) => projects.find((project) => project.active)?.id))).toBe(projectA.id);
+      await expect.poll(() => page.evaluate(() => window.selt.projectList().then((projects) => projects.find((project) => project.active)?.id))).toBe(projectA.id);
       await expect(page.locator(".checks-report")).toContainText("**Status:** ⚠️ OUTDATED");
       await expect(page.locator(".checks-report")).toContainText("Historical execution");
       await expect(page.locator(".checks-report")).toContainText("exit code 7");

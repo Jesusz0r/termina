@@ -29,14 +29,14 @@ export function externalCliLaunch(cli: ExternalCli): { bin: string; label: strin
 
 /** The hook command names its CLI so a shell-started process can report activity. */
 export function externalCliHookCommand(cli: ExternalCli, command: string): string {
-  return `TERMINA_EXTERNAL_CLI=${cli} ${command}`;
+  return `SELT_EXTERNAL_CLI=${cli} ${command}`;
 }
 
 export function prepareExternalCli(cli: ExternalCli, command: string, roots: CliRoots): Promise<PreparedCli> {
   return PREPARE[cli](externalCliHookCommand(cli, command), roots);
 }
 
-/** Install every CLI's hooks. A Termina shell can start any of them. */
+/** Install every CLI's hooks. A Selt shell can start any of them. */
 export async function prepareInstalledExternalClis(command: string, roots: CliRoots): Promise<void> {
   for (const cli of EXTERNAL_CLIS) await prepareExternalCli(cli, command, roots);
 }

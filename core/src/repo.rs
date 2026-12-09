@@ -471,7 +471,7 @@ mod tests {
 
     #[test]
     fn canonical_git_workdir_fails_when_path_is_missing() {
-        let err = canonical_git_workdir(Path::new("/termina-missing-workdir-does-not-exist"))
+        let err = canonical_git_workdir(Path::new("/selt-missing-workdir-does-not-exist"))
             .expect_err("missing workdir must not be forged as a root");
         assert!(
             err.contains("the Git workdir could not be canonicalized"),
@@ -565,8 +565,8 @@ mod tests {
         let mut parent: Option<git2::Commit> = None;
         for (i, subject) in ["first commit", "second commit", "third commit"].iter().enumerate() {
             let sig = git2::Signature::new(
-                "termina",
-                "dev@termina.local",
+                "selt",
+                "dev@selt.local",
                 &git2::Time::new(1_000 + i as i64, 0),
             )
             .expect("signature");
@@ -643,7 +643,7 @@ mod tests {
             .expect("add readme");
         let tree_id = index.write_tree().expect("write tree");
         let tree = repo.find_tree(tree_id).expect("find tree");
-        let sig = git2::Signature::now("Termina", "dev@termina.local").expect("sig");
+        let sig = git2::Signature::now("Selt", "dev@selt.local").expect("sig");
         let oid = repo
             .commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
             .expect("commit");

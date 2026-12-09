@@ -13,7 +13,7 @@ async function nativePicker(calls: Call[], test: (f: {
   root: string;
   cwd: string;
 }) => Promise<void>, protectedFile = false) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "termina-intervention-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "selt-intervention-")));
   const cwd = join(root, "project");
   const home = join(root, "home");
   mkdirSync(cwd); mkdirSync(home);
@@ -37,10 +37,10 @@ async function nativePicker(calls: Call[], test: (f: {
     await import(${JSON.stringify(main.href)});
   `;
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (key.startsWith("TERMINA_") || key.startsWith("PI_")) delete env[key];
+  for (const key of Object.keys(env)) if (key.startsWith("SELT_") || key.startsWith("PI_")) delete env[key];
   const pty = spawn(process.execPath, ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", script], {
     cwd, cols: 120, rows: 40, name: "xterm-256color",
-    env: { ...env, HOME: home, TERMINA_AUTH_PATH: join(home, "auth.json"), TERMINA_CORE_SESSION_FILE: join(root, "sessions", "current", "session.jsonl"), TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", TERMINA_CORE_APPROVE: "ask", OPENAI_API_KEY: "test-key", TERMINA_EVENTS_DIR: root, TERMINA_TERMINAL_ID: "term-test", TERMINA_SUBAGENT_APPROVAL_TIMEOUT_MS: "3000" },
+    env: { ...env, HOME: home, SELT_AUTH_PATH: join(home, "auth.json"), SELT_CORE_SESSION_FILE: join(root, "sessions", "current", "session.jsonl"), SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", SELT_CORE_APPROVE: "ask", OPENAI_API_KEY: "test-key", SELT_EVENTS_DIR: root, SELT_TERMINAL_ID: "term-test", SELT_SUBAGENT_APPROVAL_TIMEOUT_MS: "3000" },
   });
   let text = "";
   let exited = false;
@@ -74,7 +74,7 @@ async function nativePicker(calls: Call[], test: (f: {
     }
   };
   try {
-    await wait(() => /termina\s+·\s+openai\//.test(text));
+    await wait(() => /selt\s+·\s+openai\//.test(text));
     pty.write("perform the task\r");
     await test({ write: (value) => pty.write(value), events, wait, root, cwd });
     if (!exited) pty.write("\x04");

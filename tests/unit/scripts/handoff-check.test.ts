@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 function writeHandoff(body: string): string {
-  const dir = mkdtempSync(join(tmpdir(), "termina-handoff-"));
+  const dir = mkdtempSync(join(tmpdir(), "selt-handoff-"));
   fixtures.push(dir);
   const file = join(dir, "handoff.md");
   writeFileSync(file, body);
@@ -204,7 +204,7 @@ describe("handoff check (#240)", () => {
   });
 
   it("rejects an unreadable handoff file", () => {
-    expect(() => checkHandoffFile(join(tmpdir(), "termina-no-such-handoff.md"))).toThrow(/cannot read/);
+    expect(() => checkHandoffFile(join(tmpdir(), "selt-no-such-handoff.md"))).toThrow(/cannot read/);
   });
 
   it("accepts the conforming example in CALIBRATION.md", () => {

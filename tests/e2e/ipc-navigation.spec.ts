@@ -5,8 +5,8 @@ test.describe("Privileged Renderer IPC Navigation Isolation", () => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
 
     const status = await page.evaluate(() => ({
-      hasBridge: typeof (window as any).termina === "object",
-      canList: typeof (window as any).termina?.projectList === "function",
+      hasBridge: typeof (window as any).selt === "object",
+      canList: typeof (window as any).selt?.projectList === "function",
     }));
 
     expect(status.hasBridge).toBe(true);
@@ -18,7 +18,7 @@ test.describe("Privileged Renderer IPC Navigation Isolation", () => {
 
     const initialProjects = await page.evaluate(async () => {
       (window as any).__beforeReload = true;
-      return await (window as any).termina.projectList();
+      return await (window as any).selt.projectList();
     });
     expect(Array.isArray(initialProjects)).toBe(true);
 
@@ -30,11 +30,11 @@ test.describe("Privileged Renderer IPC Navigation Isolation", () => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
 
     const reloaded = await page.evaluate(async () => {
-      const termina = (window as any).termina;
-      const projects = typeof termina?.projectList === "function" ? await termina.projectList() : null;
+      const selt = (window as any).selt;
+      const projects = typeof selt?.projectList === "function" ? await selt.projectList() : null;
       const bar = document.getElementById("project-bar");
       return {
-        hasBridge: typeof termina === "object",
+        hasBridge: typeof selt === "object",
         projectsIsArray: Array.isArray(projects),
         projectBarVisible: Boolean(bar && bar.offsetParent !== null),
       };
@@ -75,7 +75,7 @@ test.describe("Privileged Renderer IPC Navigation Isolation", () => {
 
     const foreign = await page.evaluate(() => ({
       loaded: (window as unknown as Record<string, unknown>).__foreignLoaded === true,
-      bridge: typeof (window as unknown as Record<string, unknown>).termina,
+      bridge: typeof (window as unknown as Record<string, unknown>).selt,
     }));
     expect(foreign.loaded).toBe(true);
     expect(foreign.bridge).toBe("undefined");

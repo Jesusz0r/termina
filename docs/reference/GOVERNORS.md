@@ -35,7 +35,7 @@ do not duplicate the PR and release validation.
 | App typecheck | `pnpm run typecheck` (`tsc --noEmit`) | **Governor** |
 | Test typecheck | `pnpm run typecheck:tests` | **Governor** |
 | Build Rust core and bundles | `node --experimental-strip-types scripts/build.ts` | **Governor** for full coverage. Compiles `core/` and stages `dist-electron`. The Vite renderer build is skipped. |
-| Unit tests | `pnpm run test:unit` (`vitest run`) | **Governor** for full coverage. Needs the built core: `tests/unit/electron/core-client-read-budget.test.ts` spawns `termina-core`. |
+| Unit tests | `pnpm run test:unit` (`vitest run`) | **Governor** for full coverage. Needs the built core: `tests/unit/electron/core-client-read-budget.test.ts` spawns `selt-core`. |
 | Content tests | `pnpm run test:content` | **Governor** for content-only changes. Covers docs, website, review-guide text, and script assertions that read those files. |
 | Install | `pnpm install --frozen-lockfile` after `corepack enable` | **Governor.** `package.json` `packageManager` is `pnpm@11.13.1`. |
 | Toolchain | Node `22.23.2`, Rust `1.97.1` | **Governor** on CI only. No `rust-toolchain` file in the repo. Local rustc is **unchecked**. |
@@ -120,7 +120,7 @@ exercises behavior is not a uniqueness gate.
 | No backwards-compat shims; YAGNI; WIP=1; STE comments | None | **Convention** / **unchecked** |
 | Live provider-doc search before `agent-core` protocol edits | None | **Convention** / **unchecked** |
 | IPC `area:action`; terminals `term-N`; tags `v<version>` | Release workflow matches `v*` | **Convention** except the tag glob on release |
-| App-created snapshot author `termina <dev@termina.local>` | None for contributor commits | **Convention.** Not a git-identity gate on pull requests. |
+| App-created snapshot author `selt <dev@selt.local>` | None for contributor commits | **Convention.** Not a git-identity gate on pull requests. |
 | E2E isolation | `tests/e2e/fixtures.ts` when Playwright runs | **Convention** on pull requests: the full matrix is not in lint CI. |
 
 ## Not governors

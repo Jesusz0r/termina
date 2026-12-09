@@ -17,7 +17,7 @@ describe("runBash process ownership", () => {
   });
 
   it("preserves exit status with the EXIT wait trap", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-bash-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-bash-"));
     try {
       const result = await runBash("printf out; printf err >&2; exit 7", { cwd: root });
       expect(result.exitCode).toBe(7);
@@ -32,7 +32,7 @@ describe("runBash process ownership", () => {
   });
 
   it("does not return until a background job finishes", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-bash-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-bash-"));
     try {
       const started = Date.now();
       const result = await runBash(
@@ -49,7 +49,7 @@ describe("runBash process ownership", () => {
   });
 
   it.skipIf(process.platform === "win32")("waits for disowned jobs via the process group", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-bash-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-bash-"));
     try {
       const result = await runBash(
         "(sleep 0.35; printf done > disown.txt) & disown; printf started",
@@ -63,7 +63,7 @@ describe("runBash process ownership", () => {
   });
 
   it("says a failed command failed when its output was also cut", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-bash-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-bash-"));
     try {
       const result = await runBash(
         `${JSON.stringify(process.execPath)} -e 'process.stdout.write("x".repeat(30000)); process.exit(3)'`,
@@ -82,7 +82,7 @@ describe("runBash process ownership", () => {
   });
 
   it("says an interrupted command was interrupted, even though the kill looks like a signal failure", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-bash-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-bash-"));
     try {
       const result = await runBash("sleep 5", { cwd: root, timeoutMs: 5_000, shouldStop: () => true });
       expect(result.state).toBe("interrupted");
@@ -96,7 +96,7 @@ describe("runBash process ownership", () => {
   });
 
   it("kills the process group on timeout so background jobs cannot leak", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-bash-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-bash-"));
     try {
       const leaked = join(root, "leaked.txt");
       const result = await runBash(

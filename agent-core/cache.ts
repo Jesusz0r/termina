@@ -155,7 +155,7 @@ export function capabilityCacheKey(scope: CacheCapabilityScope): string | null {
   const normalized = normalizedCapabilityScope(scope);
   if (!normalized) return null;
   const material = [
-    "termina-capability-v1",
+    "selt-capability-v1",
     capabilityField("provider", normalized.provider),
     capabilityField("protocol", normalized.protocol),
     capabilityField("route", normalized.route),

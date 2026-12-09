@@ -682,24 +682,24 @@ export class SubagentHost {
     }
     run.sessionFile = sessionFile;
     const env: Record<string, string | undefined> = { ...this.sinks.baseEnv() };
-    env.TERMINA_TERMINAL_ID = run.childTid;
-    env.TERMINA_EVENTS_DIR = dir;
-    env.TERMINA_HOST_PID = String(process.pid);
-    env.TERMINA_CORE_SESSION_ID = resumeSessionId ?? sessionId;
-    env.TERMINA_CORE_SESSION_FILE = sessionFile;
-    env.TERMINA_CORE_SUBAGENT_DEPTH = String(run.task.depth);
+    env.SELT_TERMINAL_ID = run.childTid;
+    env.SELT_EVENTS_DIR = dir;
+    env.SELT_HOST_PID = String(process.pid);
+    env.SELT_CORE_SESSION_ID = resumeSessionId ?? sessionId;
+    env.SELT_CORE_SESSION_FILE = sessionFile;
+    env.SELT_CORE_SUBAGENT_DEPTH = String(run.task.depth);
     env.ELECTRON_RUN_AS_NODE = "1";
-    delete env.TERMINA_CORE_MODEL;
-    delete env.TERMINA_CORE_PROVIDER;
-    delete env.TERMINA_CORE_SUMMARY_MODEL;
+    delete env.SELT_CORE_MODEL;
+    delete env.SELT_CORE_PROVIDER;
+    delete env.SELT_CORE_SUMMARY_MODEL;
     // Inherit the parent's permission mode and nothing more: `always` auto-approves
     // only when the host confirms the parent is live-always (or launched with
-    // TERMINA_CORE_APPROVE=all). A forged task file claiming `always` from an
+    // SELT_CORE_APPROVE=all). A forged task file claiming `always` from an
     // `ask` parent stays denied. Every other mode fails closed headless.
     if (!run.task.readOnly && run.task.permissionMode === "always" && this.sinks.autoApproveAllowedFor(run.parentTerminalId)) {
-      env.TERMINA_CORE_APPROVE = "all";
+      env.SELT_CORE_APPROVE = "all";
     } else {
-      delete env.TERMINA_CORE_APPROVE;
+      delete env.SELT_CORE_APPROVE;
     }
     let child: SubagentChild;
     try {

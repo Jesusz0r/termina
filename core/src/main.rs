@@ -1,4 +1,4 @@
-//! The Termina snapshot core.
+//! The Selt snapshot core.
 //!
 //! Performs every app-owned Git store operation off the Electron main
 //! thread: captures, incremental captures, state application, template
@@ -125,7 +125,7 @@ pub(crate) const PROMOTION_RECOVERY_ROOT_MAX_ENTRIES: usize = 128;
 const PROMOTION_QUARANTINE_MAX_CONTAINERS: usize = 128;
 pub(crate) const PROMOTION_QUARANTINE_MAX_ENTRIES: usize = 250_000;
 pub(crate) const PROMOTION_QUARANTINE_MAX_BYTES: u64 = 8 * 1024 * 1024 * 1024;
-pub(crate) const PROMOTION_QUARANTINE_PREFIX: &str = ".termina-promotion-quarantine-";
+pub(crate) const PROMOTION_QUARANTINE_PREFIX: &str = ".selt-promotion-quarantine-";
 /// Cached tree maps kept across requests. Captures chain parent to child,
 /// so the parent map of the next request is usually the one just built.
 pub(crate) const TREE_MAP_CACHE_SIZE: usize = 8;

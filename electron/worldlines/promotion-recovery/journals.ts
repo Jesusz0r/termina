@@ -172,7 +172,7 @@ export function validatePromotionJournalPaths(journal: Record<string, unknown>):
     ) {
       throw new Error(`invalid promotion path fields ${index}`);
     }
-    if (record.retainedName !== undefined && (typeof record.retainedName !== "string" || !record.retainedName.startsWith(".termina-promotion-retained-") || !record.retainedName.endsWith(".tmp") || record.retainedName.includes("/") || record.retainedName.includes("\\"))) {
+    if (record.retainedName !== undefined && (typeof record.retainedName !== "string" || !record.retainedName.startsWith(".selt-promotion-retained-") || !record.retainedName.endsWith(".tmp") || record.retainedName.includes("/") || record.retainedName.includes("\\"))) {
       throw new Error(`invalid promotion retained name ${index}`);
     }
     let beforeImageIdentity: PromotionFsIdentity | undefined;
@@ -237,7 +237,7 @@ export function validatePromotionRollbackTemps(journal: Record<string, unknown>)
       || typeof record.parent !== "string"
       || !isAbsolute(record.parent)
       || dirname(record.path) !== record.parent
-      || !basename(record.path).startsWith(".termina-promotion-")
+      || !basename(record.path).startsWith(".selt-promotion-")
       || !basename(record.path).endsWith(".tmp")
       || !Number.isSafeInteger(record.parentDev)
       || !Number.isSafeInteger(record.parentIno)

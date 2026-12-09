@@ -11,7 +11,7 @@ const helper = join(template, "scripts/save-note.ts");
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function project() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "termina-notes-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "selt-notes-")));
   roots.push(root);
   return root;
 }
@@ -32,8 +32,8 @@ describe("notes skill", () => {
     });
     expect(result.status, result.stderr).toBe(0);
     expect(readProjectFile(root, { path: result.stdout.trim() }).content).toContain("Saved outside the skill installation directory.");
-    expect(existsSync(join(installed, ".termina-notes"))).toBe(false);
-    expect(existsSync(join(skill, ".termina-notes"))).toBe(false);
+    expect(existsSync(join(installed, ".selt-notes"))).toBe(false);
+    expect(existsSync(join(skill, ".selt-notes"))).toBe(false);
   });
 
   it("saves a new bounded note and reads it with the existing read_file implementation", () => {
@@ -41,7 +41,7 @@ describe("notes skill", () => {
     const result = save(root, "Observed: reconnecting repeats the failure.\nNext: inspect cleanup.");
     expect(result.status, result.stderr).toBe(0);
     const path = result.stdout.trim();
-    expect(path).toMatch(/^\.termina-notes[/\\][a-f0-9-]+\.md$/);
+    expect(path).toMatch(/^\.selt-notes[/\\][a-f0-9-]+\.md$/);
     const read = readProjectFile(root, { path });
     expect(read.isError).toBe(false);
     expect(read.content).toContain("Observed: reconnecting repeats the failure.");
@@ -50,23 +50,23 @@ describe("notes skill", () => {
     if (process.platform !== "win32") expect(statSync(join(root, path)).mode & 0o777).toBe(0o600);
   });
 
-  it.each(["AGENTS.md", "FROZEN_IDENTITY", "agent-core/main/front-matter.ts", ".termina-notes/other-session.md", "../outside.md"])("refuses a caller-selected destination %s", target => {
+  it.each(["AGENTS.md", "FROZEN_IDENTITY", "agent-core/main/front-matter.ts", ".selt-notes/other-session.md", "../outside.md"])("refuses a caller-selected destination %s", target => {
     const root = project();
-    mkdirSync(join(root, ".termina-notes"));
+    mkdirSync(join(root, ".selt-notes"));
     mkdirSync(join(root, "agent-core/main"), { recursive: true });
-    const protectedPaths = ["AGENTS.md", "FROZEN_IDENTITY", "agent-core/main/front-matter.ts", ".termina-notes/other-session.md"];
+    const protectedPaths = ["AGENTS.md", "FROZEN_IDENTITY", "agent-core/main/front-matter.ts", ".selt-notes/other-session.md"];
     for (const path of protectedPaths) writeFileSync(join(root, path), "unchanged");
     const result = save(root, "replacement", [target]);
     expect(result.status).not.toBe(0);
     expect(result.stdout).toBe("");
     for (const path of protectedPaths) expect(readFileSync(join(root, path), "utf8")).toBe("unchanged");
-    expect(readdirSync(join(root, ".termina-notes"))).toEqual(["other-session.md"]);
+    expect(readdirSync(join(root, ".selt-notes"))).toEqual(["other-session.md"]);
   });
 
   it("never replaces existing notes, including when saves run concurrently", async () => {
     const root = project();
-    mkdirSync(join(root, ".termina-notes"));
-    writeFileSync(join(root, ".termina-notes/other-session.md"), "other session");
+    mkdirSync(join(root, ".selt-notes"));
+    writeFileSync(join(root, ".selt-notes/other-session.md"), "other session");
     const run = (body: string) => new Promise<string>((resolveDone, reject) => {
       const child = spawn(process.execPath, ["--experimental-strip-types", helper], { cwd: root, stdio: "pipe" });
       let out = "";
@@ -81,7 +81,7 @@ describe("notes skill", () => {
     expect(new Set(paths).size).toBe(2);
     expect(readFileSync(join(root, paths[0]!), "utf8")).toContain("first session");
     expect(readFileSync(join(root, paths[1]!), "utf8")).toContain("second session");
-    expect(readFileSync(join(root, ".termina-notes/other-session.md"), "utf8")).toBe("other session");
+    expect(readFileSync(join(root, ".selt-notes/other-session.md"), "utf8")).toBe("other session");
   });
 
   it("rejects a symlinked notes directory, even when the destination is inside the project", () => {
@@ -90,7 +90,7 @@ describe("notes skill", () => {
       const destination = external ? project() : join(root, "destination");
       mkdirSync(destination, { recursive: true });
       writeFileSync(join(destination, "AGENTS.md"), "unchanged");
-      symlinkSync(destination, join(root, ".termina-notes"), "junction");
+      symlinkSync(destination, join(root, ".selt-notes"), "junction");
       expect(save(root, "must not be written").status).not.toBe(0);
       expect(readdirSync(destination)).toEqual(["AGENTS.md"]);
       expect(readFileSync(join(destination, "AGENTS.md"), "utf8")).toBe("unchanged");

@@ -12,7 +12,7 @@
  */
 import type { BuildOptions } from "esbuild";
 
-export type TerminaBundleName =
+export type SeltBundleName =
   | "main"
   | "sessionWorker"
   | "contentSearchWorker"
@@ -21,14 +21,14 @@ export type TerminaBundleName =
   | "webPreviewPreload"
   | "cliClient";
 
-export interface TerminaBundleDef {
+export interface SeltBundleDef {
   entryPoints: string[];
   outfile: string;
   format: "esm" | "cjs";
 }
 
 /** Single external list for every bundle (production is canonical). */
-export const TERMINA_EXTERNALS: string[] = [
+export const SELT_EXTERNALS: string[] = [
   "electron",
   "electron-updater",
   "@lydell/node-pty",
@@ -37,7 +37,7 @@ export const TERMINA_EXTERNALS: string[] = [
   "@lydell/node-pty-linux-x64",
 ];
 
-export const TERMINA_BUNDLES: Record<TerminaBundleName, TerminaBundleDef> = {
+export const SELT_BUNDLES: Record<SeltBundleName, SeltBundleDef> = {
   main: {
     entryPoints: ["electron/main.ts"],
     outfile: "dist-electron/main.mjs",
@@ -70,22 +70,22 @@ export const TERMINA_BUNDLES: Record<TerminaBundleName, TerminaBundleDef> = {
     outfile: "dist-electron/web-preview-preload.cjs",
     format: "cjs",
   },
-  // Standalone CLI client staged beside bin/termina; runs on the bundled node.
+  // Standalone CLI client staged beside bin/selt; runs on the bundled node.
   cliClient: {
     entryPoints: ["electron/cli-client.ts"],
-    outfile: "dist-electron/termina-cli.mjs",
+    outfile: "dist-electron/selt-cli.mjs",
     format: "esm",
   },
 };
 
-const TERMINA_TARGET = "node22";
+const SELT_TARGET = "node22";
 
-export function terminaBuildOptions(def: TerminaBundleDef): BuildOptions {
+export function seltBuildOptions(def: SeltBundleDef): BuildOptions {
   return {
     bundle: true,
     sourcemap: true,
-    target: TERMINA_TARGET,
-    external: [...TERMINA_EXTERNALS],
+    target: SELT_TARGET,
+    external: [...SELT_EXTERNALS],
     logLevel: "info",
     entryPoints: def.entryPoints,
     platform: "node",

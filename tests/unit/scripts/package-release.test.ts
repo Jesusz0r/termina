@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 function packageAttempt(message: string, failAgain = false) {
-  const root = mkdtempSync(join(tmpdir(), "termina-package-test-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-package-test-"));
   roots.push(root);
   const count = join(root, "count");
   const args = join(root, "args");

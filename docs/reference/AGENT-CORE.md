@@ -15,14 +15,14 @@ two-role routing map, bounded concurrency, cwd jail, grep/glob, unique first-occ
 edit (replace_all), interruptible bash (optional `timeout_s`), `prune_context`, per-turn `[meter]` resource line, web_search, fetch, skill
 index, prefix `cache_control` on tools and system (`{ type: "ephemeral" }` with no `ttl`; Anthropic default is 5 minutes), last history-block cache pin, GPT-5.6 explicit prompt cache, session `prompt_cache_key` by model family,
 429 and network retry, model-aware `/effort`, live provider reasoning, request-only working-set overlay,
-traces, provider auth, live model list, full-screen TUI, Termina sidecar host contract, core worldline session slice,
+traces, provider auth, live model list, full-screen TUI, Selt sidecar host contract, core worldline session slice,
 selectable bash approval policies, `/permissions`, `/skills`, /clear /compact, -p print, token/cache/context status, stdio MCP). Zone 1 is identity, environment,
 user-global `~/.agents/AGENTS.md`, the skill index, then cwd `AGENTS.md`.
 Skill bodies load with `read_file`. Skills come from `~/.agents/skills`
 then `<cwd>/.agents/skills` (no ancestor walk). Truncated instructions
 are overflow-recoverable. The kernel does not call the snapshot store.
-`termina-core` stays the snapshot/Git owner. Credentials live in
-`~/.termina/agent/auth.json` (`/login`, `/logout`). Providers: Anthropic
+`selt-core` stays the snapshot/Git owner. Credentials live in
+`~/.selt/agent/auth.json` (`/login`, `/logout`). Providers: Anthropic
 (API key only), OpenAI, ChatGPT Codex OAuth, GitHub Copilot, xAI, Google,
 OpenRouter, OpenCode Go, OpenCode Zen.
 
@@ -78,7 +78,7 @@ Rules:
 - Revision events (compaction, prune) are the ONLY writes to the visible
   context, and they must be reconstructable: the storage log stays
   append-only (a revision is a new entry), or snapshots back the
-  replaced bytes (Termina's store does). An implementation that mutates its
+  replaced bytes (Selt's store does). An implementation that mutates its
   only copy of history forfeits every guarantee below — forks, audits,
   recovery — so it is not an optimization, it is data loss.
 
@@ -219,7 +219,7 @@ Rules:
   stubbing the offending payload in place. Forbidding revisions there
   deadlocks the session: it can neither resend nor revise.
 - Turn-boundary revisions keep every historical state coherent, which
-  matters twice: for provider caches, and because Termina forks sessions
+  matters twice: for provider caches, and because Selt forks sessions
   from moments. A fork replays that moment's own frozen zones, not the
   current ones.
 
@@ -236,7 +236,7 @@ Rules:
 - Stubbed content says what was lost and how to get it back, and the "how"
   must be executable by the model: a stub carries the command that
   reproduces the output (`[cleared: test run, 18k tokens — re-run 'npm
-  test' to reproduce]`). A pointer alone is not recovery: Termina's
+  test' to reproduce]`). A pointer alone is not recovery: Selt's
   timeline garbage-collects old moments too, so a seq reference may dangle;
   the reproducing command is the durable half, the pointer the convenience.
 - Carry structured state across revisions as data, not prose: file-read /
@@ -428,7 +428,7 @@ TUI. Permission policy and serialization remain in `agent-core/main.ts`.
   intervention events. Prompt text and command content stay in the TUI: the
   event carries a sanitized `promptSummary`, offered `choices`, and
   `resolvableRemotely: true` only when the caller explicitly wired a remote
-  watcher (Electron mints `TERMINA_CORE_COMPANION=1` at spawn only when the
+  watcher (Electron mints `SELT_CORE_COMPANION=1` at spawn only when the
   companion preference is on); otherwise it stays minimal and fails closed
   for remote resolution.
 - Answer, cancellation, teardown, and a child's original approval deadline pair
@@ -491,7 +491,7 @@ The skill's `scripts/save-note.ts` runs with
 directory. Node.js 22.6 or later is required; the skill's own `package.json`
 declares its module format, with no dependencies or compilation step. It takes
 note text on stdin, accepts no destination argument, and
-exclusively creates `.termina-notes/<generated-id>.md`. It never updates an
+exclusively creates `.selt-notes/<generated-id>.md`. It never updates an
 existing note or writes an instruction file. Corrections create another note.
 It rejects a symlinked notes directory and caps each note at 16 KiB. The skill
 forbids secrets and reads saved notes with the existing `read_file` tool on
@@ -608,7 +608,7 @@ full. Supported ids: `anthropic`, `openai-codex`, `github-copilot`, `xai`,
 Go and Zen are paste-key logins (`/login key opencode-go`, `/login key
 opencode-zen`).
 
-Agent-core stores credentials in `~/.termina/agent/auth.json` (mode 0600).
+Agent-core stores credentials in `~/.selt/agent/auth.json` (mode 0600).
 A stored credential wins over that provider's env key. OAuth tokens refresh
 once on expiry or 401. After login the kernel loads that provider's live
 model list. Startup loads the active provider first and fills in the rest
@@ -621,11 +621,11 @@ The dangerous mode recognizes destructive command patterns; it is not a shell sa
 The file uses the core credential shape (`api_key` with a key, or `oauth`
 with access and refresh tokens), independent of any other agent's format.
 
-The host owns session resume. `TERMINA_CORE_SESSION_FILE` is the stable
+The host owns session resume. `SELT_CORE_SESSION_FILE` is the stable
 `<session-id>/current/session.jsonl` address under the app user-data
 `agent-sessions/<project>/` directory. The current session is a bundle:
 numbered immutable JSONL parts, the active `session.jsonl`, and referenced
-images all live in `current/`. `TERMINA_CORE_RESUME=1` replays the ordered
+images all live in `current/`. `SELT_CORE_RESUME=1` replays the ordered
 segments at process start. A failed replay moves `current/` to a unique
 `bad-<stamp>/` directory. A new prompt moves a non-empty `current/` to an
 `archive-<stamp>/` directory before it creates a fresh current session.
@@ -701,7 +701,7 @@ Resume paints stored messages into that transcript. Scroll position, fold
 choices, and pending tool widgets are not restored from session JSONL.
 
 MCP is a stdio client, not a plugin surface. Servers come from the user-owned
-`~/.termina/agent/mcp.json`. The kernel does not execute project-owned MCP
+`~/.selt/agent/mcp.json`. The kernel does not execute project-owned MCP
 configuration. It spawns user servers at process start, lists tools once,
 prefixes names `mcp_<server>_<tool>`, and freezes a bounded server catalog
 (32 tools, 64 KiB of definitions) for that session. Server schemas are not

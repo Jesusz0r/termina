@@ -126,17 +126,17 @@ describe("Agent Core Auth Lock & Crash Recovery", () => {
     return `
       import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
       import { join } from "node:path";
-      const authPath = process.env.TERMINA_AUTH_PATH;
+      const authPath = process.env.SELT_AUTH_PATH;
       const lockPath = authPath + ".lock";
-      const mode = process.env.TERMINA_AUTH_LOCK_MODE || "normal";
-      if (process.env.TERMINA_AUTH_LOCK_EPERM === "1") {
+      const mode = process.env.SELT_AUTH_LOCK_MODE || "normal";
+      if (process.env.SELT_AUTH_LOCK_EPERM === "1") {
         process.kill = () => {
           const error = new Error("permission denied");
           error.code = "EPERM";
           throw error;
         };
       }
-      if (process.env.TERMINA_AUTH_LOCK_UNKNOWN === "1") {
+      if (process.env.SELT_AUTH_LOCK_UNKNOWN === "1") {
         process.kill = () => {};
       }
       if (mode === "pause-after-stale-inspection") {
@@ -145,8 +145,8 @@ describe("Agent Core Auth Lock & Crash Recovery", () => {
         process.kill = (pid, signal) => {
           if (!paused && signal === 0) {
             paused = true;
-            writeFileSync(process.env.TERMINA_AUTH_LOCK_INSPECTED, "inspected");
-            while (!existsSync(process.env.TERMINA_AUTH_LOCK_RESUME)) {
+            writeFileSync(process.env.SELT_AUTH_LOCK_INSPECTED, "inspected");
+            while (!existsSync(process.env.SELT_AUTH_LOCK_RESUME)) {
               Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
             }
           }
@@ -154,11 +154,11 @@ describe("Agent Core Auth Lock & Crash Recovery", () => {
         };
       }
       if (mode === "concurrent") {
-        while (!existsSync(process.env.TERMINA_AUTH_LOCK_START)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+        while (!existsSync(process.env.SELT_AUTH_LOCK_START)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
       }
       const { modifyProvider } = await import(${JSON.stringify(authModule)});
       try {
-        modifyProvider(process.env.TERMINA_AUTH_LOCK_PROVIDER || "anthropic", () => {
+        modifyProvider(process.env.SELT_AUTH_LOCK_PROVIDER || "anthropic", () => {
           if (mode === "same-token-directory-replacement") {
             const ownerEntry = readdirSync(lockPath).find((name) => name.startsWith(".record-"));
             const owner = readFileSync(join(lockPath, ownerEntry), "utf8");
@@ -169,14 +169,14 @@ describe("Agent Core Auth Lock & Crash Recovery", () => {
             mkdirSync(join(lockPath, ".owner-" + parsed.token + "-" + parsed.dev + "-" + parsed.ino), { mode: 0o700 });
           }
           if (mode === "concurrent") {
-            writeFileSync(join(process.env.TERMINA_AUTH_LOCK_ENTERED, String(process.pid)), "entered");
-            while (!existsSync(process.env.TERMINA_AUTH_LOCK_RELEASE)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+            writeFileSync(join(process.env.SELT_AUTH_LOCK_ENTERED, String(process.pid)), "entered");
+            while (!existsSync(process.env.SELT_AUTH_LOCK_RELEASE)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
           }
           if (mode === "crash-after-entered") {
-            writeFileSync(process.env.TERMINA_AUTH_LOCK_ENTERED, String(process.pid));
+            writeFileSync(process.env.SELT_AUTH_LOCK_ENTERED, String(process.pid));
             process.kill(process.pid, "SIGKILL");
           }
-          return { type: "api_key", key: process.env.TERMINA_AUTH_LOCK_KEY || "after" };
+          return { type: "api_key", key: process.env.SELT_AUTH_LOCK_KEY || "after" };
         });
         console.log(JSON.stringify({ ok: true }));
       } catch (error) {
@@ -188,7 +188,7 @@ describe("Agent Core Auth Lock & Crash Recovery", () => {
   function contender(options = {}) {
     const child = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "-e", childCode()], {
       cwd: resolve("."),
-      env: { ...process.env, TERMINA_CORE_TEST: "1", TERMINA_AUTH_PATH: authPath, ...options },
+      env: { ...process.env, SELT_CORE_TEST: "1", SELT_AUTH_PATH: authPath, ...options },
       encoding: "utf8",
       timeout: 15_000,
     });
@@ -200,7 +200,7 @@ describe("Agent Core Auth Lock & Crash Recovery", () => {
   function startContender(options = {}) {
     const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "-e", childCode()], {
       cwd: resolve("."),
-      env: { ...process.env, TERMINA_CORE_TEST: "1", TERMINA_AUTH_PATH: authPath, ...options },
+      env: { ...process.env, SELT_CORE_TEST: "1", SELT_AUTH_PATH: authPath, ...options },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -237,7 +237,7 @@ describe("Agent Core Auth Lock & Crash Recovery", () => {
   }
 
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "termina-auth-lock-"));
+    root = mkdtempSync(join(tmpdir(), "selt-auth-lock-"));
     authPath = join(root, "auth.json");
     lockPath = `${authPath}.lock`;
     authModule = pathToFileURL(resolve("agent-core/auth.ts")).href;
@@ -307,13 +307,13 @@ describe("Agent Core Auth Lock & Crash Recovery", () => {
 
   it("treats EPERM owner as alive and unknown identity fails closed", () => {
     writeDirectoryLock({ pid: 41_041, token: "eperm-owner-token", startedAt: 1 });
-    const epermResult = contender({ TERMINA_AUTH_LOCK_EPERM: "1" });
+    const epermResult = contender({ SELT_AUTH_LOCK_EPERM: "1" });
     expect(epermResult).toEqual({ ok: false, error: "auth file busy" });
     expect(readFileSync(authPath, "utf8")).toBe(baseline);
 
     resetAuth();
     writeDirectoryLock({ pid: 41_042, token: "unknown-owner-token", startedAt: 1, processIdentity: "unobservable-owner" });
-    const unknownResult = contender({ TERMINA_AUTH_LOCK_UNKNOWN: "1" });
+    const unknownResult = contender({ SELT_AUTH_LOCK_UNKNOWN: "1" });
     expect(unknownResult).toEqual({ ok: false, error: "auth file busy" });
     expect(readFileSync(authPath, "utf8")).toBe(baseline);
   });
@@ -331,17 +331,17 @@ describe("Agent Core Auth Lock & Crash Recovery", () => {
     mkdirSync(entered);
 
     const second = startContender({
-      TERMINA_AUTH_LOCK_MODE: "pause-after-stale-inspection",
-      TERMINA_AUTH_LOCK_INSPECTED: concurrentInspected,
-      TERMINA_AUTH_LOCK_RESUME: concurrentResume,
-      TERMINA_AUTH_LOCK_PROVIDER: "openai",
-      TERMINA_AUTH_LOCK_KEY: "second",
+      SELT_AUTH_LOCK_MODE: "pause-after-stale-inspection",
+      SELT_AUTH_LOCK_INSPECTED: concurrentInspected,
+      SELT_AUTH_LOCK_RESUME: concurrentResume,
+      SELT_AUTH_LOCK_PROVIDER: "openai",
+      SELT_AUTH_LOCK_KEY: "second",
     });
     waitFor(() => existsSync(concurrentInspected), "second contender did not inspect stale lock");
 
     const first = startContender({
-      TERMINA_AUTH_LOCK_MODE: "concurrent", TERMINA_AUTH_LOCK_START: start, TERMINA_AUTH_LOCK_ENTERED: entered,
-      TERMINA_AUTH_LOCK_RELEASE: release, TERMINA_AUTH_LOCK_PROVIDER: "anthropic", TERMINA_AUTH_LOCK_KEY: "first",
+      SELT_AUTH_LOCK_MODE: "concurrent", SELT_AUTH_LOCK_START: start, SELT_AUTH_LOCK_ENTERED: entered,
+      SELT_AUTH_LOCK_RELEASE: release, SELT_AUTH_LOCK_PROVIDER: "anthropic", SELT_AUTH_LOCK_KEY: "first",
     });
     writeFileSync(start, "go");
     waitFor(() => readdirSync(entered).length === 1, "no stale-lock recoverer acquired lock");
@@ -364,12 +364,12 @@ describe("Agent Core Auth Lock & Crash Recovery", () => {
       cwd: resolve("."),
       env: {
         ...process.env,
-        TERMINA_CORE_TEST: "1",
-        TERMINA_AUTH_PATH: authPath,
-        TERMINA_AUTH_LOCK_MODE: "crash-after-entered",
-        TERMINA_AUTH_LOCK_ENTERED: crashedEntered,
-        TERMINA_AUTH_LOCK_PROVIDER: "anthropic",
-        TERMINA_AUTH_LOCK_KEY: "crashed",
+        SELT_CORE_TEST: "1",
+        SELT_AUTH_PATH: authPath,
+        SELT_AUTH_LOCK_MODE: "crash-after-entered",
+        SELT_AUTH_LOCK_ENTERED: crashedEntered,
+        SELT_AUTH_LOCK_PROVIDER: "anthropic",
+        SELT_AUTH_LOCK_KEY: "crashed",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -379,7 +379,7 @@ describe("Agent Core Auth Lock & Crash Recovery", () => {
     expect(crashedCode).toBeNull();
     expect(crashedSignal).toBe("SIGKILL");
 
-    const recoveredAfterCrash = contender({ TERMINA_AUTH_LOCK_PROVIDER: "openai", TERMINA_AUTH_LOCK_KEY: "recovered" });
+    const recoveredAfterCrash = contender({ SELT_AUTH_LOCK_PROVIDER: "openai", SELT_AUTH_LOCK_KEY: "recovered" });
     expect(recoveredAfterCrash).toEqual({ ok: true });
     expect(JSON.parse(readFileSync(authPath, "utf8")).openai.key).toBe("recovered");
     expect(existsSync(lockPath)).toBe(false);

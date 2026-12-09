@@ -1,8 +1,8 @@
-import type { TerminaBridge } from "../shared/types";
+import type { SeltBridge } from "../shared/types";
 
 declare global {
   interface Window {
-    termina: TerminaBridge;
+    selt: SeltBridge;
   }
 }
 

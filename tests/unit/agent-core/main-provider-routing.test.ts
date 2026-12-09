@@ -11,7 +11,7 @@ it.each([
   ["github-copilot", "claude-opus-4.7", "/v1/messages", "messages"],
   ["xai", "grok-4.20-0309-non-reasoning", "/v1/responses", "input"],
 ])("routes a real %s request for %s to %s", (provider, model, endpoint, inputField) => {
-  const root = mkdtempSync(join(tmpdir(), "termina-copilot-routing-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-copilot-routing-"));
   const auth = join(root, "auth.json");
   const capture = join(root, "request.json");
   writeFileSync(auth, JSON.stringify({ [provider]: { type: "api_key", key: "fixture-key" } }));
@@ -32,10 +32,10 @@ it.each([
   try {
     const result = spawnSync(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", script], {
       cwd: root, encoding: "utf8", timeout: 15000,
-      env: { ...process.env, HOME: root, TERMINA_AUTH_PATH: auth, TERMINA_CORE_TEST: "1",
-        TERMINA_TEST_MODELS_URL: "http://127.0.0.1:12345/models", TERMINA_CORE_PROVIDER: provider,
-        TERMINA_CORE_MODEL: model, TERMINA_TERMINAL_ID: "", TERMINA_EVENTS_DIR: "",
-        TERMINA_CORE_SESSION_FILE: "", TERMINA_CORE_SESSION_ID: "", TERMINA_CORE_RESUME: "",
+      env: { ...process.env, HOME: root, SELT_AUTH_PATH: auth, SELT_CORE_TEST: "1",
+        SELT_TEST_MODELS_URL: "http://127.0.0.1:12345/models", SELT_CORE_PROVIDER: provider,
+        SELT_CORE_MODEL: model, SELT_TERMINAL_ID: "", SELT_EVENTS_DIR: "",
+        SELT_CORE_SESSION_FILE: "", SELT_CORE_SESSION_ID: "", SELT_CORE_RESUME: "",
       },
     });
     expect(result.error, result.stderr).toBeUndefined();

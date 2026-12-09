@@ -25,7 +25,7 @@ impl TestTempDir {
         );
         loop {
             let candidate = std::env::temp_dir().join(format!(
-                "termina-{prefix}-{}-{}",
+                "selt-{prefix}-{}-{}",
                 std::process::id(),
                 SEQ.fetch_add(1, Ordering::Relaxed)
             ));

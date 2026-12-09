@@ -224,7 +224,7 @@ pub(crate) fn op_promotion_bound_remove_tree(req: &Value) -> Result<Value, Strin
         let sequence = PROMOTION_CLEANUP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         // Invariant: literals plus pid/nonce/sequence; no request or dirent bytes.
         let candidate = CString::new(format!(
-            ".termina-promotion-cleanup-root-{}-{nonce:032x}-{sequence:016x}.tmp",
+            ".selt-promotion-cleanup-root-{}-{nonce:032x}-{sequence:016x}.tmp",
             std::process::id(),
         ))
         .expect("cleanup root quarantine name has no NUL");

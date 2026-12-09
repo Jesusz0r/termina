@@ -4,7 +4,7 @@ import { describe, it } from "vitest";
  *
  *   node --experimental-strip-types --no-warnings scripts/agent-core-main-stage3b-test.mjs
  */
-process.env.TERMINA_CORE_TEST = "1";
+process.env.SELT_CORE_TEST = "1";
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -75,16 +75,16 @@ describe("Agent Core Main Stage 3B Retry Trace Contract", () => {
     
     const env = {
       ...process.env,
-      TERMINA_CORE_TEST: "1",
-      TERMINA_CORE_PROVIDER: "openai",
-      TERMINA_CORE_MODEL: "gpt-5.6-sol",
+      SELT_CORE_TEST: "1",
+      SELT_CORE_PROVIDER: "openai",
+      SELT_CORE_MODEL: "gpt-5.6-sol",
       OPENAI_API_KEY: "retry-test-token",
       OPENAI_BASE_URL: providerBase,
-      TERMINA_EVENTS_DIR: events,
-      TERMINA_TERMINAL_ID: terminalId,
-      TERMINA_CORE_SESSION_ID: `${terminalId}-session`,
-      TERMINA_AUTH_PATH: join(root, "auth.json"),
-      TERMINA_PROVIDER_REQUEST_LOG: requestLog,
+      SELT_EVENTS_DIR: events,
+      SELT_TERMINAL_ID: terminalId,
+      SELT_CORE_SESSION_ID: `${terminalId}-session`,
+      SELT_AUTH_PATH: join(root, "auth.json"),
+      SELT_PROVIDER_REQUEST_LOG: requestLog,
     };
     
     const child = spawn(
@@ -206,16 +206,16 @@ describe("Agent Core Main Stage 3B Retry Trace Contract", () => {
 
     const env = {
       ...process.env,
-      TERMINA_CORE_TEST: "1",
-      TERMINA_CORE_PROVIDER: "openai",
-      TERMINA_CORE_MODEL: "gpt-5.6-sol",
+      SELT_CORE_TEST: "1",
+      SELT_CORE_PROVIDER: "openai",
+      SELT_CORE_MODEL: "gpt-5.6-sol",
       OPENAI_API_KEY: "retry-test-token",
       OPENAI_BASE_URL: providerBase,
-      TERMINA_EVENTS_DIR: events,
-      TERMINA_TERMINAL_ID: terminalId,
-      TERMINA_CORE_SESSION_ID: `${terminalId}-session`,
-      TERMINA_AUTH_PATH: join(root, "auth.json"),
-      TERMINA_PROVIDER_REQUEST_LOG: requestLog,
+      SELT_EVENTS_DIR: events,
+      SELT_TERMINAL_ID: terminalId,
+      SELT_CORE_SESSION_ID: `${terminalId}-session`,
+      SELT_AUTH_PATH: join(root, "auth.json"),
+      SELT_PROVIDER_REQUEST_LOG: requestLog,
     };
 
     const child = spawn(

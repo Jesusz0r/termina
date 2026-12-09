@@ -1,4 +1,4 @@
-/* Interactive state for the Termina static landing page.
+/* Interactive state for the Selt static landing page.
  * Compiled via Node stripTypeScriptTypes in scripts/stamp-website.ts (keep syntax erasable).
  */
 
@@ -137,7 +137,7 @@ const SHOT_NOTES: Record<string, ShotNote[]> = {
     },
     {
       title: "Baseline diffs",
-      body: "Termina tracks edits against the start of the run so you can review changes before staging anything in Git.",
+      body: "Selt tracks edits against the start of the run so you can review changes before staging anything in Git.",
     },
   ],
   worldlines: [
@@ -429,7 +429,7 @@ function initCommandPalette(switchCockpitMode: (mode: string) => void): void {
     { label: "Jump to features", category: "Section", run: () => { document.getElementById("capabilities")?.scrollIntoView(); } },
     { label: "Jump to safety", category: "Section", run: () => { document.getElementById("safety")?.scrollIntoView(); } },
     { label: "Jump to download", category: "Section", run: () => { document.getElementById("install")?.scrollIntoView(); } },
-    { label: "Copy CLI commands", category: "Action", run: () => { void copyText("termina open .\ntermina preview http://localhost:5173\ntermina verify\ntermina attention"); } },
+    { label: "Copy CLI commands", category: "Action", run: () => { void copyText("selt open .\nselt preview http://localhost:5173\nselt verify\nselt attention"); } },
     { label: "Open User Guide", category: "Docs", run: () => { window.location.href = "guide.html"; } },
   ];
 

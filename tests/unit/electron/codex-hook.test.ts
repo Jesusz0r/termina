@@ -55,21 +55,21 @@ describe("Codex launch hooks", () => {
     expect(codexLaunchArgs().join(" ")).not.toContain("dangerously-bypass");
     const command = hookCommand(
       "/Users/a/Library/Application Support/node",
-      "/Users/a/Library/Application Support/Termina/codex-hook.mjs",
+      "/Users/a/Library/Application Support/Selt/codex-hook.mjs",
     );
-    expect(command).toBe("'/Users/a/Library/Application Support/node' '/Users/a/Library/Application Support/Termina/codex-hook.mjs'");
+    expect(command).toBe("'/Users/a/Library/Application Support/node' '/Users/a/Library/Application Support/Selt/codex-hook.mjs'");
   });
 
-  it("writes user hooks and removes the old Termina profile", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "termina-codex-profile-"));
-    await writeFile(join(dir, "termina.config.toml"), "old profile\n");
+  it("writes user hooks and removes the old Selt profile", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "selt-codex-profile-"));
+    await writeFile(join(dir, "selt.config.toml"), "old profile\n");
     await writeFile(join(dir, "hooks.json"), JSON.stringify({ model: "kept" }));
-    await installCodexHooks(dir, "TERMINA_EXTERNAL_CLI=codex /opt/termina/codex-hook.mjs");
+    await installCodexHooks(dir, "SELT_EXTERNAL_CLI=codex /opt/selt/codex-hook.mjs");
     const hooks = JSON.parse(await readFile(join(dir, "hooks.json"), "utf8")) as { model: string; hooks: { Stop: unknown } };
     expect(hooks.model).toBe("kept");
-    expect(JSON.stringify(hooks.hooks)).toContain("TERMINA_EXTERNAL_CLI=codex");
+    expect(JSON.stringify(hooks.hooks)).toContain("SELT_EXTERNAL_CLI=codex");
     expect(JSON.stringify(hooks.hooks)).toContain("PermissionRequest");
-    await expect(readFile(join(dir, "termina.config.toml"), "utf8")).rejects.toThrow();
+    await expect(readFile(join(dir, "selt.config.toml"), "utf8")).rejects.toThrow();
   });
 });
 
@@ -89,11 +89,11 @@ describe("Codex hook wire", () => {
 
   it("ignores a relative CODEX_HOME and finds node beside the codex binary", async () => {
     expect(codexHome({ CODEX_HOME: "relative/codex" }, "/Users/a")).toBe("/Users/a/.codex");
-    const dir = await mkdtemp(join(tmpdir(), "termina-node-"));
+    const dir = await mkdtemp(join(tmpdir(), "selt-node-"));
     await writeFile(join(dir, "node"), "");
     await chmod(join(dir, "node"), 0o755);
     expect(resolveHookNode(join(dir, "codex"))).toBe(join(dir, "node"));
-    const empty = await mkdtemp(join(tmpdir(), "termina-no-node-"));
+    const empty = await mkdtemp(join(tmpdir(), "selt-no-node-"));
     expect(resolveHookNode(join(empty, "codex"), () => null)).toBeNull();
   });
 });
@@ -156,7 +156,7 @@ describe("Codex hook socket", () => {
   });
 
   it("keeps a short socket under user data and refuses to reuse an overlong path", () => {
-    expect(hookSocketPath("/tmp/termina", 42)).toBe("/tmp/termina/external-hook-42.sock");
+    expect(hookSocketPath("/tmp/selt", 42)).toBe("/tmp/selt/external-hook-42.sock");
     const path = hookSocketPath(`/tmp/${"a".repeat(120)}`, 42);
     expect(path.includes("a".repeat(80))).toBe(false);
     expect(path.endsWith("hook.sock")).toBe(true);
@@ -182,10 +182,10 @@ describe("Codex hook socket", () => {
       const code = await new Promise<number>((resolve, reject) => {
         const child = spawn(process.execPath, [script], {
           env: {
-            TERMINA_EXTERNAL_HOOK_SOCKET: sock,
-            TERMINA_EXTERNAL_HOOK_TOKEN: token,
-            TERMINA_TERMINAL_ID: "term-1",
-            TERMINA_TERMINAL_GENERATION: "1",
+            SELT_EXTERNAL_HOOK_SOCKET: sock,
+            SELT_EXTERNAL_HOOK_TOKEN: token,
+            SELT_TERMINAL_ID: "term-1",
+            SELT_TERMINAL_GENERATION: "1",
           },
         });
         const timer = setTimeout(() => {
@@ -219,11 +219,11 @@ describe("Codex hook socket", () => {
       const code = await new Promise<number>((resolve, reject) => {
         const child = spawn(process.execPath, [script], {
           env: {
-            TERMINA_EXTERNAL_HOOK_SOCKET: sock,
-            TERMINA_EXTERNAL_HOOK_TOKEN: token,
-            TERMINA_TERMINAL_ID: "term-1",
-            TERMINA_TERMINAL_GENERATION: "1",
-            TERMINA_HOOK_EVENT: "Stop",
+            SELT_EXTERNAL_HOOK_SOCKET: sock,
+            SELT_EXTERNAL_HOOK_TOKEN: token,
+            SELT_TERMINAL_ID: "term-1",
+            SELT_TERMINAL_GENERATION: "1",
+            SELT_HOOK_EVENT: "Stop",
           },
         });
         const timer = setTimeout(() => {
@@ -266,14 +266,14 @@ describe("Codex hook socket", () => {
       });
     }
     const allow = '{"decision":"allow"}\n';
-    expect(await reply({ TERMINA_HOOK_EVENT: "PreToolUse" })).toBe(allow);
-    expect(await reply({ TERMINA_EXTERNAL_CLI: "gemini", TERMINA_HOOK_EVENT: "PreToolUse" })).toBe(allow);
-    expect(await reply({ TERMINA_EXTERNAL_CLI: "gemini", TERMINA_HOOK_EVENT: "Stop" })).toBe(allow);
-    expect(await reply({ TERMINA_EXTERNAL_CLI: "gemini", TERMINA_HOOK_EVENT: "PostToolUse" })).toBe("{}\n");
-    expect(await reply({ TERMINA_EXTERNAL_CLI: "gemini", TERMINA_HOOK_EVENT: "PreInvocation" })).toBe("{}\n");
+    expect(await reply({ SELT_HOOK_EVENT: "PreToolUse" })).toBe(allow);
+    expect(await reply({ SELT_EXTERNAL_CLI: "gemini", SELT_HOOK_EVENT: "PreToolUse" })).toBe(allow);
+    expect(await reply({ SELT_EXTERNAL_CLI: "gemini", SELT_HOOK_EVENT: "Stop" })).toBe(allow);
+    expect(await reply({ SELT_EXTERNAL_CLI: "gemini", SELT_HOOK_EVENT: "PostToolUse" })).toBe("{}\n");
+    expect(await reply({ SELT_EXTERNAL_CLI: "gemini", SELT_HOOK_EVENT: "PreInvocation" })).toBe("{}\n");
     for (const cli of ["codex", "claude", "grok", "muse"]) {
-      expect(await reply({ TERMINA_EXTERNAL_CLI: cli, TERMINA_HOOK_EVENT: "PreToolUse" })).toBe("{}\n");
-      expect(await reply({ TERMINA_EXTERNAL_CLI: cli, TERMINA_HOOK_EVENT: "Stop" })).toBe("{}\n");
+      expect(await reply({ SELT_EXTERNAL_CLI: cli, SELT_HOOK_EVENT: "PreToolUse" })).toBe("{}\n");
+      expect(await reply({ SELT_EXTERNAL_CLI: cli, SELT_HOOK_EVENT: "Stop" })).toBe("{}\n");
     }
     expect(await reply({})).toBe("{}\n");
   });

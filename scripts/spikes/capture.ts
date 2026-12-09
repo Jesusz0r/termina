@@ -18,9 +18,9 @@ import { dirname, join } from "node:path";
 import { SnapshotStore, boundPromotionOpenDirectory, captureRootInRepo, gitHead, gitObjectFormat, gitTopLevel, gitCommonDir } from "../../electron/worldline-git.js";
 import { trackSpikeChild, trackSpikeFixtureRoot } from "./owned-fixtures.ts";
 
-// This spike drives core pause hooks; they stay gated on TERMINA_CORE_TEST so
+// This spike drives core pause hooks; they stay gated on SELT_CORE_TEST so
 // production requests can never pause an op or write hook markers.
-process.env.TERMINA_CORE_TEST ??= "1";
+process.env.SELT_CORE_TEST ??= "1";
 
 export default async function run(log: (msg: string) => void) {
   const STORE_OBJECT_BATCH_BOUNDARY = 4_096;
@@ -33,7 +33,7 @@ export default async function run(log: (msg: string) => void) {
   const work = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "wline-capture-")));
   const git = (args: string[], cwd: string) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
   const storeGit = (store: SnapshotStore, args: string[]) => execFileSync("git", args, { env: { ...process.env, GIT_DIR: store.gitDir } });
-  const coreBin = process.env.TERMINA_CORE_BIN ?? join(process.cwd(), "core", "target", "release", "termina-core");
+  const coreBin = process.env.SELT_CORE_BIN ?? join(process.cwd(), "core", "target", "release", "selt-core");
   const promotionIdentity = (path: string): { dev: string; ino: string } => {
     const info = lstatSync(path, { bigint: true });
     return { dev: String(info.dev), ino: String(info.ino) };
@@ -103,7 +103,7 @@ export default async function run(log: (msg: string) => void) {
     return result.sort();
   };
   const storeRefSet = (store: SnapshotStore) =>
-    storeGit(store, ["for-each-ref", "--format=%(refname):%(objectname)", "refs/termina"])
+    storeGit(store, ["for-each-ref", "--format=%(refname):%(objectname)", "refs/selt"])
       .toString("utf8")
       .trim()
       .split("\n")
@@ -200,7 +200,7 @@ export default async function run(log: (msg: string) => void) {
   check("capture reports the expected path count", state.pathCount === Object.keys(expected).length, `got ${state.pathCount}`);
   check(
     "a successful capture state ref resolves to its returned commit",
-    storeGit(store, ["rev-parse", `refs/termina/state/${state.commit}`]).toString("utf8").trim() === state.commit,
+    storeGit(store, ["rev-parse", `refs/selt/state/${state.commit}`]).toString("utf8").trim() === state.commit,
   );
 
   // Byte-exact tree: every expected path has the right mode and blob bytes.
@@ -864,7 +864,7 @@ export default async function run(log: (msg: string) => void) {
   await materializeState(transactionStore, transactionSuccess.commit, transactionRestored);
   check(
     "successful transactional capture keeps every object needed by its ref",
-    storeGit(transactionStore, ["rev-parse", `refs/termina/state/${transactionSuccess.commit}`]).toString("utf8").trim() ===
+    storeGit(transactionStore, ["rev-parse", `refs/selt/state/${transactionSuccess.commit}`]).toString("utf8").trim() ===
       transactionSuccess.commit &&
       existsSync(looseBlobPath(transactionStore, transactionSuccess.commit)) &&
       existsSync(looseBlobPath(transactionStore, transactionSuccess.tree)) &&
@@ -919,12 +919,12 @@ export default async function run(log: (msg: string) => void) {
   );
   check(
     "full crash recovery clears the durable journal and request staging",
-    !existsSync(join(crashStore.dir, "termina-object-transaction.json")) &&
-      !existsSync(join(crashStore.dir, "termina-object-transaction")),
+    !existsSync(join(crashStore.dir, "selt-object-transaction.json")) &&
+      !existsSync(join(crashStore.dir, "selt-object-transaction")),
   );
 
   const crashBase = await crashStore.capture(null, null);
-  const staleJournalTemp = join(crashStore.dir, ".termina-object-transaction.json.tmp-stale");
+  const staleJournalTemp = join(crashStore.dir, ".selt-object-transaction.json.tmp-stale");
   const staleObjectTemp = join(dirname(looseBlobPath(crashStore, crashBase.commit)), "tmp-stale-request");
   writeFileSync(staleJournalTemp, "stale journal temp");
   writeFileSync(staleObjectTemp, "stale object temp");
@@ -971,8 +971,8 @@ export default async function run(log: (msg: string) => void) {
   );
   check(
     "incremental crash recovery clears the durable journal and request staging",
-    !existsSync(join(crashStore.dir, "termina-object-transaction.json")) &&
-      !existsSync(join(crashStore.dir, "termina-object-transaction")),
+    !existsSync(join(crashStore.dir, "selt-object-transaction.json")) &&
+      !existsSync(join(crashStore.dir, "selt-object-transaction")),
   );
 
   writeFileSync(join(crashRepo, "nested", "crash.txt"), "visible ref crash bytes\n");
@@ -1027,7 +1027,7 @@ export default async function run(log: (msg: string) => void) {
   check("the post-rename state-ref error seam executed", existsSync(postRenameStateMarker));
   check(
     "a visible state ref survives a post-rename ref error with its object closure",
-    storeGit(crashStore, ["rev-parse", `refs/termina/state/${postRenameState.commit}`]).toString("utf8").trim() === postRenameState.commit &&
+    storeGit(crashStore, ["rev-parse", `refs/selt/state/${postRenameState.commit}`]).toString("utf8").trim() === postRenameState.commit &&
       readFileSync(join(postRenameTarget, "nested", "crash.txt"), "utf8") === "post-rename state bytes\n",
   );
 
@@ -1069,8 +1069,8 @@ export default async function run(log: (msg: string) => void) {
   );
   check(
     "durability-error recovery clears the journal only after reconciling the visible ref",
-    !existsSync(join(crashStore.dir, "termina-object-transaction.json")) &&
-      !existsSync(join(crashStore.dir, "termina-object-transaction")),
+    !existsSync(join(crashStore.dir, "selt-object-transaction.json")) &&
+      !existsSync(join(crashStore.dir, "selt-object-transaction")),
   );
 
   // Structural performance gate: file-count growth must not amplify journal
@@ -1137,8 +1137,8 @@ export default async function run(log: (msg: string) => void) {
     run4097.metrics.journalWrites === 2 &&
       run4097.metrics.stagingDirectorySyncs === 3 &&
       run4097.metrics.journalBytesWritten! <= 1_024 &&
-      !existsSync(join(run4097.store.dir, "termina-object-transaction.json")) &&
-      !existsSync(join(run4097.store.dir, "termina-object-transaction")),
+      !existsSync(join(run4097.store.dir, "selt-object-transaction.json")) &&
+      !existsSync(join(run4097.store.dir, "selt-object-transaction")),
     JSON.stringify({ metrics: run4097.metrics, elapsedMs: run4097.elapsedMs }),
   );
 
@@ -1179,8 +1179,8 @@ export default async function run(log: (msg: string) => void) {
   await waitForMarker(ledgerReady);
   ledgerCapture.child.kill("SIGKILL");
   await ledgerCaptureOutcome;
-  const ledgerStage = join(ledgerStore.dir, "termina-object-transaction");
-  const originalLedgerStage = join(ledgerStore.dir, "termina-object-transaction-original");
+  const ledgerStage = join(ledgerStore.dir, "selt-object-transaction");
+  const originalLedgerStage = join(ledgerStore.dir, "selt-object-transaction-original");
   renameSync(ledgerStage, originalLedgerStage);
   mkdirSync(ledgerStage);
   linkSync(protectedObject, join(ledgerStage, ledgerBase.commit));
@@ -1194,12 +1194,12 @@ export default async function run(log: (msg: string) => void) {
     "recovery rejects a replaced staging-directory ledger without deleting a pre-existing object",
     /transaction staging directory changed/.test(replacedLedgerError) &&
       existsSync(protectedObject) &&
-      existsSync(join(ledgerStore.dir, "termina-object-transaction.json")),
+      existsSync(join(ledgerStore.dir, "selt-object-transaction.json")),
     replacedLedgerError,
   );
   rmSync(ledgerStage, { recursive: true, force: true });
   if (existsSync(originalLedgerStage)) renameSync(originalLedgerStage, ledgerStage);
-  if (existsSync(join(ledgerStore.dir, "termina-object-transaction.json"))) {
+  if (existsSync(join(ledgerStore.dir, "selt-object-transaction.json"))) {
     await requestCore(corePayload(ledgerStore, "unref", { commit: "7777777777777777777777777777777777777777" }));
   }
   const ledgerBaseTarget = join(work, "ledger-base-restored");
@@ -1466,7 +1466,7 @@ export default async function run(log: (msg: string) => void) {
   const ancestorRefsAfter = storeRefSet(ancestorStore);
   const ancestorPriorObjectsPreserved = ancestorState.objects.every((oid) => ancestorObjectsAfter.includes(oid));
   const ancestorPriorRefsPreserved = ancestorState.refs.every((ref) => ancestorRefsAfter.includes(ref));
-  const ancestorStateRefVisible = ancestorCommit !== null && ancestorRefsAfter.includes(`refs/termina/state/${ancestorCommit}:${ancestorCommit}`);
+  const ancestorStateRefVisible = ancestorCommit !== null && ancestorRefsAfter.includes(`refs/selt/state/${ancestorCommit}:${ancestorCommit}`);
   check(
     "ancestor ABA evidence remains the original source state",
     ancestorCaptured &&

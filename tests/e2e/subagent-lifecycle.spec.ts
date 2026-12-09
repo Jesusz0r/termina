@@ -56,8 +56,8 @@ test.describe("Real background subagent lifecycle", () => {
       });
     });
     for (const [key, value] of Object.entries({
-      TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol",
-      TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
+      SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol",
+      SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
       OPENAI_API_KEY: "synthetic-subagent-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
     })) { previous.set(key, process.env[key]); process.env[key] = value; }
   });
@@ -76,14 +76,14 @@ test.describe("Real background subagent lifecycle", () => {
   for (const scope of ["terminal", "project", "app"] as const) {
     test(`${scope} close stops a real subagent and its command tree (project close confirms first)`, async ({ page, electronApp, projectRoot, runRoot }, testInfo) => {
       await expect(page.locator("#splash")).toBeHidden();
-      const owner = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.type === "agent")!;
+      const owner = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.type === "agent")!;
       const eventsDir = join(runRoot, "events");
       const ownerPath = join(eventsDir, `${owner.id}.jsonl`);
       await expect.poll(() => records(ownerPath).some((record) => record.t === "session_ready" && record.ok === true)).toBe(true);
       const pidPath = join(projectRoot, "subagent-command.pid");
       const script = `const fs=require('node:fs');const {spawn}=require('node:child_process');const child=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});fs.writeFileSync(${JSON.stringify(pidPath)},JSON.stringify({command:process.pid,shell:process.ppid,descendant:child.pid}));setTimeout(()=>{child.kill('SIGKILL');process.exit(2)},45000);setInterval(()=>{},1000)`;
       command = `node -e ${quoteShellArg(script)}`;
-      await page.evaluate((id) => window.termina.writeTerminal(id, "subagent lifecycle test: delegate the bounded command\r"), owner.id);
+      await page.evaluate((id) => window.selt.writeTerminal(id, "subagent lifecycle test: delegate the bounded command\r"), owner.id);
       await expect.poll(() => records(ownerPath).some((record) => record.t === "subagent_spawn")).toBe(true);
       const spawn = records(ownerPath).find((record) => record.t === "subagent_spawn")!;
       const runId = String(spawn.runId);
@@ -94,7 +94,7 @@ test.describe("Real background subagent lifecycle", () => {
         return Array.from({ length: buffer.length }, (_, i) => buffer.getLine(i)?.translateToString(true) ?? "").join("\n");
       }, owner.id)).toContain("Approve once");
       // Approve through the actual parent's picker; child permissions stay ask.
-      await page.evaluate((id) => window.termina.writeTerminal(id, "/approve once\r"), owner.id);
+      await page.evaluate((id) => window.selt.writeTerminal(id, "/approve once\r"), owner.id);
       await expect.poll(() => existsSync(pidPath)).toBe(true);
       const commandPids = JSON.parse(readFileSync(pidPath, "utf8")) as Record<string, number>;
       const childPid = Number(records(childPath).find((record) => record.t === "session_ready")?.producerPid);
@@ -110,8 +110,8 @@ test.describe("Real background subagent lifecycle", () => {
       const otherRoot = join(runRoot, "unrelated-project");
       mkdirSync(otherRoot);
       writeFileSync(join(otherRoot, "other.txt"), "unrelated\n");
-      await page.evaluate((root) => window.termina.projectOpenPath(root), otherRoot);
-      const other = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.projectId !== owner.projectId)!;
+      await page.evaluate((root) => window.selt.projectOpenPath(root), otherRoot);
+      const other = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.projectId !== owner.projectId)!;
       await expect.poll(() => records(join(eventsDir, `${other.id}.jsonl`)).some((record) => record.t === "session_ready" && record.ok === true)).toBe(true);
       const otherPid = Number(records(join(eventsDir, `${other.id}.jsonl`)).find((record) => record.t === "session_ready")?.producerPid);
       const otherIdentity = readSystemProcessIdentity(otherPid);
@@ -119,7 +119,7 @@ test.describe("Real background subagent lifecycle", () => {
       await mockLifecycleDialogs(electronApp, 1);
       if (scope === "project") {
         // Project close is the remaining work-consequence gate; terminal close and quit are immediate.
-        const close = () => page.evaluate((id) => window.termina.projectClose(id), owner.projectId!);
+        const close = () => page.evaluate((id) => window.selt.projectClose(id), owner.projectId!);
         expect(await close()).toMatchObject({ ok: false, cancelled: true });
         const dialog = (await lifecycleDialogs(electronApp))[0];
         expect(dialog.detail).toContain(`1 background child run(s): ${runId}`);
@@ -128,11 +128,11 @@ test.describe("Real background subagent lifecycle", () => {
         expect(dialog.defaultId).toBe(1);
         expect(live()).toBe(true);
         expect(readSubagentResultFile(eventsDir, owner.id, runId).status).toBe("missing");
-        expect((await page.evaluate(() => window.termina.getInstances())).some((instance) => instance.id === owner.id)).toBe(true);
+        expect((await page.evaluate(() => window.selt.getInstances())).some((instance) => instance.id === owner.id)).toBe(true);
         await answerLifecycleDialog(electronApp, 0);
         expect(await close()).toMatchObject({ ok: true });
       } else if (scope === "terminal") {
-        expect(await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), owner)).toEqual({ ok: true });
+        expect(await page.evaluate(({ id, generation }) => window.selt.closeTerminal(id, generation), owner)).toEqual({ ok: true });
       } else {
         const closed = electronApp.waitForEvent("close");
         await electronApp.evaluate(({ app }) => { process.env.NODE_ENV = "production"; app.quit(); });
@@ -140,8 +140,8 @@ test.describe("Real background subagent lifecycle", () => {
       }
       if (scope !== "app") {
         expect(await lifecycleDialogs(electronApp)).toHaveLength(scope === "project" ? 2 : 0);
-        await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((instances) => instances.map((instance) => instance.id)))).not.toContain(owner.id);
-        expect((await page.evaluate(() => window.termina.getInstances())).some((instance) => instance.id === other.id)).toBe(true);
+        await expect.poll(() => page.evaluate(() => window.selt.getInstances().then((instances) => instances.map((instance) => instance.id)))).not.toContain(owner.id);
+        expect((await page.evaluate(() => window.selt.getInstances())).some((instance) => instance.id === other.id)).toBe(true);
         expect(readSystemProcessIdentity(otherPid)).toBe(otherIdentity);
         await expect.poll(() => readSubagentResultFile(eventsDir, owner.id, runId), { timeout: 10_000 }).toMatchObject({ status: "ok", file: { outcome: "killed", error: expect.any(String) } });
         await expect.poll(() => existsSync(join(eventsDir, subagentTaskFileName(owner.id, runId)!))).toBe(false);

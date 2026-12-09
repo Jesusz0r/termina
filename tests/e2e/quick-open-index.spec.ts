@@ -10,7 +10,7 @@ import { join } from "node:path";
  */
 test("index invalidation: external create and delete are searchable", async ({ page, projectRoot }) => {
   await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
-  const search = (q: string) => page.evaluate((query) => window.termina.searchFiles(query), q);
+  const search = (q: string) => page.evaluate((query) => window.selt.searchFiles(query), q);
   const rels = async (q: string) => (await search(q)).entries.map((e) => e.relPath);
 
   // Warm the index so later searches score the cached list.

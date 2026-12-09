@@ -37,7 +37,7 @@ const BROWSER_MAX_DEPTH = 50;
 const BROWSER_PROMPT_PATH = 120;
 const BROWSER_PROMPT_TEXT = 80;
 const BROWSER_PROMPT_TARGET = 80;
-const BROWSER_SESSION = "termina";
+const BROWSER_SESSION = "selt";
 const BLANK = "about:blank";
 
 const ACTIONS = ["open", "snapshot", "click", "fill", "type", "press", "wait", "get", "close"] as const;
@@ -497,7 +497,7 @@ export class BrowserSession {
     }
     this.binaryPath = options.binaryPath;
     this.cwd = options.cwd;
-    this.root = privateDir(mkdtempSync(join(tmpdir(), "termina-browser-")));
+    this.root = privateDir(mkdtempSync(join(tmpdir(), "selt-browser-")));
     for (const name of ["home", "profile", "downloads"]) privateDir(this.mkdir(name));
     // An empty config file stops discovery of ~/.agent-browser and ./agent-browser.json.
     writeFileSync(join(this.root, "config.json"), "{}\n", { mode: 0o600 });

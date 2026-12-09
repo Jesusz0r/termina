@@ -68,7 +68,7 @@ test.describe("unsaved draft recovery", () => {
       const pane = (window as any).__panes.values().next().value;
       return { projectId: pane.projectId, workspaceId: pane.workspaceId };
     });
-    const draft = await page.evaluate((ref) => window.termina.getEditorDrafts(ref.projectId), owner);
+    const draft = await page.evaluate((ref) => window.selt.getEditorDrafts(ref.projectId), owner);
     expect(draft.files.map((file) => file.path)).toContain(join(realpathSync(projectRoot), "greeting.ts"));
   });
 
@@ -177,7 +177,7 @@ test.describe("unsaved draft recovery", () => {
           const manager = (window as any).__editorMgr;
           if (scope === "tabs") return manager.requestCloseKeys([...manager.userDirty]);
           const owner = manager.tabs.values().next().value.owner;
-          try { return (await window.termina.projectClose(owner.projectId)).ok; } catch { return false; }
+          try { return (await window.selt.projectClose(owner.projectId)).ok; } catch { return false; }
         }, scope);
         const modal = page.locator(".modal");
         await expect(modal).toContainText("Unsaved changes");
@@ -259,7 +259,7 @@ test.describe("unsaved draft recovery", () => {
     });
     await page.reload();
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
-    const result = await page.evaluate(({ token, owner }) => window.termina.checkpointEditorDraft(token, 1, "not admitted", owner), access);
+    const result = await page.evaluate(({ token, owner }) => window.selt.checkpointEditorDraft(token, 1, "not admitted", owner), access);
     expect(result.ok).toBe(false);
   });
 

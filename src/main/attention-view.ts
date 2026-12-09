@@ -1,4 +1,4 @@
-import type { AgentActivityView, TerminaBridge, WorkAttentionInspectResult, WorkAttentionItem, WorkOverview, WorkSummaryAction } from "../../shared/types";
+import type { AgentActivityView, SeltBridge, WorkAttentionInspectResult, WorkAttentionItem, WorkOverview, WorkSummaryAction } from "../../shared/types";
 import { presentBlockedLabel } from "../known-state";
 import { ACTION_LABELS, ATTENTION_LABELS } from "./work-labels";
 import { findWorkTask } from "./work-search";
@@ -11,7 +11,7 @@ const RETRY_DELAY_MS = 5000;
 export function createAttentionView(bindings: {
   element: HTMLElement;
   heading: HTMLElement;
-  bridge: TerminaBridge;
+  bridge: SeltBridge;
   onOverview(overview: WorkOverview | null): void;
   onInspect(result: Extract<WorkAttentionInspectResult, { ok: true }>, isCurrent: () => boolean): Promise<boolean>;
   onNavigate(projectId: string, action: WorkSummaryAction | null, isCurrent: () => boolean): Promise<boolean>;

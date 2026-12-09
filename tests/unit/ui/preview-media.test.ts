@@ -16,15 +16,15 @@ describe("editor media preview", () => {
     for (const value of [
       previewMediaUrl("/proj/image.svg", 1), previewMediaUrl("/proj/page.html", 1),
       previewMediaUrl("/proj/bad\0.pdf", 1), "https://media/file?path=/proj/notes.pdf",
-      "termina-media://foreign/file?path=/proj/notes.pdf", "termina-media://media/other?path=/proj/notes.pdf",
-      "termina-media://user@media/file?path=/proj/notes.pdf", "termina-media://media:123/file?path=/proj/notes.pdf",
-      "termina-media://media/file", "not a URL",
+      "selt-media://foreign/file?path=/proj/notes.pdf", "selt-media://media/other?path=/proj/notes.pdf",
+      "selt-media://user@media/file?path=/proj/notes.pdf", "selt-media://media:123/file?path=/proj/notes.pdf",
+      "selt-media://media/file", "not a URL",
     ]) expect(isPdfPreviewUrl(value)).toBe(false);
   });
 
   it("points the preview at the media scheme with the file version", () => {
     const url = new URL(previewMediaUrl("/proj/shot.png", 42));
-    expect(url.protocol).toBe("termina-media:");
+    expect(url.protocol).toBe("selt-media:");
     expect(url.hostname).toBe("media");
     expect(url.searchParams.get("path")).toBe("/proj/shot.png");
     expect(url.searchParams.get("v")).toBe("42");

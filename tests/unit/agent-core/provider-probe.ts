@@ -7,7 +7,7 @@
  * request per documented route, defaults to a dry run, and records hashes and
  * nullable observations instead of prompts, credentials, or response bodies.
  * Live mode requires both an explicit `live` request and an explicit opt-in
- * (`allowLive: true` or TERMINA_PROVIDER_PROBE_ALLOW_LIVE=1). Tests inject a
+ * (`allowLive: true` or SELT_PROVIDER_PROBE_ALLOW_LIVE=1). Tests inject a
  * loopback HTTP server; this file never contacts a provider by itself.
  */
 
@@ -552,7 +552,7 @@ function buildRequest(config: NormalizedProbeConfig, includeOptional = true): Pr
   const headers: Record<string, string> = {
     accept: "application/json",
     "content-type": "application/json",
-    "user-agent": "termina-agent-core-provider-probe/1",
+    "user-agent": "selt-agent-core-provider-probe/1",
   };
   if (config.apiKey) {
     if (config.provider === "anthropic") headers["x-api-key"] = config.apiKey;
@@ -1086,10 +1086,10 @@ export async function runProviderCacheProbe(config: unknown, dependencies: Probe
     };
   }
   const env = dependencies.env ?? process.env;
-  if (!normalized.allowLive && env.TERMINA_PROVIDER_PROBE_ALLOW_LIVE !== "1") {
+  if (!normalized.allowLive && env.SELT_PROVIDER_PROBE_ALLOW_LIVE !== "1") {
     throw new ProbeConfigurationError(
       "LIVE_OPT_IN_REQUIRED",
-      "live mode requires allowLive: true or TERMINA_PROVIDER_PROBE_ALLOW_LIVE=1",
+      "live mode requires allowLive: true or SELT_PROVIDER_PROBE_ALLOW_LIVE=1",
     );
   }
   if (!normalized.apiKey) {
@@ -1231,7 +1231,7 @@ function usageText(): string {
     "Optional: --source-url URL --session-id ID --api-key-env NAME",
     "          --allow-host HOST (loopback mock only) --live --allow-live",
     "",
-    "Live mode requires --live plus --allow-live (or TERMINA_PROVIDER_PROBE_ALLOW_LIVE=1).",
+    "Live mode requires --live plus --allow-live (or SELT_PROVIDER_PROBE_ALLOW_LIVE=1).",
     "The report contains hashes and redacted headers, never request/response bodies.",
   ].join("\n");
 }

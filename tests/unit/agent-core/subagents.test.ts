@@ -400,9 +400,9 @@ describe("subagents Phase 1 registry", () => {
 
   it("reads depth from the environment", () => {
     expect(subagentDepthFromEnv({})).toBe(0);
-    expect(subagentDepthFromEnv({ TERMINA_CORE_SUBAGENT_DEPTH: "2" })).toBe(2);
-    expect(subagentDepthFromEnv({ TERMINA_CORE_SUBAGENT_DEPTH: "nope" })).toBe(0);
-    expect(subagentDepthFromEnv({ TERMINA_CORE_SUBAGENT_DEPTH: "-1" })).toBe(0);
+    expect(subagentDepthFromEnv({ SELT_CORE_SUBAGENT_DEPTH: "2" })).toBe(2);
+    expect(subagentDepthFromEnv({ SELT_CORE_SUBAGENT_DEPTH: "nope" })).toBe(0);
+    expect(subagentDepthFromEnv({ SELT_CORE_SUBAGENT_DEPTH: "-1" })).toBe(0);
   });
 
   it("detects path overlap at directory boundaries", () => {

@@ -49,7 +49,7 @@ function harness() {
     return request.promise;
   });
   const subscribe = () => () => {};
-  vi.stubGlobal("window", { termina: {
+  vi.stubGlobal("window", { selt: {
     forkPoint, restoreTimelineFile, getTimelineProgress: async (seq: number) => ({ ok: false, seq }),
     getTimelineContent: async () => ({ ok: true, relPath: "a.ts", content: "original source" }),
     onTimelineEvent: subscribe, onTimelineEvict: subscribe, onTimelineClear: subscribe,

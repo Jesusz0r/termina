@@ -50,7 +50,7 @@ describe("clear modified confirm", () => {
     fake = installFakeDom();
     clearModified = vi.fn().mockResolvedValue({ ok: true });
     (globalThis as unknown as { window: unknown }).window = {
-      termina: {
+      selt: {
         clearModified,
         onPlanUpdate: () => () => {},
         onModifiedList: () => () => {},
@@ -105,7 +105,7 @@ describe("clear modified confirm", () => {
     await Promise.resolve();
     expect(showConfirm).toHaveBeenCalledWith(
       "Clear review list?",
-      "Your files remain changed on disk, but Termina will stop tracking them in this run.",
+      "Your files remain changed on disk, but Selt will stop tracking them in this run.",
     );
     expect(clearModified).not.toHaveBeenCalled();
   });

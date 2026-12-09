@@ -2,7 +2,7 @@
  * `/mcp` status text and slash parsing.
  *
  * Config mutation stays in config.ts. This module does not connect, and it
- * does not invent an OAuth login Termina's client does not have.
+ * does not invent an OAuth login Selt's client does not have.
  */
 import { type McpConfigEdit, type McpInventoryEntry } from "./config.ts";
 import { type McpServerReport } from "./client.ts";
@@ -14,7 +14,7 @@ export const MCP_SLASH_USAGE = [
   "/mcp add http <name> <url>",
   "/mcp add stdio <name> -- <command> [args...]",
   "/mcp remove|disable|enable <name>",
-  "Credentials belong in ~/.termina/agent/mcp.json (Authorization header or env). There is no MCP OAuth login.",
+  "Credentials belong in ~/.selt/agent/mcp.json (Authorization header or env). There is no MCP OAuth login.",
 ].join("\n");
 
 
@@ -121,7 +121,7 @@ export function formatMcpStatus(
   entries: readonly McpInventoryEntry[],
   servers: readonly McpServerReport[] | null,
 ): string {
-  const header = "MCP (~/.termina/agent/mcp.json)\nA prompt that names a server connects it. /mcp reconnect connects all.\nNo OAuth login. Put an Authorization header or env credential in that file.";
+  const header = "MCP (~/.selt/agent/mcp.json)\nA prompt that names a server connects it. /mcp reconnect connects all.\nNo OAuth login. Put an Authorization header or env credential in that file.";
   if (entries.length === 0) return `${header}\n(no MCP servers)`;
   const live = new Map((servers ?? []).map((server) => [server.name, server]));
   const lines = entries.map((entry) => {

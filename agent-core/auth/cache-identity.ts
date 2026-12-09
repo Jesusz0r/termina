@@ -34,7 +34,7 @@ export const CACHE_KEY_MAX_LENGTH = 64;
 
 const CACHE_KEY_PREFIX = "tc1_";
 
-const CACHE_IDENTITY_DOMAIN = "termina-cache-identity-v1";
+const CACHE_IDENTITY_DOMAIN = "selt-cache-identity-v1";
 
 const CACHE_CONTROL_RE = /\p{Cc}/u;
 

@@ -43,8 +43,8 @@ describe("Verify/diagnostics environment isolation", () => {
       http_proxy: "http://proxy.verify-canary:8080",
       https_proxy: "http://proxy.verify-canary:8080",
       ALL_PROXY: "socks5://proxy.verify-canary:1080",
-      TERMINA_EVENTS_DIR: "/tmp/termina-verify-canary",
-      TERMINA_CORE_SESSION_FILE: "/tmp/core-verify-canary.json",
+      SELT_EVENTS_DIR: "/tmp/selt-verify-canary",
+      SELT_CORE_SESSION_FILE: "/tmp/core-verify-canary.json",
       PI_SESSION_FILE: "/tmp/pi-verify-canary.json",
       FOO_BAR_SECRET: "junk-verify-canary-1",
     };
@@ -67,7 +67,7 @@ describe("Verify/diagnostics environment isolation", () => {
       "XAI_API_KEY", "OPENROUTER_API_KEY", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
       "AWS_SESSION_TOKEN", "SSH_AUTH_SOCK", "SSH_AGENT_PID", "SSH_CONNECTION",
       "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY",
-      "TERMINA_EVENTS_DIR", "TERMINA_CORE_SESSION_FILE", "PI_SESSION_FILE", "FOO_BAR_SECRET",
+      "SELT_EVENTS_DIR", "SELT_CORE_SESSION_FILE", "PI_SESSION_FILE", "FOO_BAR_SECRET",
     ]) {
       assert.equal(env[key], undefined, `${key} must not cross into project commands`);
     }
@@ -89,7 +89,7 @@ describe("Verify/diagnostics environment isolation", () => {
   });
 
   it.skipIf(process.platform === "win32")("a spawned env-printing fixture sees no provider keys, SSH, or proxy vars", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "termina-verify-env-"));
+    const dir = mkdtempSync(join(tmpdir(), "selt-verify-env-"));
     const fixture = join(dir, "print-env.sh");
     writeFileSync(fixture, "#!/bin/sh\nenv\n", "utf8");
     chmodSync(fixture, 0o755);

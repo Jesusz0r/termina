@@ -29,7 +29,7 @@ import {
 } from "../electron/sandbox.ts";
 
 const results = [];
-const requireLive = process.env.TERMINA_SANDBOX_REQUIRE_LIVE === "1";
+const requireLive = process.env.SELT_SANDBOX_REQUIRE_LIVE === "1";
 const signalExitCodes = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
 let activeRacerStop = null;
 let signalExit = null;
@@ -48,17 +48,17 @@ const requestSignalShutdown = (signal) => {
 process.on("SIGINT", () => requestSignalShutdown("SIGINT"));
 process.on("SIGTERM", () => requestSignalShutdown("SIGTERM"));
 process.on("SIGHUP", () => requestSignalShutdown("SIGHUP"));
-const testRacerMarker = process.env.NODE_ENV === "test" ? process.env.TERMINA_SANDBOX_RACER_MARKER : undefined;
-const testFailAfterRacer = process.env.NODE_ENV === "test" && process.env.TERMINA_SANDBOX_TEST_FAIL_AFTER_RACER === "1";
-const testHoldAfterRacer = process.env.NODE_ENV === "test" && process.env.TERMINA_SANDBOX_TEST_HOLD_AFTER_RACER === "1";
-const wrappedGate = process.env.TERMINA_SANDBOX_GATE_WRAPPED === "1";
+const testRacerMarker = process.env.NODE_ENV === "test" ? process.env.SELT_SANDBOX_RACER_MARKER : undefined;
+const testFailAfterRacer = process.env.NODE_ENV === "test" && process.env.SELT_SANDBOX_TEST_FAIL_AFTER_RACER === "1";
+const testHoldAfterRacer = process.env.NODE_ENV === "test" && process.env.SELT_SANDBOX_TEST_HOLD_AFTER_RACER === "1";
+const wrappedGate = process.env.SELT_SANDBOX_GATE_WRAPPED === "1";
 const check = (name, ok, detail = "") => {
   results.push(ok);
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? ` — ${String(detail).slice(0, 240)}` : ""}`);
 };
 
-const fixture = mkdtempSync(join(tmpdir(), "termina-sandbox-security-"));
-const externalFixture = mkdtempSync(join(tmpdir(), "termina-sandbox-security-external-"));
+const fixture = mkdtempSync(join(tmpdir(), "selt-sandbox-security-"));
+const externalFixture = mkdtempSync(join(tmpdir(), "selt-sandbox-security-external-"));
 process.on("exit", () => {
   rmSync(fixture, { recursive: true, force: true });
   rmSync(externalFixture, { recursive: true, force: true });
@@ -83,7 +83,7 @@ const storeDir = join(userData, "worldlines");
 // Primary events normally live in app.getPath("temp"), outside home/userData.
 // Keep this fixture disjoint so another broad deny cannot mask its contract.
 const primaryEventsDir = join(externalFixture, "events");
-const agentHomeDir = join(candidateSupport, "home", ".termina", "agent");
+const agentHomeDir = join(candidateSupport, "home", ".selt", "agent");
 for (const path of [
   candidateRoot,
   candidateSupport,
@@ -157,7 +157,7 @@ symlinkSync(preference, authPath);
 const hostileAuthProfile = buildSandboxProfile(paths);
 check(
   "auth exception does not follow a candidate-planted symlink",
-  hostileAuthProfile.includes(`(allow file-write* (subpath "${join(realpathSync(candidateSupport), "home", ".termina", "agent", "auth.json")}"))`)
+  hostileAuthProfile.includes(`(allow file-write* (subpath "${join(realpathSync(candidateSupport), "home", ".selt", "agent", "auth.json")}"))`)
     && !hostileAuthProfile.includes(`(allow file-write* (subpath "${realpathSync(preference)}"))`),
 );
 rmSync(authPath);
@@ -382,7 +382,7 @@ const hostEnv = {
   GPG_AGENT_INFO: "/tmp/gpg.sock",
   DOCKER_HOST: "unix:///tmp/docker.sock",
   PI_SESSION_FILE: "/tmp/primary-session",
-  TERMINA_CORE_SESSION_FILE: "/tmp/primary-core-session",
+  SELT_CORE_SESSION_FILE: "/tmp/primary-core-session",
   NODE_OPTIONS: "--require /tmp/inject.js",
 };
 const openai = filterCandidateEnvironment(hostEnv, "openai", ["/app/node/bin"]);
@@ -403,7 +403,7 @@ for (const key of [
   "GPG_AGENT_INFO",
   "DOCKER_HOST",
   "PI_SESSION_FILE",
-  "TERMINA_CORE_SESSION_FILE",
+  "SELT_CORE_SESSION_FILE",
   "NODE_OPTIONS",
 ]) {
   check(`candidate strips ${key}`, openai[key] === undefined);
@@ -483,7 +483,7 @@ if (process.platform === "darwin") {
       candidateSupport: join(externalComparison, "A-support"),
       siblingDir: join(externalComparison, "B"),
       templateDir: join(externalComparison, "template"),
-      agentHomeDir: join(externalComparison, "A-support", "home", ".termina", "agent"),
+      agentHomeDir: join(externalComparison, "A-support", "home", ".selt", "agent"),
     };
     const externalOther = join(externalWorlds, "other-comparison");
     for (const dir of [externalPaths.candidateRoot, externalPaths.agentHomeDir, externalPaths.siblingDir, externalPaths.templateDir, externalOther]) {

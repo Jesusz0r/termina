@@ -22,7 +22,7 @@ import { settleSpikeChild, trackSpikeChild, trackSpikeFixtureRoot } from "./owne
 
 // The native pause/release seam is test-only and must be enabled by this
 // spike itself so the race regressions cannot silently become no-ops.
-process.env.TERMINA_CORE_TEST ??= "1";
+process.env.SELT_CORE_TEST ??= "1";
 
 const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 const identity = (path: string): { dev: string; ino: string } => {
@@ -71,7 +71,7 @@ type FreshCoreResponse = {
 const freshCoreChildren = new Set<ReturnType<typeof spawn>>();
 const freshCoreRequest = (binary: string, request: Record<string, unknown>): Promise<FreshCoreResponse> => new Promise((resolve, reject) => {
   const child = trackSpikeChild(spawn(binary, [], {
-    env: { ...process.env, TERMINA_CORE_TEST: "1" },
+    env: { ...process.env, SELT_CORE_TEST: "1" },
     stdio: ["pipe", "pipe", "pipe"],
   }));
   freshCoreChildren.add(child);
@@ -115,7 +115,7 @@ const freshCoreRequest = (binary: string, request: Record<string, unknown>): Pro
 });
 
 export default async function run(log: (message: string) => void): Promise<void> {
-  const root = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "termina-promotion-native-test-")));
+  const root = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "selt-promotion-native-test-")));
   try {
     const canonicalRoot = realpathSync(root);
     const journalRoot = join(canonicalRoot, "promotion-journal");
@@ -236,7 +236,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     if (!replacementCapabilityRejected) throw new Error("root capability adopted a replacement at its bound pathname");
     renameSync(preboundRoot, swappedPreboundRoot);
     renameSync(parkedCapabilityRoot, preboundRoot);
-    const coreBinary = process.env.TERMINA_CORE_BIN ?? join(process.cwd(), "core", "target", "release", "termina-core");
+    const coreBinary = process.env.SELT_CORE_BIN ?? join(process.cwd(), "core", "target", "release", "selt-core");
     const restartedResponse = execFileSync(coreBinary, [], {
       input: `${JSON.stringify({ op: "promotion-bound-open-directory", requestId: "restart-probe", path: preboundRoot, capability: preboundIdentity.capability })}\n`,
       encoding: "utf8",
@@ -388,7 +388,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     const primary = join(canonicalRoot, "primary");
     mkdirSync(primary, { recursive: true, mode: 0o755 });
     const destination = join(primary, "destination.txt");
-    const source = join(primary, ".termina-promotion-restore.tmp");
+    const source = join(primary, ".selt-promotion-restore.tmp");
     writeFileSync(destination, "applied\n");
     writeFileSync(source, "before\n");
     const primaryInfo = identity(primary);
@@ -399,7 +399,7 @@ export default async function run(log: (message: string) => void): Promise<void>
       parentIdentity: primaryInfo,
       transition: {
         kind: "exchange",
-        sourceName: ".termina-promotion-restore.tmp",
+        sourceName: ".selt-promotion-restore.tmp",
         expectedSource: { identity: identity(source), state: fileState(source) },
         expectedDestination: { identity: identity(destination), state: fileState(destination) },
       },
@@ -470,7 +470,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     log("PASS bound install uses descriptor-bound cross-parent exchange for existing destinations");
 
     const retireSource = join(primary, "retire.txt");
-    const retainedName = ".termina-promotion-retained-retire.tmp";
+    const retainedName = ".selt-promotion-retained-retire.tmp";
     const retained = join(primary, retainedName);
     writeFileSync(retireSource, "applied-only\n");
     const retired = await boundPromotionTransition({
@@ -497,7 +497,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     const retainedRoot = join(canonicalRoot, "retained-journal");
     const retainedParent = join(retainedRoot, "retained");
     const externalRetireDestination = join(primary, "external-retire.txt");
-    const externalRetainedName = ".termina-promotion-retained-external.tmp";
+    const externalRetainedName = ".selt-promotion-retained-external.tmp";
     const externalRetained = join(retainedParent, externalRetainedName);
     mkdirSync(retainedParent, { recursive: true, mode: 0o700 });
     writeFileSync(externalRetireDestination, "external-retire\n");
@@ -529,7 +529,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     log("PASS bound retire preserves deletes in an app-owned cross-parent retention root");
 
     const sinkDestination = join(primary, "sink-swap-back.txt");
-    const sinkSource = join(primary, ".termina-promotion-restore-sink.tmp");
+    const sinkSource = join(primary, ".selt-promotion-restore-sink.tmp");
     writeFileSync(sinkDestination, "sink-applied\n");
     writeFileSync(sinkSource, "sink-before\n");
     const sinkHook = hookPaths(canonicalRoot, "sink-swap-back");
@@ -541,7 +541,7 @@ export default async function run(log: (message: string) => void): Promise<void>
       testHook: { stage: "promotion-leaf-validated", ...sinkHook },
       transition: {
         kind: "exchange",
-        sourceName: ".termina-promotion-restore-sink.tmp",
+        sourceName: ".selt-promotion-restore-sink.tmp",
         expectedSource: { identity: identity(sinkSource), state: fileState(sinkSource) },
         expectedDestination: { identity: identity(sinkDestination), state: fileState(sinkDestination) },
       },
@@ -562,7 +562,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     log("PASS bound exchange remains safe across a final-sink ABA swap-back");
 
     const sourceDestination = join(primary, "source-swap-back.txt");
-    const sourceOperand = join(primary, ".termina-promotion-source-swap-back.tmp");
+    const sourceOperand = join(primary, ".selt-promotion-source-swap-back.tmp");
     writeFileSync(sourceDestination, "source-applied\n");
     writeFileSync(sourceOperand, "source-before\n");
     const sourceHook = hookPaths(canonicalRoot, "source-swap-back");
@@ -574,7 +574,7 @@ export default async function run(log: (message: string) => void): Promise<void>
       testHook: { stage: "promotion-leaf-validated", ...sourceHook },
       transition: {
         kind: "exchange",
-        sourceName: ".termina-promotion-source-swap-back.tmp",
+        sourceName: ".selt-promotion-source-swap-back.tmp",
         expectedSource: { identity: identity(sourceOperand), state: fileState(sourceOperand) },
         expectedDestination: { identity: identity(sourceDestination), state: fileState(sourceDestination) },
       },
@@ -632,7 +632,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     log("PASS bound install fails closed when a destination appears after validation");
 
     const retireRaceDestination = join(primary, "retire-swap-back.txt");
-    const retireRaceName = ".termina-promotion-retained-swap-back.tmp";
+    const retireRaceName = ".selt-promotion-retained-swap-back.tmp";
     const retireRaceRetained = join(primary, retireRaceName);
     writeFileSync(retireRaceDestination, "retire-original\n");
     const retireHook = hookPaths(canonicalRoot, "retire-swap-back");
@@ -667,7 +667,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     // a clean apply. The exchange is intentionally allowed to complete so the
     // native result exposes a conflict while retaining both operands.
     const typeFlipDestination = join(primary, "type-flip.txt");
-    const typeFlipSource = join(primary, ".termina-promotion-type-flip.tmp");
+    const typeFlipSource = join(primary, ".selt-promotion-type-flip.tmp");
     writeFileSync(typeFlipDestination, "type-flip-applied\n");
     writeFileSync(typeFlipSource, "type-flip-before\n");
     const typeFlipHook = hookPaths(canonicalRoot, "type-flip");
@@ -679,7 +679,7 @@ export default async function run(log: (message: string) => void): Promise<void>
       testHook: { stage: "promotion-leaf-validated", ...typeFlipHook },
       transition: {
         kind: "exchange",
-        sourceName: ".termina-promotion-type-flip.tmp",
+        sourceName: ".selt-promotion-type-flip.tmp",
         expectedSource: { identity: identity(typeFlipSource), state: fileState(typeFlipSource) },
         expectedDestination: { identity: identity(typeFlipDestination), state: fileState(typeFlipDestination) },
       },
@@ -697,7 +697,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     log("PASS bound exchange reports and retains a destination type flip after validation");
 
     const sourceTypeDestination = join(primary, "source-type-flip.txt");
-    const sourceTypeOperand = join(primary, ".termina-promotion-source-type-flip.tmp");
+    const sourceTypeOperand = join(primary, ".selt-promotion-source-type-flip.tmp");
     writeFileSync(sourceTypeDestination, "source-type-applied\n");
     writeFileSync(sourceTypeOperand, "source-type-before\n");
     const sourceTypeHook = hookPaths(canonicalRoot, "source-type-flip");
@@ -709,7 +709,7 @@ export default async function run(log: (message: string) => void): Promise<void>
       testHook: { stage: "promotion-leaf-validated", ...sourceTypeHook },
       transition: {
         kind: "exchange",
-        sourceName: ".termina-promotion-source-type-flip.tmp",
+        sourceName: ".selt-promotion-source-type-flip.tmp",
         expectedSource: { identity: identity(sourceTypeOperand), state: fileState(sourceTypeOperand) },
         expectedDestination: { identity: identity(sourceTypeDestination), state: fileState(sourceTypeDestination) },
       },
@@ -727,7 +727,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     log("PASS bound exchange reports and retains a source type flip after validation");
 
     const retireTypeDestination = join(primary, "retire-type-flip.txt");
-    const retireTypeName = ".termina-promotion-retained-retire-type-flip.tmp";
+    const retireTypeName = ".selt-promotion-retained-retire-type-flip.tmp";
     writeFileSync(retireTypeDestination, "retire-type-original\n");
     const retireTypeHook = hookPaths(canonicalRoot, "retire-type-flip");
     const retireTypeTransition = boundPromotionTransition({
@@ -823,7 +823,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     // follow the replacement symlink into an unrelated tree.
     const ancestorParent = join(primary, "ancestor-parent");
     const ancestorDestination = join(ancestorParent, "ancestor.txt");
-    const ancestorSource = join(ancestorParent, ".termina-promotion-ancestor.tmp");
+    const ancestorSource = join(ancestorParent, ".selt-promotion-ancestor.tmp");
     mkdirSync(ancestorParent, { recursive: true, mode: 0o755 });
     writeFileSync(ancestorDestination, "ancestor-applied\n");
     writeFileSync(ancestorSource, "ancestor-before\n");
@@ -839,7 +839,7 @@ export default async function run(log: (message: string) => void): Promise<void>
       testHook: { stage: "promotion-leaf-validated", ...ancestorHook },
       transition: {
         kind: "exchange",
-        sourceName: ".termina-promotion-ancestor.tmp",
+        sourceName: ".selt-promotion-ancestor.tmp",
         expectedSource: { identity: identity(ancestorSource), state: fileState(ancestorSource) },
         expectedDestination: { identity: identity(ancestorDestination), state: fileState(ancestorDestination) },
       },
@@ -850,7 +850,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     symlinkSync(outsideAncestor, ancestorParent, "dir");
     writeFileSync(ancestorHook.releasePath, "release");
     const ancestorResult = await ancestorTransition;
-    if (ancestorResult.outcome !== "applied" || readFileSync(join(parkedAncestorParent, "ancestor.txt"), "utf8") !== "ancestor-before\n" || readFileSync(join(parkedAncestorParent, ".termina-promotion-ancestor.tmp"), "utf8") !== "ancestor-applied\n") {
+    if (ancestorResult.outcome !== "applied" || readFileSync(join(parkedAncestorParent, "ancestor.txt"), "utf8") !== "ancestor-before\n" || readFileSync(join(parkedAncestorParent, ".selt-promotion-ancestor.tmp"), "utf8") !== "ancestor-applied\n") {
       throw new Error("bound exchange did not remain on the descriptor-pinned ancestor");
     }
     if (readFileSync(join(outsideAncestor, "ancestor.txt"), "utf8") !== "outside\n") throw new Error("ancestor swap redirected promotion into the outside tree");
@@ -858,7 +858,7 @@ export default async function run(log: (message: string) => void): Promise<void>
 
     const deleteAncestorParent = join(primary, "delete-ancestor-parent");
     const deleteAncestorDestination = join(deleteAncestorParent, "delete-ancestor.txt");
-    const deleteAncestorName = ".termina-promotion-retained-delete-ancestor.tmp";
+    const deleteAncestorName = ".selt-promotion-retained-delete-ancestor.tmp";
     const deleteAncestorRetained = join(retainedParent, deleteAncestorName);
     mkdirSync(deleteAncestorParent, { recursive: true, mode: 0o755 });
     writeFileSync(deleteAncestorDestination, "delete-ancestor\n");
@@ -982,10 +982,10 @@ export default async function run(log: (message: string) => void): Promise<void>
         encoding: "utf8",
         env: {
           ...process.env,
-          GIT_AUTHOR_NAME: "termina-probe",
-          GIT_AUTHOR_EMAIL: "termina-probe@example.invalid",
-          GIT_COMMITTER_NAME: "termina-probe",
-          GIT_COMMITTER_EMAIL: "termina-probe@example.invalid",
+          GIT_AUTHOR_NAME: "selt-probe",
+          GIT_AUTHOR_EMAIL: "selt-probe@example.invalid",
+          GIT_COMMITTER_NAME: "selt-probe",
+          GIT_COMMITTER_EMAIL: "selt-probe@example.invalid",
         },
       },
     ).trim();
@@ -1348,7 +1348,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     await waitForPath(cleanupFinalHook.readyPath);
     const quarantineParent = dirname(cleanupFinalRoot);
     const quarantineRoot = readdirSync(quarantineParent)
-      .filter((name) => name.startsWith(".termina-promotion-quarantine-"))
+      .filter((name) => name.startsWith(".selt-promotion-quarantine-"))
       .map((name) => join(quarantineParent, name))
       .find((candidate) => {
         try {
@@ -1358,7 +1358,7 @@ export default async function run(log: (message: string) => void): Promise<void>
         }
       });
     if (!quarantineRoot) throw new Error("native cleanup did not expose its durable quarantine root");
-    const quarantinedName = readdirSync(quarantineRoot).find((name) => name.startsWith(".termina-promotion-cleanup-root-"));
+    const quarantinedName = readdirSync(quarantineRoot).find((name) => name.startsWith(".selt-promotion-cleanup-root-"));
     if (!quarantinedName) throw new Error("native cleanup did not retain the quarantined operation");
     const quarantinedPath = join(quarantineRoot, quarantinedName);
     const heldQuarantine = `${quarantinedPath}-held`;
@@ -1482,7 +1482,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     const deepQuarantineScope = join(canonicalRoot, "quarantine-deep-scope");
     const deepQuarantineParent = join(deepQuarantineScope, "operation-parent");
     const deepQuarantineIncoming = join(deepQuarantineParent, "incoming");
-    const deepQuarantineContainer = join(deepQuarantineScope, ".termina-promotion-quarantine-deep");
+    const deepQuarantineContainer = join(deepQuarantineScope, ".selt-promotion-quarantine-deep");
     mkdirSync(deepQuarantineIncoming, { recursive: true, mode: 0o700 });
     const deepQuarantineLeafParent = makeNestedDirectory(deepQuarantineContainer, 70);
     writeFileSync(join(deepQuarantineLeafParent, "evidence.txt"), "deep-quarantine\n");
@@ -1504,7 +1504,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     // incoming root as one transaction, so exactly one empty root may consume
     // the final available entry and the other remains at its source path.
     const admissionParent = join(canonicalRoot, "quarantine-admission-parent");
-    const admissionContainer = join(admissionParent, ".termina-promotion-quarantine-r5-seed");
+    const admissionContainer = join(admissionParent, ".selt-promotion-quarantine-r5-seed");
     // Reuse the dense fixture rather than allocating a second quarter-million
     // entries. Remove exactly two links, leaving the final 249,999-entry
     // aggregate that makes one of the two incoming roots win deterministically.

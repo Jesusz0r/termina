@@ -50,14 +50,14 @@ async function waitReady(page: Page, eventsDir: string, id: string): Promise<voi
         .map(parseSidecarRecord).some((record) => record?.t === "session_ready" && record.ok);
     } catch { return false; }
   }, { timeout: 30_000 }).toBe(true);
-  expect((await page.evaluate(() => window.termina.getInstances())).find((inst) => inst.id === id)).toBeTruthy();
+  expect((await page.evaluate(() => window.selt.getInstances())).find((inst) => inst.id === id)).toBeTruthy();
 }
 
 async function initialProject(page: Page, runRoot: string) {
   await expect(page.locator("#splash")).toBeHidden();
-  const [project] = await page.evaluate(() => window.termina.projectList());
+  const [project] = await page.evaluate(() => window.selt.projectList());
   expect(project).toBeTruthy();
-  const [owner] = await page.evaluate(() => window.termina.getInstances());
+  const [owner] = await page.evaluate(() => window.selt.getInstances());
   expect(owner).toBeTruthy();
   await waitReady(page, join(runRoot, "events"), owner!.id);
   await seedForeignArea(runRoot);
@@ -65,10 +65,10 @@ async function initialProject(page: Page, runRoot: string) {
 }
 
 async function createAgent(page: Page, projectId: string, runRoot: string, projectRoot: string) {
-  const result = await page.evaluate((projectId) => window.termina.createTerminal({ type: "agent", projectId }), projectId);
+  const result = await page.evaluate((projectId) => window.selt.createTerminal({ type: "agent", projectId }), projectId);
   expect(result).toMatchObject({ ok: true });
   expect(result.id).toBeTruthy();
-  const created = (await page.evaluate(() => window.termina.getInstances())).find((item) => item.id === result.id)!;
+  const created = (await page.evaluate(() => window.selt.getInstances())).find((item) => item.id === result.id)!;
   expect(await realpath(created.cwd)).toBe(await realpath(projectRoot));
   await waitReady(page, join(runRoot, "events"), result.id!);
   return created;
@@ -83,14 +83,14 @@ test("creates five agents on the same project and retains all five across projec
     expect(await readlink(join(projectRoot, "node_modules", ".bin", "tool"))).toBe("../tool/cli.js");
     expect(await readlink(join(runRoot, "home", ".agents", "skills", "linked-skill"))).toBe("source");
     expect(await readFile(join(projectRoot, "hello.txt"), "utf8")).toBe("hello\n");
-    expect(await page.evaluate(() => window.termina.getInstances())).toHaveLength(i + 2);
+    expect(await page.evaluate(() => window.selt.getInstances())).toHaveLength(i + 2);
   }
   expect(await readFile(join(runRoot, "worlds", "cmp-2", "manifest.json"), "utf8")).toBe(foreignManifest);
   await mockLifecycleDialogs(electronApp, 0);
-  expect(await page.evaluate((id) => window.termina.projectClose(id), project.id)).toMatchObject({ ok: true });
-  expect(await page.evaluate((root) => window.termina.projectOpenPath(root), projectRoot)).toMatchObject({ cwd: projectRoot });
-  await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((items) => items.length)), { timeout: 60_000 }).toBe(6);
-  const restored = await page.evaluate(() => window.termina.getInstances());
+  expect(await page.evaluate((id) => window.selt.projectClose(id), project.id)).toMatchObject({ ok: true });
+  expect(await page.evaluate((root) => window.selt.projectOpenPath(root), projectRoot)).toMatchObject({ cwd: projectRoot });
+  await expect.poll(() => page.evaluate(() => window.selt.getInstances().then((items) => items.length)), { timeout: 60_000 }).toBe(6);
+  const restored = await page.evaluate(() => window.selt.getInstances());
   const canonicalRoot = await realpath(projectRoot);
   for (const item of restored) expect(await realpath(item.cwd)).toBe(canonicalRoot);
   expect(await readFile(join(runRoot, "worlds", "cmp-2", "manifest.json"), "utf8")).toBe(foreignManifest);
@@ -99,23 +99,23 @@ test("creates five agents on the same project and retains all five across projec
 test("creates and restores twenty shells without dropping saved tabs", async ({ page, projectRoot, runRoot, electronApp }) => {
   test.setTimeout(180_000);
   const project = await initialProject(page, runRoot);
-  const ids = (await page.evaluate(() => window.termina.getInstances())).map((item) => item.id);
+  const ids = (await page.evaluate(() => window.selt.getInstances())).map((item) => item.id);
   for (let i = 0; i < 20; i++) {
-    const result = await page.evaluate((projectId) => window.termina.createTerminal({ type: "shell", projectId }), project.id);
+    const result = await page.evaluate((projectId) => window.selt.createTerminal({ type: "shell", projectId }), project.id);
     expect(result).toMatchObject({ ok: true });
     expect(ids).not.toContain(result.id);
     ids.push(result.id!);
   }
-  expect(await page.evaluate(() => window.termina.getInstances())).toHaveLength(21);
+  expect(await page.evaluate(() => window.selt.getInstances())).toHaveLength(21);
   await mockLifecycleDialogs(electronApp, 0);
-  expect(await page.evaluate((id) => window.termina.projectClose(id), project.id)).toMatchObject({ ok: true });
-  expect(await page.evaluate((root) => window.termina.projectOpenPath(root), projectRoot)).toMatchObject({ cwd: projectRoot });
-  const restored = await page.evaluate(() => window.termina.getInstances());
+  expect(await page.evaluate((id) => window.selt.projectClose(id), project.id)).toMatchObject({ ok: true });
+  expect(await page.evaluate((root) => window.selt.projectOpenPath(root), projectRoot)).toMatchObject({ cwd: projectRoot });
+  const restored = await page.evaluate(() => window.selt.getInstances());
   expect(restored.map((item) => item.id).sort()).toEqual(ids.sort());
   expect(restored.filter((item) => item.type === "shell")).toHaveLength(20);
   const canonicalRoot = await realpath(projectRoot);
   for (const item of restored) expect(await realpath(item.cwd)).toBe(canonicalRoot);
-  expect((await page.evaluate(() => window.termina.projectList()))[0]!.cwd).toBe(projectRoot);
+  expect((await page.evaluate(() => window.selt.projectList()))[0]!.cwd).toBe(projectRoot);
 });
 
 test("reopening the project keeps its agents and still accepts new ones", async ({ page, projectRoot, runRoot, electronApp }) => {
@@ -123,12 +123,12 @@ test("reopening the project keeps its agents and still accepts new ones", async 
   const project = await initialProject(page, runRoot);
   await createAgent(page, project.id, runRoot, projectRoot);
   await mockLifecycleDialogs(electronApp, 0);
-  expect(await page.evaluate((id) => window.termina.projectClose(id), project.id)).toMatchObject({ ok: true });
-  expect(await page.evaluate((root) => window.termina.projectOpenPath(root), projectRoot)).toMatchObject({ cwd: projectRoot });
-  const reopened = (await page.evaluate(() => window.termina.projectList()))[0]!;
-  await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((items) => items.length)), { timeout: 60_000 }).toBe(2);
+  expect(await page.evaluate((id) => window.selt.projectClose(id), project.id)).toMatchObject({ ok: true });
+  expect(await page.evaluate((root) => window.selt.projectOpenPath(root), projectRoot)).toMatchObject({ cwd: projectRoot });
+  const reopened = (await page.evaluate(() => window.selt.projectList()))[0]!;
+  await expect.poll(() => page.evaluate(() => window.selt.getInstances().then((items) => items.length)), { timeout: 60_000 }).toBe(2);
   for (let i = 0; i < 4; i++) await createAgent(page, reopened.id, runRoot, projectRoot);
-  expect(await page.evaluate(() => window.termina.getInstances())).toHaveLength(6);
+  expect(await page.evaluate(() => window.selt.getInstances())).toHaveLength(6);
   expect(await readFile(join(projectRoot, "hello.txt"), "utf8")).toBe("hello\n");
   expect(await readlink(join(projectRoot, "node_modules", ".bin", "tool"))).toBe("../tool/cli.js");
 });

@@ -316,7 +316,7 @@ export interface SandboxPaths {
    *  agent-core copy, the electron binary, and the node binary. These
    *  usually live inside the real home. */
   appReadPaths: string[];
-  /** The candidate home's .termina/agent dir (the copied core resources). */
+  /** The candidate home's .selt/agent dir (the copied core resources). */
   agentHomeDir: string;
   /** True for evidence and Verify processes: network fully denied. */
   denyNetwork: boolean;

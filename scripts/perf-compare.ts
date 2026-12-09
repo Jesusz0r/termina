@@ -15,7 +15,7 @@
  * non-equivalent comparison.
  *
  * Rows:
- * - capture: change 10 files per round, then termina's hint-based
+ * - capture: change 10 files per round, then selt's hint-based
  *   incremental capture versus `git add <paths>` + `git write-tree`.
  *   A second row times full-tree scans on both sides: `store.capture`
  *   versus `git add -A` + `git write-tree`.
@@ -27,7 +27,7 @@
  * Tools run in alternating pure blocks instead of per-sample interleave:
  * spawning git processes around a core sample poisons its timing. Block
  * order swaps on every repetition so filesystem cache warmth treats both
- * tools equally across the pooled medians. TERMINA_CORE_BIN selects the
+ * tools equally across the pooled medians. SELT_CORE_BIN selects the
  * core binary; PERF_FILES overrides the fixture size (default 1000).
  */
 import { build } from "esbuild";
@@ -190,8 +190,8 @@ try {
   const expectedTree = git(["merge-tree", "--write-tree", "ours", "theirs"]);
   {
     const m = await store.merge3(tOurs.commit, tTheirs.commit);
-    if (!m.ok || m.conflicts.length !== 0) throw new Error(\`termina merge not clean: \${JSON.stringify(m.conflicts)}\`);
-    if (m.tree !== expectedTree) throw new Error("termina merge tree differs from git merge-tree");
+    if (!m.ok || m.conflicts.length !== 0) throw new Error(\`selt merge not clean: \${JSON.stringify(m.conflicts)}\`);
+    if (m.tree !== expectedTree) throw new Error("selt merge tree differs from git merge-tree");
   }
   const mergeRow = await phased(
     MERGE_BLOCKS + 1,
@@ -199,7 +199,7 @@ try {
     async () => {
       let merged = null;
       const ms = await measure(async () => { merged = await store.merge3(tOurs.commit, tTheirs.commit); });
-      if (!merged.ok || merged.tree !== expectedTree) throw new Error("termina merge diverged from the git merge-tree result");
+      if (!merged.ok || merged.tree !== expectedTree) throw new Error("selt merge diverged from the git merge-tree result");
       return ms;
     },
     async () => {
@@ -226,7 +226,7 @@ try {
   // Warm-up plus output validation.
   rmSync(matA, { recursive: true, force: true });
   await materializeState(coldState.commit, matA);
-  if (!existsSync(join(matA, \`file-\${FILE_COUNT - 1}.ts\`))) throw new Error("termina materialize incomplete");
+  if (!existsSync(join(matA, \`file-\${FILE_COUNT - 1}.ts\`))) throw new Error("selt materialize incomplete");
   rmSync(matB, { recursive: true, force: true });
   extractArchive();
   if (!existsSync(join(matB, \`file-\${FILE_COUNT - 1}.ts\`))) throw new Error("archive extraction incomplete");
@@ -246,13 +246,13 @@ try {
   console.log(JSON.stringify({
     fixture: { files: FILE_COUNT },
     capture: {
-      terminaHintedMs: stats(termCapture),
+      seltHintedMs: stats(termCapture),
       gitTargetedAddMs: stats(gitTargeted),
-      terminaFullScanMs: stats(termFull),
+      seltFullScanMs: stats(termFull),
       gitFullAddMs: stats(gitFullScan),
     },
-    merge: { terminaMs: stats(mergeRow.term), gitMs: stats(mergeRow.gitTimes) },
-    materialize: { terminaMs: stats(matRow.term), gitMs: stats(matRow.gitTimes) },
+    merge: { seltMs: stats(mergeRow.term), gitMs: stats(mergeRow.gitTimes) },
+    materialize: { seltMs: stats(matRow.term), gitMs: stats(matRow.gitTimes) },
   }, null, 2));
   process.exit(0);
   `,

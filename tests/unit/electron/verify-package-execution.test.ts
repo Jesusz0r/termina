@@ -14,7 +14,7 @@ async function withPackage(
   scripts: Record<string, string>,
   check: (root: string, env: NodeJS.ProcessEnv) => Promise<void>,
 ): Promise<void> {
-  const root = await mkdtemp(join(tmpdir(), "termina verify package "));
+  const root = await mkdtemp(join(tmpdir(), "selt verify package "));
   try {
     await writeVerifyPackage(root, scripts);
     await mkdir(join(root, "home"));
@@ -32,9 +32,9 @@ async function withPackage(
 describe.skipIf(process.platform === "win32")("live Verify package execution", () => {
   it("uses npm for local binaries, ordered lifecycle hooks, and the script environment", async () => {
     await withPackage({
-      pretest: "termina-verify-fixture pre",
-      test: 'termina-verify-fixture "two words" && termina-verify-fixture main',
-      posttest: "termina-verify-fixture post",
+      pretest: "selt-verify-fixture pre",
+      test: 'selt-verify-fixture "two words" && selt-verify-fixture main',
+      posttest: "selt-verify-fixture post",
     }, async (root, env) => {
       const command = await detectTestCommand(root);
       expect(command).toEqual({ command: "npm", args: ["run", "test"], label: "npm run test" });
@@ -49,9 +49,9 @@ describe.skipIf(process.platform === "win32")("live Verify package execution", (
 
   it("runs the selected test:* script and its matching hooks", async () => {
     await withPackage({
-      "pretest:unit": "termina-verify-fixture pre",
-      "test:unit": "termina-verify-fixture unit",
-      "posttest:unit": "termina-verify-fixture post",
+      "pretest:unit": "selt-verify-fixture pre",
+      "test:unit": "selt-verify-fixture unit",
+      "posttest:unit": "selt-verify-fixture post",
     }, async (root, env) => {
       const command = await detectTestCommand(root);
       expect(command).toEqual({ command: "npm", args: ["run", "test:unit"], label: "npm run test:unit" });
@@ -62,9 +62,9 @@ describe.skipIf(process.platform === "win32")("live Verify package execution", (
 
   it("does not bypass a failing pretest hook", async () => {
     await withPackage({
-      pretest: "termina-verify-fixture fail",
-      test: "termina-verify-fixture should-not-run",
-      posttest: "termina-verify-fixture should-not-run",
+      pretest: "selt-verify-fixture fail",
+      test: "selt-verify-fixture should-not-run",
+      posttest: "selt-verify-fixture should-not-run",
     }, async (root, env) => {
       const command = await detectTestCommand(root);
       await expect(execFileAsync(command!.command, command!.args, { cwd: root, env, timeout: 20_000 })).rejects.toMatchObject({ code: 7 });
@@ -74,9 +74,9 @@ describe.skipIf(process.platform === "win32")("live Verify package execution", (
 
   it("does not run posttest after a failing test", async () => {
     await withPackage({
-      pretest: "termina-verify-fixture pre",
-      test: "termina-verify-fixture fail",
-      posttest: "termina-verify-fixture should-not-run",
+      pretest: "selt-verify-fixture pre",
+      test: "selt-verify-fixture fail",
+      posttest: "selt-verify-fixture should-not-run",
     }, async (root, env) => {
       const command = await detectTestCommand(root);
       await expect(execFileAsync(command!.command, command!.args, { cwd: root, env, timeout: 20_000 })).rejects.toMatchObject({ code: 7 });

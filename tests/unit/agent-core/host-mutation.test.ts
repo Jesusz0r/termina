@@ -9,7 +9,7 @@ const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 function fixture(acknowledge: (attempt: number) => Record<string, unknown> | null) {
-  const eventsDir = mkdtempSync(join(tmpdir(), "termina-mutation-"));
+  const eventsDir = mkdtempSync(join(tmpdir(), "selt-mutation-"));
   roots.push(eventsDir);
   const events: Array<{ t: string; requestId: string }> = [];
   let attempts = 0;

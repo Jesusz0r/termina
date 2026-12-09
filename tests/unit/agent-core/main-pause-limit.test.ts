@@ -1,7 +1,7 @@
 import { describe, it } from "vitest";
 
 /** The server-tool continuation budget must terminate and settle durably. */
-process.env.TERMINA_CORE_TEST = "1";
+process.env.SELT_CORE_TEST = "1";
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -89,14 +89,14 @@ async function runPauseKernel(fetchProgram: string): Promise<{
       cwd: project,
       env: {
         ...process.env,
-        TERMINA_CORE_TEST: "1",
-        TERMINA_CORE_PROVIDER: "anthropic",
-        TERMINA_CORE_MODEL: "claude-sonnet-4-5",
+        SELT_CORE_TEST: "1",
+        SELT_CORE_PROVIDER: "anthropic",
+        SELT_CORE_MODEL: "claude-sonnet-4-5",
         ANTHROPIC_API_KEY: "pause-limit-test-key",
-        TERMINA_EVENTS_DIR: events,
-        TERMINA_TERMINAL_ID: terminalId,
-        TERMINA_CORE_SESSION_ID: sessionId,
-        TERMINA_CORE_SESSION_FILE: sessionFile,
+        SELT_EVENTS_DIR: events,
+        SELT_TERMINAL_ID: terminalId,
+        SELT_CORE_SESSION_ID: sessionId,
+        SELT_CORE_SESSION_FILE: sessionFile,
       },
       stdio: ["ignore", "pipe", "pipe"],
     },

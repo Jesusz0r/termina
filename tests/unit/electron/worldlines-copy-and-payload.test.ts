@@ -80,7 +80,7 @@ function makeRun(overrides: Partial<RunRecord> = {}): RunRecord {
 }
 
 async function makeManager(): Promise<{ manager: WorldlineManager; root: string; ready: Promise<void> }> {
-  const root = await mkdtemp(join(tmpdir(), "termina-copy-payload-"));
+  const root = await mkdtemp(join(tmpdir(), "selt-copy-payload-"));
   const worldsRoot = join(root, "worlds");
   const primaryRoot = join(root, "primary");
   await mkdir(worldsRoot, { recursive: true });
@@ -208,14 +208,14 @@ describe("candidate resource copy (issue #247)", () => {
   it("copies a present auth.json through the bound writer", async () => {
     const { manager, root, ready } = await makeManager();
     try {
-      const agentDir = join(root, ".termina", "agent");
+      const agentDir = join(root, ".selt", "agent");
       await mkdir(agentDir, { recursive: true });
       await writeFile(join(agentDir, "auth.json"), '{"ok":true}\n', { mode: 0o600 });
       await (manager as unknown as { copyCoreResources: (c: ComparisonState) => Promise<void> })
         .copyCoreResources(comparisonWithHome(root));
       expect(copyMocks.copyBoundPrivateFile).toHaveBeenCalledWith(
-        join(root, ".termina", "agent", "auth.json"),
-        expect.objectContaining({ path: expect.stringContaining(".termina/agent") }),
+        join(root, ".selt", "agent", "auth.json"),
+        expect.objectContaining({ path: expect.stringContaining(".selt/agent") }),
         "auth.json",
         MAX_AGENT_RESOURCE_BYTES,
       );
@@ -229,14 +229,14 @@ describe("candidate resource copy (issue #247)", () => {
   it("passes the MCP-specific byte budget to the bound copier", async () => {
     const { manager, root, ready } = await makeManager();
     try {
-      const agentDir = join(root, ".termina", "agent");
+      const agentDir = join(root, ".selt", "agent");
       await mkdir(agentDir, { recursive: true });
       await writeFile(join(agentDir, "mcp.json"), '{"mcpServers":{}}\n', { mode: 0o600 });
       await (manager as unknown as { copyCoreResources: (c: ComparisonState) => Promise<void> })
         .copyCoreResources(comparisonWithHome(root));
       expect(copyMocks.copyBoundPrivateFile).toHaveBeenCalledExactlyOnceWith(
         join(agentDir, "mcp.json"),
-        expect.objectContaining({ path: expect.stringContaining(".termina/agent") }),
+        expect.objectContaining({ path: expect.stringContaining(".selt/agent") }),
         "mcp.json",
         MAX_MCP_JSON_BYTES,
       );
@@ -251,7 +251,7 @@ describe("candidate resource copy (issue #247)", () => {
     const { manager, root, ready } = await makeManager();
     copyMocks.copyBoundPrivateFile.mockRejectedValue(new Error("bound copy failed: disk full"));
     try {
-      const agentDir = join(root, ".termina", "agent");
+      const agentDir = join(root, ".selt", "agent");
       await mkdir(agentDir, { recursive: true });
       await writeFile(join(agentDir, "auth.json"), '{"ok":true}\n', { mode: 0o600 });
       await expect(

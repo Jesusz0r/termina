@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 /** Failed-provider trace must not claim an inverted or phantom storage range. */
-process.env.TERMINA_CORE_TEST = "1";
+process.env.SELT_CORE_TEST = "1";
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -54,7 +54,7 @@ describe("Agent Core Failed Provider Trace Contract", () => {
     `;
     const env = { ...process.env };
     for (const key of Object.keys(env)) {
-      if (key.startsWith("TERMINA_") || key.startsWith("PI_")) delete env[key];
+      if (key.startsWith("SELT_") || key.startsWith("PI_")) delete env[key];
     }
     const child = spawn(
       process.execPath,
@@ -64,16 +64,16 @@ describe("Agent Core Failed Provider Trace Contract", () => {
         env: {
           ...env,
           HOME: home,
-          TERMINA_CORE_TEST: "1",
-          TERMINA_CORE_PROVIDER: "openai",
-          TERMINA_CORE_MODEL: "gpt-5.6-sol",
+          SELT_CORE_TEST: "1",
+          SELT_CORE_PROVIDER: "openai",
+          SELT_CORE_MODEL: "gpt-5.6-sol",
           OPENAI_API_KEY: "failure-test-token",
           OPENAI_BASE_URL: providerBase,
-          TERMINA_EVENTS_DIR: events,
-          TERMINA_TERMINAL_ID: terminalId,
-          TERMINA_CORE_SESSION_ID: `${terminalId}-session`,
-          TERMINA_CORE_SESSION_FILE: join(root, "sessions", "current", "session.jsonl"),
-          TERMINA_AUTH_PATH: join(home, "auth.json"),
+          SELT_EVENTS_DIR: events,
+          SELT_TERMINAL_ID: terminalId,
+          SELT_CORE_SESSION_ID: `${terminalId}-session`,
+          SELT_CORE_SESSION_FILE: join(root, "sessions", "current", "session.jsonl"),
+          SELT_AUTH_PATH: join(home, "auth.json"),
         },
         stdio: ["ignore", "pipe", "pipe"],
       },

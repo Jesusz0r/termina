@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAttentionView } from "../../../src/main/attention-view.ts";
 import { searchWork, type WorkSearchTarget } from "../../../src/main/work-search.ts";
 import { projectWorkSummary, workOverview } from "../../../electron/main/work-summary.ts";
-import type { TerminaBridge, WorkOverview } from "../../../shared/types.ts";
+import type { SeltBridge, WorkOverview } from "../../../shared/types.ts";
 import { installFakeDom } from "./fake-dom.ts";
 
 function overview(): WorkOverview {
@@ -35,7 +35,7 @@ function harness(value = overview()) {
   const callbacks = new Map<string, () => void>();
   const getWorkOverview = vi.fn(async (): Promise<WorkOverview> => value);
   const getVerifyReport = vi.fn().mockResolvedValue(null);
-  const bridge = { getWorkOverview, getVerifyReport } as unknown as TerminaBridge;
+  const bridge = { getWorkOverview, getVerifyReport } as unknown as SeltBridge;
   for (const hook of ["onInstances", "onPlanUpdate", "onModifiedList", "onFileChanged", "onFileDeleted", "onVerifyState",
     "onTimelineClear", "onFolderOpened", "onProjectClosed", "onWorldlineUpdate", "onWorldlineRemoved",
     "onWorldlineRunsChanged", "onEvidenceUpdate", "onPromotionOpened", "onAgentStatus", "onTimelinePrefix"] as const) {

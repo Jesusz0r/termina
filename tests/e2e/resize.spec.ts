@@ -40,7 +40,7 @@ test.describe("pane resize dividers", () => {
     const other = join(runRoot, "resize-other");
     mkdirSync(other);
     writeFileSync(join(other, "other.txt"), "other\n".repeat(100));
-    await page.evaluate((dir) => window.termina.projectOpenPath(dir), other);
+    await page.evaluate((dir) => window.selt.projectOpenPath(dir), other);
     await expect(page.locator("#explorer-tree").getByText("other.txt")).toBeVisible();
 
     for (const project of ["resize-other", "test-project", "resize-other"]) {
@@ -96,7 +96,7 @@ test.describe("pane resize dividers", () => {
     await page.evaluate(async () => {
       const w = window as any;
       const root = document.querySelector<HTMLElement>("#explorer-tree [data-path]")!.dataset.path!;
-      const list = await w.termina.projectList();
+      const list = await w.selt.projectList();
       const proj = list.find((p: any) => p.active) ?? list[0];
       await w.__editorMgr.openFile(`${root}/greeting.ts`, {
         preview: false,
@@ -189,7 +189,7 @@ test.describe("pane resize dividers", () => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
     const other = join(runRoot, "resize-other");
     mkdirSync(other);
-    await page.evaluate((dir) => window.termina.projectOpenPath(dir), other);
+    await page.evaluate((dir) => window.selt.projectOpenPath(dir), other);
     const firstTab = page.locator(".project-tab").filter({ hasText: "test-project" });
     const otherTab = page.locator(".project-tab").filter({ hasText: "resize-other" });
     const select = firstTab.locator(".project-select");

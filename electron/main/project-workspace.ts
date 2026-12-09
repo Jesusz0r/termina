@@ -1,6 +1,6 @@
 /**
  * Pure project/workspace bookkeeping (ids, path containment, session slugs).
- * Open/close, leases, and snapshot orchestration stay on TerminaApp.
+ * Open/close, leases, and snapshot orchestration stay on SeltApp.
  */
 import { isAbsolute, relative, resolve } from "node:path";
 
@@ -29,8 +29,8 @@ export function pathInside(parent: string, target: string): boolean {
   const resolvedParent = resolve(parent);
   const resolvedTarget = resolve(target);
   if (relativeInside(resolvedParent, resolvedTarget)) return true;
-  // macOS userData is `Termina` from app.setName but the on-disk folder may
-  // already be `termina`. Node's relative() is case-sensitive, so a roster
+  // macOS userData is `Selt` from app.setName but the on-disk folder may
+  // already be `selt`. Node's relative() is case-sensitive, so a roster
   // path would otherwise look like it escaped the session root and skip discard.
   if (!foldsPathCase()) return false;
   return relativeInside(resolvedParent.toLowerCase(), resolvedTarget.toLowerCase());
@@ -56,7 +56,7 @@ export function primaryWorkspaceOf<T extends { primary: boolean }>(workspaces: I
   return null;
 }
 
-/** Watcher-less workspace record. TerminaApp starts the watcher and recording. */
+/** Watcher-less workspace record. SeltApp starts the watcher and recording. */
 export function newWorkspaceState(root: string, primary: boolean): {
   id: string;
   root: string;

@@ -234,7 +234,7 @@ test("PDF exposes native navigation and zoom controls", async ({ page, electronA
   if (typeof secondPagePosition !== "number") throw new Error("PDF viewport did not report a numeric scroll position");
   await inViewer(`(() => { const input = ${pageSelector}.querySelector('input'); input.value = '1'; input.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await expect.poll(() => inViewer(scrollPosition)).toBeLessThan(secondPagePosition);
-  expect(await inViewer("typeof window.termina")).toBe("undefined");
+  expect(await inViewer("typeof window.selt")).toBe("undefined");
   expect(await inViewer(`document.querySelector('pdf-viewer').shadowRoot.querySelector('#plugin').getAttribute('javascript')`)).toBe("block");
 
   const src = await page.locator(".editor-preview iframe").getAttribute("src");

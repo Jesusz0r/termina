@@ -19,10 +19,10 @@ describe("auth hardening batch", () => {
   let anthropic: typeof import("../../../agent-core/auth/providers/anthropic.ts");
 
   beforeAll(async () => {
-    process.env.TERMINA_CORE_TEST = "1";
-    root = mkdtempSync(join(tmpdir(), "termina-auth-harden-"));
+    process.env.SELT_CORE_TEST = "1";
+    root = mkdtempSync(join(tmpdir(), "selt-auth-harden-"));
     authFile = join(root, "auth.json");
-    process.env.TERMINA_AUTH_PATH = authFile;
+    process.env.SELT_AUTH_PATH = authFile;
     store = await import("../../../agent-core/auth/store.ts");
     lock = await import("../../../agent-core/auth/lock.ts");
     http = await import("../../../agent-core/auth/http.ts");
@@ -34,12 +34,12 @@ describe("auth hardening batch", () => {
   });
 
   afterAll(() => {
-    delete process.env.TERMINA_AUTH_PATH;
+    delete process.env.SELT_AUTH_PATH;
     rmSync(root, { recursive: true, force: true });
   });
 
   beforeEach(() => {
-    process.env.TERMINA_AUTH_PATH = authFile;
+    process.env.SELT_AUTH_PATH = authFile;
     store.resetAuthCache();
     for (const name of readdirSync(root)) rmSync(join(root, name), { recursive: true, force: true });
     writeFileSync(authFile, "{}\n", { mode: 0o600 });
@@ -81,10 +81,10 @@ describe("auth hardening batch", () => {
 
   it("item 2: xai verification host is pinned like github", async () => {
     const realFetch = globalThis.fetch;
-    const prevDevice = process.env.TERMINA_TEST_DEVICE_URL;
-    const prevToken = process.env.TERMINA_TEST_TOKEN_URL;
-    delete process.env.TERMINA_TEST_DEVICE_URL;
-    delete process.env.TERMINA_TEST_TOKEN_URL;
+    const prevDevice = process.env.SELT_TEST_DEVICE_URL;
+    const prevToken = process.env.SELT_TEST_TOKEN_URL;
+    delete process.env.SELT_TEST_DEVICE_URL;
+    delete process.env.SELT_TEST_TOKEN_URL;
     const stub = (verificationUri: string) => {
       globalThis.fetch = (async () => new Response(JSON.stringify({
         device_code: "d",
@@ -111,10 +111,10 @@ describe("auth hardening batch", () => {
       expect(github.verificationUri).toBe("https://github.com/login/device");
     } finally {
       globalThis.fetch = realFetch;
-      if (prevDevice === undefined) delete process.env.TERMINA_TEST_DEVICE_URL;
-      else process.env.TERMINA_TEST_DEVICE_URL = prevDevice;
-      if (prevToken === undefined) delete process.env.TERMINA_TEST_TOKEN_URL;
-      else process.env.TERMINA_TEST_TOKEN_URL = prevToken;
+      if (prevDevice === undefined) delete process.env.SELT_TEST_DEVICE_URL;
+      else process.env.SELT_TEST_DEVICE_URL = prevDevice;
+      if (prevToken === undefined) delete process.env.SELT_TEST_TOKEN_URL;
+      else process.env.SELT_TEST_TOKEN_URL = prevToken;
     }
   });
 
@@ -317,16 +317,16 @@ describe("auth hardening batch", () => {
   });
 
   it("item 12: browser callbacks complete and free the port twice in a row", async () => {
-    const prevPort = process.env.TERMINA_TEST_REDIRECT_PORT;
-    const prevTimeout = process.env.TERMINA_TEST_LOGIN_TIMEOUT_MS;
+    const prevPort = process.env.SELT_TEST_REDIRECT_PORT;
+    const prevTimeout = process.env.SELT_TEST_LOGIN_TIMEOUT_MS;
     const probe = createServer(() => {});
     await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
     const address = probe.address();
     if (!address || typeof address === "string") throw new Error("no bind");
     const port = address.port;
     await new Promise<void>((resolve) => probe.close(() => resolve()));
-    process.env.TERMINA_TEST_REDIRECT_PORT = String(port);
-    process.env.TERMINA_TEST_LOGIN_TIMEOUT_MS = "0";
+    process.env.SELT_TEST_REDIRECT_PORT = String(port);
+    process.env.SELT_TEST_LOGIN_TIMEOUT_MS = "0";
     const hit = async (): Promise<void> => {
       const deadline = Date.now() + 5_000;
       for (;;) {
@@ -354,10 +354,10 @@ describe("auth hardening batch", () => {
         expect(opened).toBe(1);
       }
     } finally {
-      if (prevPort === undefined) delete process.env.TERMINA_TEST_REDIRECT_PORT;
-      else process.env.TERMINA_TEST_REDIRECT_PORT = prevPort;
-      if (prevTimeout === undefined) delete process.env.TERMINA_TEST_LOGIN_TIMEOUT_MS;
-      else process.env.TERMINA_TEST_LOGIN_TIMEOUT_MS = prevTimeout;
+      if (prevPort === undefined) delete process.env.SELT_TEST_REDIRECT_PORT;
+      else process.env.SELT_TEST_REDIRECT_PORT = prevPort;
+      if (prevTimeout === undefined) delete process.env.SELT_TEST_LOGIN_TIMEOUT_MS;
+      else process.env.SELT_TEST_LOGIN_TIMEOUT_MS = prevTimeout;
     }
   });
 

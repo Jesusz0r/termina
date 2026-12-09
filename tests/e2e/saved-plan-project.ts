@@ -8,7 +8,7 @@ import { sanitizeSessionDir } from "../../electron/main/project-workspace.ts";
 import { rosterFilePath } from "../../electron/roster-store.ts";
 
 export async function activeProject(page: Page) {
-  const project = (await page.evaluate(() => window.termina.projectList())).find((entry) => entry.active);
+  const project = (await page.evaluate(() => window.selt.projectList())).find((entry) => entry.active);
   expect(project).toBeTruthy();
   return project!;
 }
@@ -19,21 +19,21 @@ export async function savedPlanProject(page: Page, projectRoot: string, runRoot:
   await mkdir(parent);
   const root = join(parent, basename(projectRoot));
   execFileSync("git", ["clone", "-q", "--no-hardlinks", projectRoot, root]);
-  const instances = await page.evaluate(() => window.termina.getInstances());
+  const instances = await page.evaluate(() => window.selt.getInstances());
   const next = Math.max(0, ...instances.map((instance) => Number(instance.id.slice(5)))) + 1;
   const boards = plans.length ? plans.map((plan, owner) => ({ id: `term-${next + owner}`, type: "agent", engine: "core", plan }))
     : [{ id: `term-${next}`, type: "shell", engine: "core", plan: [] }];
   const roster = rosterFilePath(join(runRoot, "user-data"), sanitizeSessionDir(realpathSync(root)));
   await writeFile(roster, JSON.stringify({ terminals: boards }));
-  expect(await page.evaluate((root) => window.termina.projectOpenPath(root), root)).toMatchObject({ cwd: root });
+  expect(await page.evaluate((root) => window.selt.projectOpenPath(root), root)).toMatchObject({ cwd: root });
   const project = await activeProject(page);
   // Restored concurrent agents receive new independent-session terminal IDs.
   // The canonical instance list preserves the project's terminal strip order.
-  const restored = await page.evaluate(async (projectId) => (await window.termina.getInstances())
+  const restored = await page.evaluate(async (projectId) => (await window.selt.getInstances())
     .filter((instance) => instance.projectId === projectId), project.id);
   expect(restored).toHaveLength(boards.length);
   expect(restored.map((instance) => instance.type)).toEqual(boards.map((board) => board.type));
   const owners = restored.map((instance) => instance.id);
-  await expect.poll(() => page.evaluate(async (ids) => Promise.all(ids.map((id) => window.termina.getPlan(id))), owners)).toEqual(boards.map((board) => board.plan));
+  await expect.poll(() => page.evaluate(async (ids) => Promise.all(ids.map((id) => window.selt.getPlan(id))), owners)).toEqual(boards.map((board) => board.plan));
   return { project, owners, roster };
 }

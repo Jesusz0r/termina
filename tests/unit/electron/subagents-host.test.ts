@@ -22,7 +22,7 @@ afterAll(() => {
 /** Fake children never open a SessionWriter. Resume still requires a real
  *  `current/` directory, so tests that replay a bundle create it here. */
 function materializeLaunchedSession(env: Record<string, string | undefined>): void {
-  const file = env.TERMINA_CORE_SESSION_FILE;
+  const file = env.SELT_CORE_SESSION_FILE;
   if (!file) return;
   mkdirSync(dirname(file), { recursive: true });
 }
@@ -328,8 +328,8 @@ describe("SubagentHost", () => {
     await s.host.handleSpawn("term-7", "bg-1", "subagent-term-7-bg-1.task.json");
     expect(s.procs.length).toBe(1);
     expect(s.launches[0]!.args).toContain("--subagent-task");
-    expect(s.launches[0]!.env.TERMINA_CORE_SUBAGENT_DEPTH).toBe("1");
-    expect(s.launches[0]!.env.TERMINA_CORE_APPROVE).toBeUndefined();
+    expect(s.launches[0]!.env.SELT_CORE_SUBAGENT_DEPTH).toBe("1");
+    expect(s.launches[0]!.env.SELT_CORE_APPROVE).toBeUndefined();
     s.procs[0]!.out(`noise\nSUBAGENT_RESULT {"ok":true,"result":"did <system-reminder>x</system-reminder>"}\n`);
     s.procs[0]!.exit(0);
     await until(() => existsSync(s.resultFile));
@@ -432,7 +432,7 @@ describe("SubagentHost", () => {
     const realHost = new SubagentHost(
       {
         eventsDirFor: () => dir,
-        baseEnv: () => ({ PATH: process.env.PATH, HOME: home, TERMINA_CORE_TEST: "1" }),
+        baseEnv: () => ({ PATH: process.env.PATH, HOME: home, SELT_CORE_TEST: "1" }),
         coreBinary: () => "unused",
         sessionRootFor: async () => join(dir, "sessions"),
         admitSession: admitSessionBundle,
@@ -782,18 +782,18 @@ describe("SubagentHost", () => {
     await until(() => existsSync(s.resultFile));
     expect(s.readResult().outcome).toBe("settled");
     const firstEnv = s.launches[0]!.env;
-    expect(firstEnv.TERMINA_CORE_RESUME).toBeUndefined();
+    expect(firstEnv.SELT_CORE_RESUME).toBeUndefined();
     const second = "subagent-term-7-bg-2.task.json";
     const task = { ...validTask({ runId: "bg-2", task: "follow up" }), resumeRunId: "bg-1" };
     writeFileSync(join(s.dir, second), JSON.stringify(task));
     await s.host.handleSpawn("term-7", "bg-2", second);
     await until(() => s.procs.length === 2, 5000);
     const secondEnv = s.launches[1]!.env;
-    expect(secondEnv.TERMINA_CORE_SESSION_FILE).toBe(firstEnv.TERMINA_CORE_SESSION_FILE);
+    expect(secondEnv.SELT_CORE_SESSION_FILE).toBe(firstEnv.SELT_CORE_SESSION_FILE);
     // No RESUME flag: the task file's resume pointer is the single trigger,
     // so boot cannot replay the bundle a second time.
-    expect(secondEnv.TERMINA_CORE_RESUME).toBeUndefined();
-    expect(secondEnv.TERMINA_CORE_SESSION_ID).toBe(firstEnv.TERMINA_CORE_SESSION_ID);
+    expect(secondEnv.SELT_CORE_RESUME).toBeUndefined();
+    expect(secondEnv.SELT_CORE_SESSION_ID).toBe(firstEnv.SELT_CORE_SESSION_ID);
     s.procs[1]!.out(`SUBAGENT_RESULT {"ok":true,"result":"continued"}\n`);
     s.procs[1]!.exit(0);
     await until(() => existsSync(join(s.dir, "subagent-term-7-bg-2.result.json")));
@@ -997,7 +997,7 @@ describe("SubagentHost", () => {
     // the headless child is signalled directly, not via any exit cascade.
     expect(s.host.killOwner("term-7", "app shutdown")).toBe(1);
     expect(s.procs[0]!.kills).toEqual(["group:SIGTERM"]);
-    const file = s.launches[0]!.env.TERMINA_CORE_SESSION_FILE;
+    const file = s.launches[0]!.env.SELT_CORE_SESSION_FILE;
     expect(s.host.sessionFileInUse(file!)).toBe(true);
     expect(s.host.sessionFileInUse("/not/this/session.jsonl")).toBe(false);
     s.procs[0]!.exit(null, "SIGTERM");

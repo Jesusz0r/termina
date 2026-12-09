@@ -22,7 +22,7 @@ pub(crate) fn commit_tree(
     // Future callers cannot accidentally ask libgit2 to resolve a tree that
     // is still only in the private staging ledger.
     transaction.flush(repo)?;
-    let signature = Signature::now("termina", "dev@termina.local").map_err(|e| e.to_string())?;
+    let signature = Signature::now("selt", "dev@selt.local").map_err(|e| e.to_string())?;
     let parent_refs: Vec<&git2::Commit> = parents.iter().collect();
     let tree_obj = repo.find_tree(tree).map_err(|e| e.to_string())?;
     let content = repo
@@ -34,7 +34,7 @@ pub(crate) fn commit_tree(
     if written != oid {
         return Err("state commit oid changed while staged".to_string());
     }
-    transaction.set_intended_ref(format!("refs/termina/state/{oid}"), oid)?;
+    transaction.set_intended_ref(format!("refs/selt/state/{oid}"), oid)?;
     Ok(oid)
 }
 
@@ -52,8 +52,8 @@ pub(crate) fn validate_transaction_ref(
     let target = oid_ext(repo, target_hex)
         .map_err(|_| format!("invalid transaction ref target: {target_hex}"))?;
     let canonical_target = target.to_string();
-    let state = format!("refs/termina/state/{canonical_target}");
-    let merge = format!("refs/termina/merge/{canonical_target}");
+    let state = format!("refs/selt/state/{canonical_target}");
+    let merge = format!("refs/selt/merge/{canonical_target}");
     if name != state && name != merge {
         return Err(format!("invalid transaction ref name: {name}"));
     }
@@ -75,15 +75,15 @@ pub(crate) fn prepare_transaction_ref_path(
         return Err("store git path is not a real directory".to_string());
     }
     let refs = git_dir.join("refs");
-    let termina = refs.join("termina");
-    let namespace = if name.starts_with("refs/termina/state/") {
-        termina.join("state")
+    let selt = refs.join("selt");
+    let namespace = if name.starts_with("refs/selt/state/") {
+        selt.join("state")
     } else {
-        termina.join("merge")
+        selt.join("merge")
     };
     let mut created = false;
     created |= ensure_real_directory(&refs, 0o755)?;
-    created |= ensure_real_directory(&termina, 0o755)?;
+    created |= ensure_real_directory(&selt, 0o755)?;
     created |= ensure_real_directory(&namespace, 0o755)?;
     Ok((git_dir.join(name), created))
 }
@@ -212,7 +212,7 @@ pub(crate) fn update_state_ref(
     publish_transaction_ref(
         transaction,
         repo,
-        &format!("refs/termina/state/{commit}"),
+        &format!("refs/selt/state/{commit}"),
         commit,
         req,
         "failStateRefAfterWrite",

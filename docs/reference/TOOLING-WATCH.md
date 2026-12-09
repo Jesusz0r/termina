@@ -83,7 +83,7 @@ That is a website deploy, not a code governor. See deviations.
 
 ## Rust crates (`core/Cargo.toml` / `core/Cargo.lock`)
 
-Direct `termina-core` dependencies. Lock versions as of 2026-09-15.
+Direct `selt-core` dependencies. Lock versions as of 2026-09-15.
 Cadence: quarterly with the JavaScript pins. Do not bump here.
 
 | Crate | `Cargo.toml` | Lock |

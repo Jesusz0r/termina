@@ -425,15 +425,15 @@ type AuthLockCrashStage =
 
 
 function maybeCrashAuthLock(stage: AuthLockCrashStage): void {
-  if (process.env.TERMINA_CORE_TEST !== "1" || process.env.TERMINA_AUTH_LOCK_CRASH !== stage) return;
+  if (process.env.SELT_CORE_TEST !== "1" || process.env.SELT_AUTH_LOCK_CRASH !== stage) return;
   process.kill(process.pid, "SIGKILL");
 }
 
 
 function maybePauseAuthLock(stage: "before-publish"): void {
-  if (process.env.TERMINA_CORE_TEST !== "1" || process.env.TERMINA_AUTH_LOCK_PAUSE !== stage) return;
-  const marker = process.env.TERMINA_AUTH_LOCK_PAUSED?.trim();
-  const resume = process.env.TERMINA_AUTH_LOCK_RESUME?.trim();
+  if (process.env.SELT_CORE_TEST !== "1" || process.env.SELT_AUTH_LOCK_PAUSE !== stage) return;
+  const marker = process.env.SELT_AUTH_LOCK_PAUSED?.trim();
+  const resume = process.env.SELT_AUTH_LOCK_RESUME?.trim();
   if (!marker || !resume) throw new Error("auth lock pause requires marker and resume paths");
   writeFileSync(marker, "paused\n", { mode: 0o600, flag: "wx" });
   while (!existsSync(resume)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);

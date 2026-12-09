@@ -1,6 +1,6 @@
 import { test, expect } from "./fixtures.ts";
 
-test.describe("Termina Desktop Application Smoke Test", () => {
+test.describe("Selt Desktop Application Smoke Test", () => {
   test("launches Electron, hides splash, and renders project bar and explorer", async ({ page }) => {
     // Splash screen should be dismissed once the application is ready
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });

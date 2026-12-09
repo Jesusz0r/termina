@@ -473,7 +473,7 @@ async function handshake(proc: McpConn): Promise<McpClientTool[]> {
     {
       protocolVersion: MCP_PROTOCOL,
       capabilities: {},
-      clientInfo: { name: "termina-agent-core", version: "1" },
+      clientInfo: { name: "selt-agent-core", version: "1" },
     },
     MCP_HANDSHAKE_MS,
   );

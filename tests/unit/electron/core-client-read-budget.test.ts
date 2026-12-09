@@ -7,8 +7,8 @@ import { join, resolve } from "node:path";
 import { coreClient } from "../../../electron/worldline-git/core-process.ts";
 import { parseNativeByteBound } from "../../test-support.ts";
 
-process.env.TERMINA_CORE_TEST = "1";
-process.env.TERMINA_CORE_BIN ??= resolve("core/target/release/termina-core");
+process.env.SELT_CORE_TEST = "1";
+process.env.SELT_CORE_BIN ??= resolve("core/target/release/selt-core");
 
 /** store-create lifecycle fields, round-tripped verbatim into later requests. */
 interface StoreCreateLifecycle {
@@ -25,7 +25,7 @@ interface StoreCreateLifecycle {
 
 describe("Core Client Read Budget & Native Bound Invariants", () => {
   it("enforces native read budget limits and fails closed on overflow", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-core-read-budget-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-core-read-budget-"));
 const repo = join(root, "repo");
 const store = join(root, "store");
 const rawAtNativeLimit = 47 * 1024 * 1024;
@@ -54,7 +54,7 @@ try {
   writeFileSync(join(repo, "blob-over-native-limit.bin"), Buffer.alloc(rawOverNativeLimit, 0x62));
   git("init", "--quiet");
   git("config", "user.email", "test@example.invalid");
-  git("config", "user.name", "Termina test");
+  git("config", "user.name", "Selt test");
   git("add", ".");
   git("commit", "--quiet", "-m", "read budget fixture");
   const commit = git("rev-parse", "HEAD");
@@ -188,7 +188,7 @@ try {
     mkdirSync(directory, { recursive: true });
     gitAt(directory, "init", "--quiet");
     gitAt(directory, "config", "user.email", "test@example.invalid");
-    gitAt(directory, "config", "user.name", "Termina test");
+    gitAt(directory, "config", "user.name", "Selt test");
     writeFileSync(join(directory, "payload.txt"), contents);
     gitAt(directory, "add", "payload.txt");
     gitAt(directory, "commit", "--quiet", "-m", "ancestor fixture");

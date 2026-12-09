@@ -24,7 +24,7 @@ type SpikeRegistry = {
   children: Set<ChildProcess>;
 };
 
-const REGISTRY_KEY = Symbol.for("termina.spike-resources");
+const REGISTRY_KEY = Symbol.for("selt.spike-resources");
 
 function registry(): SpikeRegistry {
   const globals = globalThis as unknown as Record<symbol, SpikeRegistry | undefined>;

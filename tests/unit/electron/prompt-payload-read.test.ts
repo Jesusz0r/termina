@@ -12,7 +12,7 @@ import type { ReadPromptResult } from "../../../electron/session-fork.ts";
 const failingWorker = async (): Promise<ReadPromptResult> => ({ ok: false, error: "worker gone" });
 
 describe("prompt payload error channel (issue #248)", () => {
-  const work = mkdtempSync(join(tmpdir(), "termina-payload-read-"));
+  const work = mkdtempSync(join(tmpdir(), "selt-payload-read-"));
 
   afterAll(() => {
     rmSync(work, { recursive: true, force: true });

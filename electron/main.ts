@@ -13,10 +13,10 @@ import { renameBoundEntry } from "./worldline-git.js";
 import { app, BrowserWindow, clipboard, dialog, ipcMain as electronIpcMain, Menu, nativeTheme, net, Notification, protocol, session, shell, WebContentsView, type MessageBoxOptions, type Session } from "electron";
 
 // Name the app for the macOS menu bar and user-data paths. Unpackaged runs default to "Electron".
-app.setName("Termina");
+app.setName("Selt");
 protocol.registerSchemesAsPrivileged([
   {
-    scheme: "termina-media",
+    scheme: "selt-media",
     privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
   },
 ]);
@@ -234,7 +234,7 @@ const MAX_OPEN_FILE_SIZE = 2 * 1024 * 1024;
 /** Images and PDFs are streamed, not loaded into the text editor. */
 const MAX_PREVIEW_FILE_SIZE = 32 * 1024 * 1024;
 const MAX_PROMPT_BYTES = 20 * 1024 * 1024;
-/** Bound for ~/.termina/agent/auth.json when checking whether a provider exists. */
+/** Bound for ~/.selt/agent/auth.json when checking whether a provider exists. */
 const MAX_AUTH_JSON_BYTES = 128 * 1024;
 
 const MAX_CLIPBOARD_BYTES = 4 * 1024 * 1024;
@@ -380,12 +380,12 @@ const MAX_AGENT_USAGE_CHARS = 512;
 /**
  * True for the e2e suite, which drives this same app in a real window. A shown
  * window takes the user's focus for the whole run, so the suite asks for a
- * window that is never displayed (tests/e2e/fixtures.ts sets TERMINA_E2E_HIDDEN).
+ * window that is never displayed (tests/e2e/fixtures.ts sets SELT_E2E_HIDDEN).
  * `backgroundThrottling` stays off because Chromium throttles timers in hidden
  * windows, which would change the timing the tests assert against. Absent the
  * variable, launch behavior is exactly as before.
  */
-const E2E_HIDDEN_WINDOW = process.env.TERMINA_E2E_HIDDEN === "1";
+const E2E_HIDDEN_WINDOW = process.env.SELT_E2E_HIDDEN === "1";
 
 /** Notification reason to the work item it usually belongs to (for click resolution). */
 const ATTENTION_WORK_REASON: Partial<Record<AttentionReason, WorkAttentionReason>> = {
@@ -557,11 +557,11 @@ let rendererWindowGenerationSeq = 0;
 let rendererGenerationSeq = 0;
 let rendererLoadGenerationSeq = 0;
 
-class TerminaApp {
+class SeltApp {
   private win: BrowserWindow | null = null;
   /** Live localhost previews for this window, created lazily on first open. */
   private webPreview: WebPreviewManager | null = null;
-  /** Authenticated local control server for `termina` CLI subcommands, or null. */
+  /** Authenticated local control server for `selt` CLI subcommands, or null. */
   private cliServer: CliControlServer | null = null;
   /** Opt-in loopback/Tailscale Remote Companion HTTP + SSE server, or null. */
   private companionServer: CompanionServer | null = null;
@@ -612,7 +612,7 @@ class TerminaApp {
       this.sendPtyModes(id, generation, this.rendererWindowGeneration, this.rendererGeneration);
     },
   }, {
-    eventsDir: process.env.TERMINA_EVENTS_DIR ?? join(app.getPath("temp"), "termina-sidecars"),
+    eventsDir: process.env.SELT_EVENTS_DIR ?? join(app.getPath("temp"), "selt-sidecars"),
     rosterHost: {
       usableModel: (model) => this.usableAgentModel(model),
       rosterSaveFailed: (message) => this.noteRosterSaveFailure(message),
@@ -761,13 +761,13 @@ class TerminaApp {
     },
     // Primary terminals start in `ask`. Child `always` requires the parent's
     // live policy (sidecar agent_start / agent_settings), not a forged task
-    // file. Host-env TERMINA_CORE_APPROVE=all remains an explicit launch
+    // file. Host-env SELT_CORE_APPROVE=all remains an explicit launch
     // opt-in. Worldline candidates never qualify: the host refuses their spawns.
     autoApproveAllowedFor: (terminalId) => {
       if (this.runtime.hasCandidateSidecar(terminalId) || this.isWorldlineTerminal(terminalId)) return false;
       const inst = this.runtime.get(terminalId);
       if (inst?.permissionMode === "always") return true;
-      return cleanEnv().TERMINA_CORE_APPROVE === "all";
+      return cleanEnv().SELT_CORE_APPROVE === "all";
     },
   });
   private paintWatchdog: ReturnType<typeof setInterval> | null = null;
@@ -847,10 +847,10 @@ class TerminaApp {
   private sessionFork = new SessionForkClient();
 
   /** The app-owned worlds root. */
-  private userDataDir = process.env.TERMINA_USER_DATA_DIR ?? app.getPath("userData");
+  private userDataDir = process.env.SELT_USER_DATA_DIR ?? app.getPath("userData");
   private externalHooks: { server: HookServer; socketPath: string } | null = null;
   /** Durable provenance for the launch-persistent events root. */
-  private eventsDirAnchorPath = join(this.userDataDir, "termina-events-root.json");
+  private eventsDirAnchorPath = join(this.userDataDir, "selt-events-root.json");
   /** Durable root for core finalization artifacts, separate from launch scratch. */
   private retainedSessionRoot = join(this.userDataDir, "retained-sessions");
   private sessionRetention = new SessionRetentionOwner(this.retainedSessionRoot);
@@ -870,7 +870,7 @@ class TerminaApp {
     projectId: string; workspaceId: string; activationGeneration: number; selectionAction: number;
     target: PtyRendererSendTarget | null; current: (selection?: { id: string; generation: number }) => boolean; promise: Promise<FolderOpenedPayload | null>;
   } | null = null;
-  private worldsRoot = process.env.TERMINA_WORLDS_DIR ?? join(this.userDataDir, "worlds");
+  private worldsRoot = process.env.SELT_WORLDS_DIR ?? join(this.userDataDir, "worlds");
   /** Input buffer for /clear (/new alias) slash-command detection (terminals:write is per keystroke). */
   private newCommandBuffers = new Map<string, string>();
   /** Live fold for `electron/agent-activity.ts`. Never persisted. */
@@ -1364,7 +1364,7 @@ class TerminaApp {
   async createWindow(): Promise<void> {
     if (this.disposed || (this.win && !this.win.isDestroyed())) return;
     // Dev runs the Electron binary, whose Dock icon is Electron's. The
-    // packaged bundle carries the Termina icon; override the Dock here.
+    // packaged bundle carries the Selt icon; override the Dock here.
     if (!app.isPackaged) {
       const icon = join(__dirname, "..", "build", "icon.png");
       try {
@@ -1403,7 +1403,7 @@ class TerminaApp {
     win.removeMenu();
     attachAppWindowSecurity(win);
 
-    // Keep: close/nav/crash fencing mutates TerminaApp PTY document generations.
+    // Keep: close/nav/crash fencing mutates SeltApp PTY document generations.
     // Attach lifecycle listeners before loading.  PTY output can arrive while
     // the first document or a reload is still being parsed; it stays in the
     // bounded egress queues until the new renderer has finished loading.
@@ -1615,7 +1615,7 @@ class TerminaApp {
 
     if (devUrl) {
       await win.loadURL(devUrl);
-      if (process.env.TERMINA_DEVTOOLS) win.webContents.openDevTools({ mode: "detach" });
+      if (process.env.SELT_DEVTOOLS) win.webContents.openDevTools({ mode: "detach" });
     } else {
       await win.loadFile(join(__dirname, "..", "dist-renderer", "index.html"));
     }
@@ -1648,7 +1648,7 @@ class TerminaApp {
     );
     const template: Electron.MenuItemConstructorOptions[] = [
       {
-        label: "Termina",
+        label: "Selt",
         submenu: [
           { role: "about" },
           {
@@ -1659,7 +1659,7 @@ class TerminaApp {
           },
           {
             id: "cli-install",
-            label: "Install 'termina' command in PATH…",
+            label: "Install 'selt' command in PATH…",
             click: () => void this.handleInstallCli(),
           },
           { type: "separator" },
@@ -1792,8 +1792,8 @@ class TerminaApp {
     if (isCliCommandInstalled()) {
       const choice = await dialog.showMessageBox(win ?? ({} as Electron.BrowserWindow), {
         type: "question",
-        title: "Termina CLI Launcher",
-        message: "The 'termina' command is already installed in your PATH.",
+        title: "Selt CLI Launcher",
+        message: "The 'selt' command is already installed in your PATH.",
         detail: "Would you like to reinstall/repair the launcher or remove it from your PATH?",
         buttons: ["Reinstall / Repair", "Uninstall", "Cancel"],
         defaultId: 0,
@@ -1805,8 +1805,8 @@ class TerminaApp {
           const payload = {
             type: "info" as const,
             title: "Shell Command Reinstalled",
-            message: "The 'termina' command was reinstalled successfully.",
-            detail: `Installed in ${res.path ?? "/usr/local/bin/termina"}.\n\nYou can open any folder in Termina by running:\n  termina .\nin your terminal.`,
+            message: "The 'selt' command was reinstalled successfully.",
+            detail: `Installed in ${res.path ?? "/usr/local/bin/selt"}.\n\nYou can open any folder in Selt by running:\n  selt .\nin your terminal.`,
           };
           if (win) await dialog.showMessageBox(win, payload);
           else await dialog.showMessageBox(payload);
@@ -1814,7 +1814,7 @@ class TerminaApp {
           const payload = {
             type: "error" as const,
             title: "Install Failed",
-            message: "Could not reinstall 'termina' command in PATH.",
+            message: "Could not reinstall 'selt' command in PATH.",
             detail: res.error ?? "Unknown error",
           };
           if (win) await dialog.showMessageBox(win, payload);
@@ -1826,7 +1826,7 @@ class TerminaApp {
           const payload = {
             type: "info" as const,
             title: "Shell Command Uninstalled",
-            message: "The 'termina' command was removed from PATH.",
+            message: "The 'selt' command was removed from PATH.",
           };
           if (win) await dialog.showMessageBox(win, payload);
           else await dialog.showMessageBox(payload);
@@ -1834,7 +1834,7 @@ class TerminaApp {
           const payload = {
             type: "error" as const,
             title: "Uninstall Failed",
-            message: "Could not remove 'termina' command from PATH.",
+            message: "Could not remove 'selt' command from PATH.",
             detail: res.error ?? "Unknown error",
           };
           if (win) await dialog.showMessageBox(win, payload);
@@ -1849,8 +1849,8 @@ class TerminaApp {
       const payload = {
         type: "info" as const,
         title: "Shell Command Installed",
-        message: "The 'termina' command was installed successfully.",
-        detail: `Installed in ${res.path ?? "/usr/local/bin/termina"}.\n\nYou can now open any folder in Termina by running:\n  termina .\nin your terminal.`,
+        message: "The 'selt' command was installed successfully.",
+        detail: `Installed in ${res.path ?? "/usr/local/bin/selt"}.\n\nYou can now open any folder in Selt by running:\n  selt .\nin your terminal.`,
       };
       if (win) await dialog.showMessageBox(win, payload);
       else await dialog.showMessageBox(payload);
@@ -1858,7 +1858,7 @@ class TerminaApp {
       const payload = {
         type: "error" as const,
         title: "Install Failed",
-        message: "Could not install 'termina' command in PATH.",
+        message: "Could not install 'selt' command in PATH.",
         detail: res.error ?? "Unknown error",
       };
       if (win) await dialog.showMessageBox(win, payload);
@@ -1961,7 +1961,7 @@ class TerminaApp {
     const res = await dialog.showMessageBox(win, {
       type: "warning",
       title: "Settings file is damaged",
-      message: "Termina could not read your settings file, so changes cannot be saved.",
+      message: "Selt could not read your settings file, so changes cannot be saved.",
       detail: "Reset settings to defaults and replace the damaged file?",
       buttons: ["Reset to defaults", "Cancel"],
       defaultId: 1,
@@ -2101,7 +2101,7 @@ class TerminaApp {
 
   /** The trust-sensitive resource hashes, computed off the main thread. */
   private async computeTrustHashes(project: ProjectState): Promise<Record<string, string>> {
-    const agentDir = join(homedir(), ".termina", "agent");
+    const agentDir = join(homedir(), ".selt", "agent");
     return trustResourceHashes(agentDir, project.cwd ? resolve(project.cwd) : null);
   }
 
@@ -2457,7 +2457,7 @@ class TerminaApp {
     signal?: AbortSignal;
     spawnGuard?: () => void;
   }): Promise<{ terminalId: string; pid: number }> {
-    const eventsDir = opts.launch.env.TERMINA_EVENTS_DIR;
+    const eventsDir = opts.launch.env.SELT_EVENTS_DIR;
     // Allocate the id and arm the candidate-owned tailer before constructing
     // the PTY.  Core can emit session_ready from its startup handler
     // synchronously with process creation; installing the cursor after the
@@ -3222,7 +3222,7 @@ class TerminaApp {
     }
   }
 
-  /** Provider-qualified model of a core tab, for TERMINA_CORE_* env. */
+  /** Provider-qualified model of a core tab, for SELT_CORE_* env. */
   private copiedCoreModel(fromTerminalId: string | undefined): string | null {
     if (!fromTerminalId) return null;
     const source = this.runtime.get(fromTerminalId);
@@ -3365,7 +3365,7 @@ class TerminaApp {
   /** Serialize spawn so concurrent clicks cannot interleave roster writes. */
   private userTerminalCreation: Promise<void> = Promise.resolve();
 
-  private async createUserTerminal(opts: Parameters<TerminaApp["createTerminal"]>[1], restoring = false): Promise<AgentTerminalInstance> {
+  private async createUserTerminal(opts: Parameters<SeltApp["createTerminal"]>[1], restoring = false): Promise<AgentTerminalInstance> {
     const previous = this.userTerminalCreation;
     let release!: () => void;
     this.userTerminalCreation = new Promise<void>((done) => { release = done; });
@@ -3389,7 +3389,7 @@ class TerminaApp {
     } finally { release(); }
   }
 
-  // Keep: terminal spawn/exit stay on TerminaApp; TerminalRuntime owns the instance map.
+  // Keep: terminal spawn/exit stay on SeltApp; TerminalRuntime owns the instance map.
   private async createTerminal(
     cwd?: string,
     opts?: {
@@ -3458,7 +3458,7 @@ class TerminaApp {
       // A worldline candidate: the sandbox wraps the core binary.
       cmd = opts.launch.cmd;
       args = opts.launch.args;
-      env = { ...opts.launch.env, TERMINA_TERMINAL_ID: id };
+      env = { ...opts.launch.env, SELT_TERMINAL_ID: id };
     } else if (externalCli) {
       const spec = externalCliLaunch(externalCli);
       await this.paths.warmHostPath();
@@ -3482,7 +3482,7 @@ class TerminaApp {
         ...filterAgentEnvironment(process.env),
         ...prepared.env,
         PATH: this.paths.hostPathEnv(),
-        TERMINA_EXTERNAL_HOOK_SOCKET: hooks.socketPath,
+        SELT_EXTERNAL_HOOK_SOCKET: hooks.socketPath,
       };
       sessionId = null;
       sessionFile = null;
@@ -3506,7 +3506,7 @@ class TerminaApp {
       args = [];
       shellName = chosen.name;
       shellPath = chosen.path;
-      env = { ...process.env, TERMINA_EXTERNAL_HOOK_SOCKET: hooks.socketPath };
+      env = { ...process.env, SELT_EXTERNAL_HOOK_SOCKET: hooks.socketPath };
     } else if (type === "agent") {
       // In-house engine. Timeline and modified list consume its sidecar
       // contract. ELECTRON_RUN_AS_NODE cannot read inside the asar; spawn
@@ -3536,43 +3536,43 @@ class TerminaApp {
       env = {
         ...cleanEnv(),
         ELECTRON_RUN_AS_NODE: "1",
-        TERMINA_TERMINAL_ID: id,
-        TERMINA_EVENTS_DIR: this.eventsDir,
-        ...(opts?.readOnly ? { TERMINA_CORE_READ_ONLY: "1" } : {}),
+        SELT_TERMINAL_ID: id,
+        SELT_EVENTS_DIR: this.eventsDir,
+        ...(opts?.readOnly ? { SELT_CORE_READ_ONLY: "1" } : {}),
       };
-      if (sessionFile) env.TERMINA_CORE_SESSION_FILE = sessionFile;
-      else delete env.TERMINA_CORE_SESSION_FILE;
-      if (sessionId) env.TERMINA_CORE_SESSION_ID = sessionId;
-      else delete env.TERMINA_CORE_SESSION_ID;
+      if (sessionFile) env.SELT_CORE_SESSION_FILE = sessionFile;
+      else delete env.SELT_CORE_SESSION_FILE;
+      if (sessionId) env.SELT_CORE_SESSION_ID = sessionId;
+      else delete env.SELT_CORE_SESSION_ID;
       const resuming = Boolean(sessionFile && sessionBundleHasContent(sessionFile));
-      if (resuming) env.TERMINA_CORE_RESUME = "1";
-      else delete env.TERMINA_CORE_RESUME;
+      if (resuming) env.SELT_CORE_RESUME = "1";
+      else delete env.SELT_CORE_RESUME;
       // Fresh sessions reopen on the last-used effort; resumed bundles keep
       // their own saved level, and agent-core clamps per model regardless.
       const defaultEffort = this.usableAgentThinking(this.preferences.defaultEffort ?? null);
-      if (defaultEffort) env.TERMINA_CORE_EFFORT = defaultEffort;
-      else delete env.TERMINA_CORE_EFFORT;
+      if (defaultEffort) env.SELT_CORE_EFFORT = defaultEffort;
+      else delete env.SELT_CORE_EFFORT;
       // Explicit remote-resolution opt-in, minted per spawn from the
       // companion preference. Absent, the agent emits no prompt/command
       // text in intervention sidecar events and watches no remote ack.
-      if (this.preferences.companionEnabled) env.TERMINA_CORE_COMPANION = "1";
-      else delete env.TERMINA_CORE_COMPANION;
+      if (this.preferences.companionEnabled) env.SELT_CORE_COMPANION = "1";
+      else delete env.SELT_CORE_COMPANION;
       const pin = this.usableAgentModel(opts?.model) ?? this.copiedCoreModel(opts?.fromTerminalId);
       if (pin) {
         const cut = pin.indexOf("/");
-        env.TERMINA_CORE_PROVIDER = pin.slice(0, cut);
-        env.TERMINA_CORE_MODEL = pin.slice(cut + 1);
+        env.SELT_CORE_PROVIDER = pin.slice(0, cut);
+        env.SELT_CORE_MODEL = pin.slice(cut + 1);
       } else if (!resuming) {
         // Fresh session without a source tab: reopen on the last-used model.
         // agent-core ignores the pin when that provider is no longer authenticated.
         const remembered = this.rememberedAgentSettings()?.model;
         const cut = remembered?.indexOf("/") ?? -1;
         if (remembered && cut > 0) {
-          env.TERMINA_CORE_PROVIDER = remembered.slice(0, cut);
-          env.TERMINA_CORE_MODEL = remembered.slice(cut + 1);
+          env.SELT_CORE_PROVIDER = remembered.slice(0, cut);
+          env.SELT_CORE_MODEL = remembered.slice(cut + 1);
         }
       }
-      // No TERMINA_CORE_APPROVE bypass here: primary terminals ask the host
+      // No SELT_CORE_APPROVE bypass here: primary terminals ask the host
       // (dialog outside the pty) for every bash run. Sandboxed worldline
       // candidates alone auto-approve via electron/worldlines/.
     } else {
@@ -3600,15 +3600,15 @@ class TerminaApp {
           // CLI control is a primary-terminal capability. Worldline candidates
           // run sandboxed copies and must never reach the app's control socket.
           if (!opts?.launch) {
-            env.TERMINA_TERMINAL_ID = target.id;
-            env.TERMINA_TERMINAL_GENERATION = String(target.generation);
+            env.SELT_TERMINAL_ID = target.id;
+            env.SELT_TERMINAL_GENERATION = String(target.generation);
             if (this.cliServer) {
-              env.TERMINA_CLI_SOCK = this.cliServer.socketPath;
-              env.TERMINA_CLI_TOKEN = this.cliServer.token;
+              env.SELT_CLI_SOCK = this.cliServer.socketPath;
+              env.SELT_CLI_TOKEN = this.cliServer.token;
             }
           }
           if (type === "shell" && this.externalHooks) {
-            env.TERMINA_EXTERNAL_HOOK_TOKEN = this.externalHooks.server.issue(target.id, target.generation);
+            env.SELT_EXTERNAL_HOOK_TOKEN = this.externalHooks.server.issue(target.id, target.generation);
           }
           if (this.disposed || (owner && this.projects.get(owner.id) !== owner)) throw new Error("project closed before terminal startup");
           if (!shellRoot) return;
@@ -3633,14 +3633,14 @@ class TerminaApp {
           created.externalSessionId = externalSessionId;
           if (type === "agent") created.engine = "core";
           if (type === "agent" && !opts?.launch) {
-            const provider = env.TERMINA_CORE_PROVIDER?.trim() ?? "";
-            const modelName = env.TERMINA_CORE_MODEL?.trim() ?? "";
+            const provider = env.SELT_CORE_PROVIDER?.trim() ?? "";
+            const modelName = env.SELT_CORE_MODEL?.trim() ?? "";
             if (provider && modelName) {
               const provisional = this.usableAgentModel(`${provider}/${modelName}`);
               if (provisional) created.model = provisional;
             }
-            if (env.TERMINA_CORE_RESUME !== "1") {
-              const thinking = this.usableAgentThinking(env.TERMINA_CORE_EFFORT ?? null);
+            if (env.SELT_CORE_RESUME !== "1") {
+              const thinking = this.usableAgentThinking(env.SELT_CORE_EFFORT ?? null);
               if (thinking) created.thinkingLevel = thinking;
             }
           }
@@ -3943,7 +3943,7 @@ class TerminaApp {
       const command = launch?.cmd ?? shell.path;
       const args = launch?.args ?? ["-c", cmdline];
       const env = candidate
-        ? { ...candidateEnv(null), HOME: candidate.homeDir, TMPDIR: candidate.tmpDir, TERMINA_EVENTS_DIR: candidate.eventsDir }
+        ? { ...candidateEnv(null), HOME: candidate.homeDir, TMPDIR: candidate.tmpDir, SELT_EVENTS_DIR: candidate.eventsDir }
         : { ...verifyEnv() };
       if (!ownerAdmitted()) throw new Error("the project is changing");
       startedAt = Date.now();
@@ -4083,13 +4083,13 @@ class TerminaApp {
           }
         } else {
           const attempts = (this.autoVerifyFailures.get(ownerId) ?? 0) + 1;
-          if (attempts >= TerminaApp.MAX_AUTO_VERIFY_ATTEMPTS) {
+          if (attempts >= SeltApp.MAX_AUTO_VERIFY_ATTEMPTS) {
             this.autoVerifyFailures.delete(ownerId);
             this.appendMailboxNote(ownerId, `## Auto-verify stopped\n\n${attempts} consecutive failed verifies — needs attention before another automatic run.`);
           } else {
             this.autoVerifyFailures.set(ownerId, attempts);
             if (!autoTask) {
-              this.appendMailboxNote(ownerId, `## Verify failed\n\n\`${summary}\` — will automatically re-verify when your next run settles (attempt ${attempts} of ${TerminaApp.MAX_AUTO_VERIFY_ATTEMPTS}).`);
+              this.appendMailboxNote(ownerId, `## Verify failed\n\n\`${summary}\` — will automatically re-verify when your next run settles (attempt ${attempts} of ${SeltApp.MAX_AUTO_VERIFY_ATTEMPTS}).`);
             }
           }
         }
@@ -4830,8 +4830,8 @@ class TerminaApp {
 
   private async writeDispatchBriefing(workerId: string, assigned: PlanTask, jobs: Array<{ task: PlanTask; id: string }>): Promise<void> {
     let briefing = formatDispatchBriefing(workerId, assigned, jobs);
-    if (briefing.length > TerminaApp.MAX_MAILBOX_BYTES) {
-      briefing = briefing.slice(0, TerminaApp.MAX_MAILBOX_BYTES) + "\n…";
+    if (briefing.length > SeltApp.MAX_MAILBOX_BYTES) {
+      briefing = briefing.slice(0, SeltApp.MAX_MAILBOX_BYTES) + "\n…";
     }
     this.dispatchMailbox.set(workerId, [briefing]);
     await this.flushMailbox(workerId);
@@ -5042,7 +5042,7 @@ class TerminaApp {
     if (this.isWorldlineTerminal(terminalId)) return;
     const notes = this.dispatchMailbox.get(terminalId) ?? [];
     notes.push(note);
-    while (notes.length > TerminaApp.MAX_MAILBOX_NOTES) notes.shift();
+    while (notes.length > SeltApp.MAX_MAILBOX_NOTES) notes.shift();
     this.dispatchMailbox.set(terminalId, notes);
     void this.flushMailbox(terminalId);
   }
@@ -5057,11 +5057,11 @@ class TerminaApp {
         return;
       }
       let body = notes.join("\n\n---\n\n");
-      while (body.length > TerminaApp.MAX_MAILBOX_BYTES && notes.length > 1) {
+      while (body.length > SeltApp.MAX_MAILBOX_BYTES && notes.length > 1) {
         notes.shift();
         body = notes.join("\n\n---\n\n");
       }
-      if (body.length > TerminaApp.MAX_MAILBOX_BYTES) body = body.slice(0, TerminaApp.MAX_MAILBOX_BYTES) + "\n…";
+      if (body.length > SeltApp.MAX_MAILBOX_BYTES) body = body.slice(0, SeltApp.MAX_MAILBOX_BYTES) + "\n…";
       this.ensureEventsDir();
       const binding = this.eventsDirBinding;
       if (!binding) throw new Error("events directory is not bound");
@@ -5072,7 +5072,7 @@ class TerminaApp {
         parentIdentity: binding,
         content: Buffer.from(body, "utf8"),
         mode: 0o600,
-        maxBytes: TerminaApp.MAX_MAILBOX_BYTES + 64,
+        maxBytes: SeltApp.MAX_MAILBOX_BYTES + 64,
       });
     } catch (err) {
       console.warn(`[main] could not write mailbox context: ${(err as Error).message}`);
@@ -5129,11 +5129,11 @@ class TerminaApp {
     let changed = false;
     for (const [p, f] of worker.modified) {
       if (!owner.modified.has(p)) {
-        this.setBounded(owner.modified, p, f, TerminaApp.MAX_MODIFIED_FILES);
+        this.setBounded(owner.modified, p, f, SeltApp.MAX_MODIFIED_FILES);
         changed = true;
       }
     }
-    for (const [p, state] of worker.reviewStates) this.setBounded(owner.reviewStates, p, state, TerminaApp.MAX_MODIFIED_FILES);
+    for (const [p, state] of worker.reviewStates) this.setBounded(owner.reviewStates, p, state, SeltApp.MAX_MODIFIED_FILES);
     for (const [p, b] of worker.baselines) {
       if (!owner.baselines.has(p)) {
         this.setBaseline(owner, p, b, worker.baselineStates.has(p) ? worker.baselineStates.get(p) : undefined);
@@ -5160,7 +5160,7 @@ class TerminaApp {
       const wasMine = project.mineFiles.has(p);
       if (wasMine === mine) return;
       if (mine) {
-        if (project.mineFiles.size >= TerminaApp.MAX_MINE_FILES) throw new Error("too many Mine files");
+        if (project.mineFiles.size >= SeltApp.MAX_MINE_FILES) throw new Error("too many Mine files");
         project.mineFiles.add(p);
       } else {
         project.mineFiles.delete(p);
@@ -5224,7 +5224,7 @@ class TerminaApp {
       const list = JSON.parse(raw) as string[];
       if (Array.isArray(list)) {
         for (const p of list) {
-          if (project.mineFiles.size >= TerminaApp.MAX_MINE_FILES) break;
+          if (project.mineFiles.size >= SeltApp.MAX_MINE_FILES) break;
           if (typeof p !== "string") continue;
           const workspace = this.primaryWorkspace(project);
           const managed = workspace ? await this.managedPath(p, workspace.id, true) : null;
@@ -5271,7 +5271,7 @@ class TerminaApp {
       existing.at = capped.at;
     } else {
       edits.set(capped.path, capped);
-      evictOldest(edits, TerminaApp.USER_EDITS_MAX);
+      evictOldest(edits, SeltApp.USER_EDITS_MAX);
     }
     this.scheduleUserEditsWrite();
   }
@@ -5711,7 +5711,7 @@ class TerminaApp {
   }
 
   // -------------------------------------------------------------- sidecar ---
-  // Keep: sidecar drain stays on TerminaApp; TerminalRuntime owns the queues.
+  // Keep: sidecar drain stays on SeltApp; TerminalRuntime owns the queues.
 
   private trackRecordingTask<T>(task: Promise<T>): void {
     this.recordingTasks.add(task);
@@ -6799,7 +6799,7 @@ class TerminaApp {
 
   private addPendingHint(inst: AgentTerminalInstance, relPath: string): void {
     if (inst.pendingHints.has(relPath)) return;
-    if (inst.pendingHints.size >= TerminaApp.MAX_PENDING_HINTS) {
+    if (inst.pendingHints.size >= SeltApp.MAX_PENDING_HINTS) {
       const oldest = inst.pendingHints.values().next().value;
       if (oldest !== undefined) inst.pendingHints.delete(oldest);
     }
@@ -7039,8 +7039,8 @@ class TerminaApp {
    */
   private evictForkPoints(inst: AgentTerminalInstance, expected?: PtyRendererSendTarget | null): void {
     const forkable = inst.timeline.filter((e) => e.stateId);
-    if (forkable.length <= TerminaApp.MAX_FORK_POINTS) return;
-    let excess = forkable.length - TerminaApp.MAX_FORK_POINTS;
+    if (forkable.length <= SeltApp.MAX_FORK_POINTS) return;
+    let excess = forkable.length - SeltApp.MAX_FORK_POINTS;
     const evicted: number[] = [];
     for (const e of inst.timeline) {
       if (excess <= 0) break;
@@ -7618,7 +7618,7 @@ class TerminaApp {
         created,
         modified,
         deleted,
-        paths: changes.slice(0, TerminaApp.MAX_PROGRESS_PATHS).map((c) => c.relPath),
+        paths: changes.slice(0, SeltApp.MAX_PROGRESS_PATHS).map((c) => c.relPath),
       };
     } catch {
       return fail();
@@ -7783,7 +7783,7 @@ class TerminaApp {
     if (value !== null) inst.baselineBytes += Buffer.byteLength(value, "utf8");
     if (value === null || stateId === undefined) inst.baselineStates.delete(path);
     else inst.baselineStates.set(path, stateId);
-    while (inst.baselines.size > TerminaApp.MAX_BASELINE_FILES || inst.baselineBytes > TerminaApp.MAX_BASELINE_BYTES) {
+    while (inst.baselines.size > SeltApp.MAX_BASELINE_FILES || inst.baselineBytes > SeltApp.MAX_BASELINE_BYTES) {
       const evicted = evictOldest(inst.baselines, inst.baselines.size - 1);
       if (evicted.length === 0) break;
       for (const [oldest, previous] of evicted) {
@@ -7807,7 +7807,7 @@ class TerminaApp {
     if (previous !== undefined) inst.runSnapshotBytes -= Buffer.byteLength(previous, "utf8");
     inst.runSnapshots.set(path, content);
     inst.runSnapshotBytes += Buffer.byteLength(content, "utf8");
-    while (inst.runSnapshots.size > TerminaApp.MAX_RUN_SNAPSHOTS || inst.runSnapshotBytes > TerminaApp.MAX_RUN_SNAPSHOT_BYTES) {
+    while (inst.runSnapshots.size > SeltApp.MAX_RUN_SNAPSHOTS || inst.runSnapshotBytes > SeltApp.MAX_RUN_SNAPSHOT_BYTES) {
       const evicted = evictOldest(inst.runSnapshots, inst.runSnapshots.size - 1);
       if (evicted.length === 0) break;
       for (const [, value] of evicted) inst.runSnapshotBytes -= Buffer.byteLength(value, "utf8");
@@ -7876,7 +7876,7 @@ class TerminaApp {
       if (anchor) inst.baselineStates.set(p, anchor);
     }
     if (!fromWatcher || this.sourceAdmissions.ownsWrite(inst.id, inst.generation, p)) {
-      try { this.setBounded(inst.reviewStates, p, (await readPromotionEntry(p)).state, TerminaApp.MAX_MODIFIED_FILES); }
+      try { this.setBounded(inst.reviewStates, p, (await readPromotionEntry(p)).state, SeltApp.MAX_MODIFIED_FILES); }
       catch { inst.reviewStates.delete(p); }
     }
     const existing = inst.modified.get(p);
@@ -7888,7 +7888,7 @@ class TerminaApp {
     } else {
       const workspace = this.workspaceOfTerminal(inst);
       if (!workspace) return;
-      this.setBounded(inst.modified, p, { path: p, relPath: await this.rel(p, workspace.root), status }, TerminaApp.MAX_MODIFIED_FILES);
+      this.setBounded(inst.modified, p, { path: p, relPath: await this.rel(p, workspace.root), status }, SeltApp.MAX_MODIFIED_FILES);
     }
   }
 
@@ -7902,7 +7902,7 @@ class TerminaApp {
     const baseline = inst.baselines.get(p);
     if (baseline !== undefined && baseline !== null) {
       if (!fromWatcher || this.sourceAdmissions.ownsWrite(inst.id, inst.generation, p)) {
-        try { this.setBounded(inst.reviewStates, p, (await readPromotionEntry(p)).state, TerminaApp.MAX_MODIFIED_FILES); }
+        try { this.setBounded(inst.reviewStates, p, (await readPromotionEntry(p)).state, SeltApp.MAX_MODIFIED_FILES); }
         catch { inst.reviewStates.delete(p); }
       }
       // A pre-existing file was deleted and a baseline can restore it: keep
@@ -7913,7 +7913,7 @@ class TerminaApp {
       } else {
         const workspace = this.workspaceOfTerminal(inst);
         if (!workspace) return;
-        this.setBounded(inst.modified, p, { path: p, relPath: await this.rel(p, workspace.root), status: "deleted" }, TerminaApp.MAX_MODIFIED_FILES);
+        this.setBounded(inst.modified, p, { path: p, relPath: await this.rel(p, workspace.root), status: "deleted" }, SeltApp.MAX_MODIFIED_FILES);
       }
     } else {
       // Nothing to restore (created this run, or no baseline): drop the entry.
@@ -8096,7 +8096,7 @@ class TerminaApp {
     rendererTarget: PtyRendererSendTarget | null,
   ): Promise<{ cwd: string } | { cancelled: true }> {
     const canonical = await this.canonicalPath(cwd);
-    // A second request for the same folder (termina . twice, open-file beside
+    // A second request for the same folder (selt . twice, open-file beside
     // the dialog) must not build a second project on the same roster.
     // Check and register without yielding between them.
     const pending = this.projectOpens.get(canonical);
@@ -8319,7 +8319,7 @@ class TerminaApp {
    */
   private async agentNeedsLogin(): Promise<boolean> {
     if (envHasAgentProvider(process.env)) return false;
-    const authPath = join(homedir(), ".termina", "agent", "auth.json");
+    const authPath = join(homedir(), ".selt", "agent", "auth.json");
     try {
       const info = await stat(authPath);
       if (!info.isFile() || info.size === 0) {
@@ -8344,7 +8344,7 @@ class TerminaApp {
 
   /** After `/login` writes auth.json, drop the chrome hint without re-opening the folder. */
   private startLoginHintWatch(): void {
-    const agentDir = join(homedir(), ".termina", "agent");
+    const agentDir = join(homedir(), ".selt", "agent");
     try {
       mkdirSync(agentDir, { recursive: true, mode: 0o700 });
     } catch {
@@ -8391,7 +8391,7 @@ class TerminaApp {
     return promise;
   }
 
-  // Keep: project close owns lease/snapshot teardown and stays on TerminaApp.
+  // Keep: project close owns lease/snapshot teardown and stays on SeltApp.
   /** Tear down one project: manager, terminals, watchers, and store. */
   private async closeProjectOnce(projectId: string): Promise<{ ok: boolean; error?: string; cancelled?: boolean }> {
     const project = this.projects.get(projectId);
@@ -8702,7 +8702,7 @@ class TerminaApp {
       const lastWatch = this.lastWatchChange.get(watchKey);
       const isDupWatch = lastWatch !== undefined && lastWatch.identity === watchIdentity && now - lastWatch.at < 5000;
       this.lastWatchChange.set(watchKey, { workspaceId: ws.id, identity: watchIdentity, at: now });
-      evictOldest(this.lastWatchChange, TerminaApp.LAST_WATCH_MAX);
+      evictOldest(this.lastWatchChange, SeltApp.LAST_WATCH_MAX);
       if (isDupWatch) return;
       // The generation moves only on a real tree change. A duplicate event
       // (same bytes within the merge window) must not trip the preflight or
@@ -8798,7 +8798,7 @@ class TerminaApp {
       let changedLines: number[] | undefined;
       if (change.prev !== undefined) {
         changedLines = await this.computeChangedLines(change.prev, change.content);
-        this.setBounded(ws.changeLines, path, changedLines, TerminaApp.MAX_MODIFIED_FILES);
+        this.setBounded(ws.changeLines, path, changedLines, SeltApp.MAX_MODIFIED_FILES);
       } else {
         ws.changeLines.delete(path);
       }
@@ -9365,7 +9365,7 @@ class TerminaApp {
     });
     ipcMain.handle("project:open-path", async (_e, cwd: unknown) => {
       if (this.initialRestorePromise) await this.initialRestorePromise;
-      if (app.isPackaged && process.env.TERMINA_E2E !== "1") return { cancelled: true };
+      if (app.isPackaged && process.env.SELT_E2E !== "1") return { cancelled: true };
       if (typeof cwd !== "string") return { cancelled: true };
       try {
         await access(cwd);
@@ -10169,7 +10169,7 @@ class TerminaApp {
 
   /** Serve image and PDF previews. Registered once, before the window loads. */
   private registerMediaProtocol(): void {
-    protocol.handle("termina-media", (request) => this.handleMediaPreview(request));
+    protocol.handle("selt-media", (request) => this.handleMediaPreview(request));
   }
 
   /** Stream one image or PDF that belongs to an open workspace. */
@@ -10516,7 +10516,7 @@ class TerminaApp {
   }
 
   /**
-   * Parse a folder or file argument passed via CLI (e.g. `termina .` or `termina /path/to/folder`).
+   * Parse a folder or file argument passed via CLI (e.g. `selt .` or `selt /path/to/folder`).
    * Ignores Electron switches and macOS process flags (e.g. -psn_...).
    */
   parseTargetCwdFromArgv(argv: string[], fallbackCwd = process.cwd()): string | null {
@@ -10557,7 +10557,7 @@ class TerminaApp {
     return { promise, cancel };
   }
 
-  /** Open a file or folder requested through `termina open`. */
+  /** Open a file or folder requested through `selt open`. */
   private async handleCliOpen(req: Extract<CliCommandRequest, { type: "open" }>): Promise<CliResponseEnvelope> {
     if (this.initialRestorePromise) await this.initialRestorePromise;
     const parsed = parseOpenTarget(req.target, req.cwd, existsSync);
@@ -10640,7 +10640,7 @@ class TerminaApp {
     };
   }
 
-  /** Open a localhost URL in the preview pane on behalf of `termina preview`. */
+  /** Open a localhost URL in the preview pane on behalf of `selt preview`. */
   private async handleCliPreview(req: Extract<CliCommandRequest, { type: "preview" }>): Promise<CliResponseEnvelope> {
     if (this.initialRestorePromise) await this.initialRestorePromise;
     const normalized = normalizePreviewUrl(req.url);
@@ -10662,7 +10662,7 @@ class TerminaApp {
     };
   }
 
-  /** Work overview for `termina attention`. */
+  /** Work overview for `selt attention`. */
   private async handleCliAttention(): Promise<CliResponseEnvelope> {
     if (this.initialRestorePromise) await this.initialRestorePromise;
     return { ok: true, exitCode: 0, data: this.workOverview() };
@@ -10831,7 +10831,7 @@ class TerminaApp {
     generation: number;
     command: string;
   }): Promise<CompanionActionResult> {
-    if (this.disposed) return { ok: false, status: 409, error: "Termina is closing" };
+    if (this.disposed) return { ok: false, status: 409, error: "Selt is closing" };
     const inst = this.runtime.get(input.terminalId);
     if (!inst || inst.closed || inst.pty.hasExited || inst.type !== "agent") {
       return { ok: false, status: 404, error: "terminal not found" };
@@ -10864,7 +10864,7 @@ class TerminaApp {
     generation: number;
     text: string;
   }): Promise<CompanionActionResult> {
-    if (this.disposed) return { ok: false, status: 409, error: "Termina is closing" };
+    if (this.disposed) return { ok: false, status: 409, error: "Selt is closing" };
     const inst = this.runtime.get(input.terminalId);
     if (!inst || inst.closed || inst.pty.hasExited || inst.type !== "agent") {
       return { ok: false, status: 404, error: "terminal not found" };
@@ -10889,7 +10889,7 @@ class TerminaApp {
   }
 
   private async companionRunVerify(input: { terminalId: string }): Promise<CompanionActionResult> {
-    if (this.disposed) return { ok: false, status: 409, error: "Termina is closing" };
+    if (this.disposed) return { ok: false, status: 409, error: "Selt is closing" };
     const inst = this.runtime.get(input.terminalId);
     if (!inst || inst.closed || inst.type !== "agent") {
       return { ok: false, status: 404, error: "terminal not found" };
@@ -10952,13 +10952,13 @@ class TerminaApp {
       this.registerMediaProtocol();
       this.startLoginHintWatch();
       void detectShells();
-      // Check if a directory was passed via CLI (`termina .`), open-file, or test fixture.
+      // Check if a directory was passed via CLI (`selt .`), open-file, or test fixture.
       const cliTarget = this.parseTargetCwdFromArgv(process.argv);
       if (pendingOpenPromise) {
         await pendingOpenPromise;
         pendingOpenPromise = null;
       }
-      const initial = cliTarget ?? pendingOpenPath ?? process.env.TERMINA_INITIAL_CWD;
+      const initial = cliTarget ?? pendingOpenPath ?? process.env.SELT_INITIAL_CWD;
       pendingOpenPath = null;
       const initialCwd = initial ? await stat(initial).then(() => initial, () => null) : null;
       this.tailer.onEvent = (id, event) => this.enqueueSidecarEvent(id, event);
@@ -10995,7 +10995,7 @@ class TerminaApp {
     this.restoringProjects = true;
     try {
       if (initialCwd) {
-        if (process.env.TERMINA_INITIAL_CWD && !cliTarget) {
+        if (process.env.SELT_INITIAL_CWD && !cliTarget) {
           await open(initialCwd);
         } else {
           const canonicalInitial = await this.canonicalPath(initialCwd);
@@ -11110,8 +11110,8 @@ class TerminaApp {
       const payload = {
         type: "info" as const,
         title: "Check for Updates",
-        message: `Termina ${app.getVersion()} is up to date`,
-        detail: "This launch does not auto-update. Install Termina from GitHub Releases to receive packaged updates.",
+        message: `Selt ${app.getVersion()} is up to date`,
+        detail: "This launch does not auto-update. Install Selt from GitHub Releases to receive packaged updates.",
       };
       if (win) await dialog.showMessageBox(win, payload);
       else await dialog.showMessageBox(payload);
@@ -11125,7 +11125,7 @@ class TerminaApp {
         type: "info" as const,
         title: "Check for Updates",
         message: "You're up to date!",
-        detail: `Termina ${state.currentVersion} is currently the newest version available.`,
+        detail: `Selt ${state.currentVersion} is currently the newest version available.`,
       };
       if (win) await dialog.showMessageBox(win, payload);
       else await dialog.showMessageBox(payload);
@@ -11133,7 +11133,7 @@ class TerminaApp {
       const payload = {
         type: "info" as const,
         title: "Update Available",
-        message: `Termina ${state.version} is available`,
+        message: `Selt ${state.version} is available`,
         detail: "Downloading update in the background…",
       };
       if (win) await dialog.showMessageBox(win, payload);
@@ -11142,8 +11142,8 @@ class TerminaApp {
       const res = await dialog.showMessageBox(win ?? ({} as Electron.BrowserWindow), {
         type: "info",
         title: "Update Ready",
-        message: `Termina ${state.version} is ready to install`,
-        detail: "Restart Termina to apply the update.",
+        message: `Selt ${state.version} is ready to install`,
+        detail: "Restart Selt to apply the update.",
         buttons: ["Restart and Install", "Later"],
         defaultId: 0,
         cancelId: 1,
@@ -11193,7 +11193,7 @@ class TerminaApp {
     this.disposed = true;
     this.githubIntake.clear();
     for (const resolve of [...this.verifyWaiters.values()].flatMap((waiters) => [...waiters])) {
-      resolve({ state: "cancelled", command: "", summary: "Termina is closing" });
+      resolve({ state: "cancelled", command: "", summary: "Selt is closing" });
     }
     this.verifyWaiters.clear();
     const cli = this.cliServer;
@@ -11418,20 +11418,20 @@ class TerminaApp {
   }
 }
 
-const appState = new TerminaApp();
+const appState = new SeltApp();
 
 app.disableHardwareAcceleration();
 
 // An explicit user-data dir must also move the single-instance lock. A
 // dev or test instance then runs beside the installed app.
-const userDataOverride = process.env.TERMINA_USER_DATA_DIR;
+const userDataOverride = process.env.SELT_USER_DATA_DIR;
 if (userDataOverride) {
   try {
     mkdirSync(userDataOverride, { recursive: true });
     app.setPath("userData", userDataOverride);
   } catch (err) {
     // Keep the default user data: a broken override must not kill startup.
-    console.error(`[termina] ignoring TERMINA_USER_DATA_DIR: ${(err as Error).message}`);
+    console.error(`[selt] ignoring SELT_USER_DATA_DIR: ${(err as Error).message}`);
   }
 }
 

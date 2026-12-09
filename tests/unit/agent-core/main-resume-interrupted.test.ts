@@ -11,7 +11,7 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: 
 describe("resume after an interrupted local tool", () => {
   for (const entry of ["primary", "subagent"] as const) {
     it(`${entry} appends an unknown error outcome once without rerunning or changing stored calls`, async () => {
-      const root = mkdtempSync(join(tmpdir(), "termina-resume-interrupted-"));
+      const root = mkdtempSync(join(tmpdir(), "selt-resume-interrupted-"));
       roots.push(root);
       const file = join(root, "core-1", "current", "session.jsonl");
       const opened = SessionWriter.open(file, 0);
@@ -44,7 +44,7 @@ describe("resume after an interrupted local tool", () => {
       const run = async () => {
         const child = spawn(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", script], {
           cwd: root, stdio: ["ignore", "pipe", "pipe"],
-          env: { ...process.env, HOME: root, TERMINA_CORE_TEST: "1", TERMINA_CORE_SESSION_ID: "core-1", TERMINA_CORE_SESSION_FILE: file, TERMINA_EVENTS_DIR: "", TERMINA_TERMINAL_ID: "" },
+          env: { ...process.env, HOME: root, SELT_CORE_TEST: "1", SELT_CORE_SESSION_ID: "core-1", SELT_CORE_SESSION_FILE: file, SELT_EVENTS_DIR: "", SELT_TERMINAL_ID: "" },
         });
         let output = "";
         child.stdout.on("data", chunk => { output += chunk; });

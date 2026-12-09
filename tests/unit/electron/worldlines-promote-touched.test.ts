@@ -26,7 +26,7 @@ const mockCopyFile = vi.mocked(boundPromotionCopyFile);
 const mockTransition = vi.mocked(boundPromotionTransition);
 
 function git(cwd: string, ...args: string[]): void {
-  execFileSync("git", ["-c", "user.email=test@termina.local", "-c", "user.name=test", "-c", "commit.gpgsign=false", ...args], { cwd, stdio: "pipe" });
+  execFileSync("git", ["-c", "user.email=test@selt.local", "-c", "user.name=test", "-c", "commit.gpgsign=false", ...args], { cwd, stdio: "pipe" });
 }
 
 interface PromoteFixture {
@@ -47,7 +47,7 @@ async function makeFixture(opts: {
   captureImpl?: (head: string, parent: string | null) => Promise<{ commit: string; tree: string }>;
   installPromoted?: () => Promise<{ terminalId: string }>;
 }): Promise<PromoteFixture> {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "termina-promote-touched-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "selt-promote-touched-")));
   const worldsRoot = join(root, "worlds");
   const primaryRoot = join(root, "primary");
   const candRoot = join(root, "cand");

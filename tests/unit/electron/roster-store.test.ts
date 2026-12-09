@@ -99,7 +99,7 @@ describe("TerminalRosterStore durable save", () => {
   });
 
   async function preparePath(): Promise<string> {
-    root = await mkdtemp(join(tmpdir(), "termina-roster-"));
+    root = await mkdtemp(join(tmpdir(), "selt-roster-"));
     filePath = join(root, "terminal-rosters", "session.json");
     return filePath;
   }

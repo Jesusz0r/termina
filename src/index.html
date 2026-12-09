@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; img-src 'self' data: termina-media:; connect-src 'self' ws://localhost:* http://localhost:*; object-src termina-media:; frame-src termina-media:; base-uri 'self'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; img-src 'self' data: selt-media:; connect-src 'self' ws://localhost:* http://localhost:*; object-src selt-media:; frame-src selt-media:; base-uri 'self'; form-action 'none'"
     />
-    <title>Termina</title>
+    <title>Selt</title>
     <style>
       /* Critical first-paint styles: prevents the unstyled flash before
          vite injects the real stylesheet. */
@@ -144,14 +144,14 @@
   </head>
   <body>
     <svg class="brand-sprite" aria-hidden="true" focusable="false">
-      <symbol id="termina-mark" viewBox="0 0 1024 1024">
+      <symbol id="selt-mark" viewBox="0 0 1024 1024">
         <defs>
-          <mask id="termina-mark-ring" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+          <mask id="selt-mark-ring" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
             <rect width="1024" height="1024" fill="#fff" />
             <circle cx="300" cy="708" r="30" fill="#000" />
           </mask>
         </defs>
-        <g mask="url(#termina-mark-ring)">
+        <g mask="url(#selt-mark-ring)">
           <path d="M300 316 L548 512 L300 708" fill="none" stroke="currentColor" stroke-width="76" stroke-linecap="round" stroke-linejoin="round" />
           <circle cx="300" cy="316" r="62" fill="currentColor" />
           <circle cx="300" cy="708" r="50" fill="none" stroke="currentColor" stroke-width="40" />
@@ -163,9 +163,9 @@
     <div id="splash" role="status" aria-live="polite">
       <div class="splash-card">
         <div class="splash-emblem">
-          <svg class="brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#termina-mark" /></svg>
+          <svg class="brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#selt-mark" /></svg>
         </div>
-        <div class="splash-title">Termina</div>
+        <div class="splash-title">Selt</div>
         <div class="splash-track" aria-hidden="true"><div class="splash-bar"></div></div>
         <div class="hint"><span class="pulse" aria-hidden="true"></span><span>Starting workspace…</span></div>
       </div>
@@ -177,8 +177,8 @@
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
           </button>
           <div id="topbar-project-pill" class="project-pill" title="Active project">
-            <svg class="brand-mark-mini" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#termina-mark" /></svg>
-            <span id="topbar-project-name">Termina</span>
+            <svg class="brand-mark-mini" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#selt-mark" /></svg>
+            <span id="topbar-project-name">Selt</span>
             <span id="topbar-project-meta" class="branch-tag">no project</span>
           </div>
         </div>
@@ -217,7 +217,7 @@
         </aside>
         <div id="explorer" class="minimized">
           <div class="explorer-header">
-            <svg class="header-logo brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#termina-mark" /></svg>
+            <svg class="header-logo brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#selt-mark" /></svg>
             <span class="explorer-title">Files</span>
             <button type="button" id="btn-min-explorer" class="pane-toggle" title="Minimize explorer" aria-label="Minimize explorer">–</button>
           </div>
@@ -349,8 +349,8 @@
             </div>
             <template id="editor-empty-template">
               <div class="editor-empty">
-                <svg class="empty-logo brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#termina-mark" /></svg>
-                <div class="empty-title">Termina</div>
+                <svg class="empty-logo brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#selt-mark" /></svg>
+                <div class="empty-title">Selt</div>
                 <div class="empty-sub empty-welcome">
                   Open a folder to start — the agent edits live beside its terminal.
                   <div class="empty-hints">
@@ -375,11 +375,11 @@
         <span id="status-cwd" class="muted"></span>
         <button type="button" id="btn-verify" class="statusbar-verify" disabled title="Run the detected tests and feed the result to the agent"><svg class="ui-icon statusbar-verify-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>Verify</button>
         <span id="verify-badge" class="muted" hidden></span>
-        <button type="button" id="btn-copy-subject" class="statusbar-handoff" hidden title="Copy a commit subject from the last run. Termina does not write Git.">Copy commit subject</button>
+        <button type="button" id="btn-copy-subject" class="statusbar-handoff" hidden title="Copy a commit subject from the last run. Selt does not write Git.">Copy commit subject</button>
         <button type="button" id="btn-open-shell" class="statusbar-handoff" hidden title="Focus a shell in this project">Open shell</button>
         <div class="spacer"></div>
         <span id="status-usage" class="muted" hidden></span>
-        <button type="button" id="btn-app-update" hidden title="Update Termina" aria-label="Update Termina"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></button>
+        <button type="button" id="btn-app-update" hidden title="Update Selt" aria-label="Update Selt"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></button>
         <span id="status-state" class="muted">idle</span>
       </footer>
     </div>

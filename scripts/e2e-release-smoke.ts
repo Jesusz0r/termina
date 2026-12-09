@@ -25,10 +25,10 @@ if (!supported) {
   process.exit(0);
 }
 
-const rawTimeout = process.env.TERMINA_E2E_SMOKE_TIMEOUT_MS ?? "120000";
+const rawTimeout = process.env.SELT_E2E_SMOKE_TIMEOUT_MS ?? "120000";
 const timeoutMs = Number(rawTimeout);
 if (!/^\d+$/.test(rawTimeout) || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1) {
-  console.error("TERMINA_E2E_SMOKE_TIMEOUT_MS must be a positive integer");
+  console.error("SELT_E2E_SMOKE_TIMEOUT_MS must be a positive integer");
   process.exit(2);
 }
 const child = spawn(process.execPath, [playwrightCli, "test", resolve("tests/e2e/settings.spec.ts")], {

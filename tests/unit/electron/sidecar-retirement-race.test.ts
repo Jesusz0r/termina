@@ -11,14 +11,14 @@ import type { SidecarTailer as SidecarTailerType } from "../../../electron/sidec
 
 describe("Sidecar Retirement Race & Restart Invariants", () => {
   it("passes sidecar retirement race and restart probes", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-sidecar-retirement-race-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-sidecar-retirement-race-"));
     const eventsDir = join(root, "events");
     const bundle = join(root, "sidecar.mjs");
     const release = join(root, "release-final-guard");
     const finalGuardSignal = join(root, "final-guard.ready");
     const verifyWindowSignal = join(root, "verify-window.ready");
     const verifyGrowthSignal = join(root, "verify-growth.ready");
-    const virtualPath = "termina-deterministic-final-guard-unlink";
+    const virtualPath = "selt-deterministic-final-guard-unlink";
     const virtualSource = `
     import { link as realLink, open as realOpen, readdir as realReaddir, rename as realRename, stat as realStat, unlink as realUnlink } from "node:fs/promises";
     import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";

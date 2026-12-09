@@ -5,8 +5,8 @@ test.describe("Renderer Chromium sandbox", () => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
 
     const status = await page.evaluate(() => ({
-      hasBridge: typeof (window as unknown as { termina?: unknown }).termina === "object",
-      canList: typeof (window as unknown as { termina?: { projectList?: unknown } }).termina?.projectList === "function",
+      hasBridge: typeof (window as unknown as { selt?: unknown }).selt === "object",
+      canList: typeof (window as unknown as { selt?: { projectList?: unknown } }).selt?.projectList === "function",
     }));
 
     expect(status.hasBridge).toBe(true);
@@ -47,7 +47,7 @@ test.describe("Renderer Chromium sandbox", () => {
 
     const result = await page.evaluate(() => {
       const file = new File(["probe"], "sandbox-probe.txt", { type: "text/plain" });
-      return (window as unknown as { termina: { dropTerminalFiles: (id: string, files: File[]) => unknown } }).termina.dropTerminalFiles("term-1", [file]);
+      return (window as unknown as { selt: { dropTerminalFiles: (id: string, files: File[]) => unknown } }).selt.dropTerminalFiles("term-1", [file]);
     });
 
     // A synthetic File has no disk path, so the preload must fail closed

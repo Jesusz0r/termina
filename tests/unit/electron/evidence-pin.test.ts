@@ -9,7 +9,7 @@ import type { EvidenceRecord } from "../../../shared/types.ts";
 type Head = { commit: string; tree: string };
 
 async function measureWithHeads(heads: Array<Head | Error>): Promise<EvidenceRecord[]> {
-  const root = await mkdtemp(join(tmpdir(), "termina-evidence-pin-"));
+  const root = await mkdtemp(join(tmpdir(), "selt-evidence-pin-"));
   const queue = [...heads];
   try {
     await writeFile(join(root, "package.json"), JSON.stringify({ dependencies: {} }));

@@ -52,7 +52,7 @@ describe("independent session preparation", () => {
   });
 
   it("loads a native candidate manifest for its project without a source run", async () => {
-    const path = await mkdtemp(join(tmpdir(), "termina-independent-"));
+    const path = await mkdtemp(join(tmpdir(), "selt-independent-"));
     try {
       const root = await ensureBoundDirectory(join(path, "worlds"), "test worlds");
       const identity = await boundPromotionCreateDirectory({ root: root.path, rootIdentity: root, components: ["cmp-1"], parentIdentity: root, requireMissing: true });

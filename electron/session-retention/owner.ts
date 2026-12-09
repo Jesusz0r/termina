@@ -52,7 +52,7 @@ export class SessionRetentionOwner {
   private rootBindingPromise: Promise<RetainedRootBinding> | null = null;
 
   constructor(private readonly rootPath: string, options: SessionRetentionOwnerOptions = {}) {
-    if (options.testHooks && process.env.TERMINA_CORE_TEST !== "1") {
+    if (options.testHooks && process.env.SELT_CORE_TEST !== "1") {
       throw new Error("test-only session retention controls are unavailable");
     }
     this.testHooks = options.testHooks;

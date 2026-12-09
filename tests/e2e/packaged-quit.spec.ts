@@ -3,37 +3,37 @@ import { join, resolve } from "node:path";
 import { test, expect, launchOwnedElectron, closeOwnedElectron } from "./fixtures.ts";
 import { quoteShellArg } from "../../shared/terminal-control.ts";
 
-const executablePath = resolve(process.env.TERMINA_E2E_PACKAGED_EXECUTABLE
-  ?? `release/mac${process.arch === "arm64" ? "-arm64" : ""}/Termina.app/Contents/MacOS/Termina`);
+const executablePath = resolve(process.env.SELT_E2E_PACKAGED_EXECUTABLE
+  ?? `release/mac${process.arch === "arm64" ? "-arm64" : ""}/Selt.app/Contents/MacOS/Selt`);
 
-test("packaged Termina quits without a dialog and stops a live terminal and an unfinished hook", async ({ runRoot, projectRoot }) => {
+test("packaged Selt quits without a dialog and stops a live terminal and an unfinished hook", async ({ runRoot, projectRoot }) => {
   test.skip(process.platform !== "darwin" || !existsSync(executablePath), "Build the macOS app with electron-builder --mac --dir first");
   const env: Record<string, string> = {
     ...process.env,
     HOME: join(runRoot, "home"), USERPROFILE: join(runRoot, "home"),
-    TERMINA_INITIAL_CWD: projectRoot,
-    TERMINA_EVENTS_DIR: join(runRoot, "events"),
-    TERMINA_WORLDS_DIR: join(runRoot, "worlds"),
-    TERMINA_USER_DATA_DIR: join(runRoot, "user-data"),
-    TERMINA_E2E_RUN_ROOT: runRoot,
-    TERMINA_E2E_HIDDEN: "1",
+    SELT_INITIAL_CWD: projectRoot,
+    SELT_EVENTS_DIR: join(runRoot, "events"),
+    SELT_WORLDS_DIR: join(runRoot, "worlds"),
+    SELT_USER_DATA_DIR: join(runRoot, "user-data"),
+    SELT_E2E_RUN_ROOT: runRoot,
+    SELT_E2E_HIDDEN: "1",
     NODE_ENV: "test",
   };
   delete env.VITE_DEV_SERVER_URL;
   delete env.ELECTRON_RUN_AS_NODE;
-  for (const key of ["HOME", "TERMINA_EVENTS_DIR", "TERMINA_USER_DATA_DIR"]) mkdirSync(env[key]!, { recursive: true });
+  for (const key of ["HOME", "SELT_EVENTS_DIR", "SELT_USER_DATA_DIR"]) mkdirSync(env[key]!, { recursive: true });
   const app = await launchOwnedElectron(env, runRoot, { executablePath });
   try {
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
     const page = await app.firstWindow();
     await expect(page.locator("#splash")).toBeHidden();
     await expect(page.locator(".project-tab")).toHaveCount(1);
-    const shell = await page.evaluate(() => window.termina.createTerminal({ type: "shell" }));
+    const shell = await page.evaluate(() => window.selt.createTerminal({ type: "shell" }));
     expect(shell.ok).toBe(true);
     const pidFile = join(projectRoot, "packaged-shell.pid");
     // A live client must not make shutdown wait for the terminal that owns it.
-    const script = `const socket=require('node:net').connect(process.env.TERMINA_EXTERNAL_HOOK_SOCKET);socket.on('connect',()=>{socket.write('{"v":1');require('node:fs').writeFileSync(${JSON.stringify(pidFile)},String(process.pid));});setInterval(()=>{},1000);`;
-    await page.evaluate(({ id, command }) => window.termina.writeTerminal(id, command), {
+    const script = `const socket=require('node:net').connect(process.env.SELT_EXTERNAL_HOOK_SOCKET);socket.on('connect',()=>{socket.write('{"v":1');require('node:fs').writeFileSync(${JSON.stringify(pidFile)},String(process.pid));});setInterval(()=>{},1000);`;
+    await page.evaluate(({ id, command }) => window.selt.writeTerminal(id, command), {
       id: shell.id!, command: `node -e ${quoteShellArg(script)}\r`,
     });
     await expect.poll(() => existsSync(pidFile)).toBe(true);

@@ -9,7 +9,7 @@ type ActivityTab = "timeline" | "plan" | "worldlines" | "modified" | "checks";
 
 export const ACTIVITY_TABS: readonly ActivityTab[] = ["checks", "timeline", "plan", "worldlines", "modified"];
 
-const ACTIVITY_TAB_KEY = "termina.activityTab";
+const ACTIVITY_TAB_KEY = "selt.activityTab";
 
 /** Panel chrome repeats the tab name only when the tab bar is gone. */
 export function activityPanelTitleVisible(tabBarVisible: boolean): boolean {

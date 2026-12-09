@@ -95,7 +95,7 @@ describe("Worldline Runtime Flow Suite", () => {
     // Deterministic unit probes for the two R3 teardown seams. The fake candidate
     // creator still invokes the production beforeSpawn callback, while a delayed
     // ps wrapper makes the process-start identity arrive after cancellation.
-    const root = await mkdtemp(join(tmpdir(), "termina-worldline-runtime-flow-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-worldline-runtime-flow-"));
     const worldlineBundle = join(root, "worldlines.mjs");
     const sandboxBundle = join(root, "sandbox.mjs");
     await build({ entryPoints: ["electron/worldlines/index.ts"], bundle: true, platform: "node", format: "esm", target: "node22", outfile: worldlineBundle, logLevel: "silent" });

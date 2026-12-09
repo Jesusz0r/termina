@@ -8,12 +8,12 @@ import { writeVerifyPackage } from "../fixtures/verify-package.ts";
 const test = base.extend({
   projectRoot: async ({ projectRoot }, use) => {
     await writeFile(join(projectRoot, ".gitignore"), "/stages.jsonl\nnode_modules/\n");
-    await writeVerifyPackage(projectRoot, { test: "termina-verify-fixture summary-check" });
+    await writeVerifyPackage(projectRoot, { test: "selt-verify-fixture summary-check" });
     await use(projectRoot);
   },
 });
 async function activeProject(page: Page) {
-  return page.evaluate(async () => (await window.termina.projectList()).find((project) => project.active)!);
+  return page.evaluate(async () => (await window.selt.projectList()).find((project) => project.active)!);
 }
 async function openChecks(page: Page) {
   await page.locator("#activity-tab-checks").focus();
@@ -33,7 +33,7 @@ test("workspace checks are optional, keyboard accessible and exact-generation, w
   await expect(page.locator(".checks-report")).toBeHidden();
   await page.locator(".checks-details").focus(); await page.keyboard.press("Enter");
   await expect(page.locator(".checks-report")).toContainText("**Status:** NOT RUN");
-  expect(await page.evaluate(() => window.termina.getVerifyReport("term-1", 999_999))).toBeNull();
+  expect(await page.evaluate(() => window.selt.getVerifyReport("term-1", 999_999))).toBeNull();
   await expect(page.locator(".term-pane.active")).toBeVisible();
 });
 
@@ -42,13 +42,13 @@ test("same-name projects retain exact check attribution and background reads nev
   const first = await activeProject(page);
   const otherRoot = join(runRoot, "other", basename(projectRoot));
   await mkdir(otherRoot, { recursive: true });
-  await writeVerifyPackage(otherRoot, { test: "termina-verify-fixture other" });
-  await page.evaluate((root) => window.termina.projectOpenPath(root), otherRoot);
+  await writeVerifyPackage(otherRoot, { test: "selt-verify-fixture other" });
+  await page.evaluate((root) => window.selt.projectOpenPath(root), otherRoot);
   const second = await activeProject(page);
   expect(second.id).not.toBe(first.id);
   await openChecks(page);
   await expect(page.locator(".checks-context")).toContainText(second.cwd);
-  const background = await page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), first.id);
+  const background = await page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), first.id);
   expect(background?.root).toBe(first.cwd);
   expect((await activeProject(page)).id).toBe(second.id);
   await page.locator(`#project-tabs .project-tab[data-project-id="${first.id}"] .project-select`).click();
@@ -59,8 +59,8 @@ test("same-name projects retain exact check attribution and background reads nev
 test("stale checks retain historical execution and bounded output without certifying current source", async ({ page, projectRoot }, testInfo) => {
   await expect(page.locator("#splash")).toBeHidden();
   const project = await activeProject(page);
-  expect(await page.evaluate(() => window.termina.runVerify("term-1"))).toEqual({ ok: true });
-  await expect.poll(() => page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null).then((summary) => summary?.terminals[0]?.verify?.state), project.id)).toBe("pass");
+  expect(await page.evaluate(() => window.selt.runVerify("term-1"))).toEqual({ ok: true });
+  await expect.poll(() => page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null).then((summary) => summary?.terminals[0]?.verify?.state), project.id)).toBe("pass");
   await openChecks(page);
   await page.locator(".checks-details").click();
   const report = page.locator(".checks-report");

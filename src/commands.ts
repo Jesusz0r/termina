@@ -1,5 +1,5 @@
 /**
- * Renderer-side command dispatcher for Termina.
+ * Renderer-side command dispatcher for Selt.
  * Maintains registration of handlers for commands triggered by the application
  * menu, keyboard shortcuts, or UI elements.
  */

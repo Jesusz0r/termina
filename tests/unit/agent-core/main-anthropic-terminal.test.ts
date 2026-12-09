@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 /** Anthropic streams must terminate cleanly and contain complete tool JSON. */
-process.env.TERMINA_CORE_TEST = "1";
+process.env.SELT_CORE_TEST = "1";
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -27,7 +27,7 @@ describe("Agent Core Anthropic Terminal Contract", () => {
         ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", childScript],
         {
           cwd: process.cwd(),
-          env: { ...process.env, ANTHROPIC_API_KEY: "terminal-test-key", TERMINA_CORE_PROVIDER: "anthropic", TERMINA_CORE_MODEL: "claude-sonnet-4-5" },
+          env: { ...process.env, ANTHROPIC_API_KEY: "terminal-test-key", SELT_CORE_PROVIDER: "anthropic", SELT_CORE_MODEL: "claude-sonnet-4-5" },
           stdio: ["ignore", "pipe", "pipe"],
         },
       );

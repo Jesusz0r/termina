@@ -14,7 +14,7 @@ import { coreSessionFile } from "../../../agent-core/session.js";
 const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
 
 async function setupRoots(): Promise<{ root: string; worldsRoot: string; primaryRoot: string; canonicalPrimary: string }> {
-  const root = await mkdtemp(join(tmpdir(), "termina-promote-recovery-"));
+  const root = await mkdtemp(join(tmpdir(), "selt-promote-recovery-"));
   const worldsRoot = join(root, "worlds");
   const primaryRoot = join(root, "primary");
   await ensurePromotionRoots(worldsRoot, primaryRoot);

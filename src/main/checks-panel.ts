@@ -1,4 +1,4 @@
-import type { ReviewTarget, TerminaBridge, VerifyInfo } from "../../shared/types";
+import type { ReviewTarget, SeltBridge, VerifyInfo } from "../../shared/types";
 import { createCheckDetails } from "./check-details";
 
 interface CheckContext {
@@ -10,7 +10,7 @@ interface CheckContext {
 /** Contextual check inspection. Selection never executes or cancels a check. */
 export function createChecksPanel(bindings: {
   element: HTMLElement;
-  getVerifyReport: TerminaBridge["getVerifyReport"];
+  getVerifyReport: SeltBridge["getVerifyReport"];
   getContext(): CheckContext | null;
 }): { syncContext(): void; showCheck(): Promise<boolean>; focus(): void; dispose(): void } {
   const { element } = bindings;

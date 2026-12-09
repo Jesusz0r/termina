@@ -36,7 +36,7 @@ describe("issue #60 line-diff offload", () => {
   let client: any = null;
 
   beforeAll(async () => {
-    work = mkdtempSync(join(tmpdir(), "termina-issue60-linediff-"));
+    work = mkdtempSync(join(tmpdir(), "selt-issue60-linediff-"));
     const banner = {
       js: 'import { createRequire as __sessionForkRequire } from "node:module"; const require = __sessionForkRequire(import.meta.url);',
     };
@@ -170,7 +170,7 @@ describe("issue #60 prompt bounded read", () => {
   let client: any = null;
 
   beforeAll(async () => {
-    work = mkdtempSync(join(tmpdir(), "termina-issue60-prompt-"));
+    work = mkdtempSync(join(tmpdir(), "selt-issue60-prompt-"));
     const banner = {
       js: 'import { createRequire as __sessionForkRequire } from "node:module"; const require = __sessionForkRequire(import.meta.url);',
     };

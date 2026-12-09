@@ -52,7 +52,7 @@ async function runChild(opts: {
   mcp?: boolean;
   reply?: string;
 }): Promise<{ code: number | null; output: string; approvals: string[]; frameOk: boolean; result: string | null; requests: Row[]; target: string | null; mcpStarted: boolean }> {
-  const root = mkdtempSync(join(tmpdir(), "termina-subagent-perm-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-subagent-perm-"));
   const project = join(root, "project");
   const home = join(root, "home");
   const events = join(root, "events");
@@ -60,7 +60,7 @@ async function runChild(opts: {
   writeFileSync(join(project, "child-target"), "delete me\n");
   const mcpMarker = join(project, "mcp-started");
   if (opts.mcp) {
-    const config = join(home, ".termina", "agent");
+    const config = join(home, ".selt", "agent");
     mkdirSync(config, { recursive: true });
     const server = join(root, "mcp-server.mjs");
     writeFileSync(server, `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(mcpMarker)}, "started"); process.stdin.resume();`);
@@ -118,21 +118,21 @@ async function runChild(opts: {
     await import(${JSON.stringify(mainUrl)});
   `;
   const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(TERMINA_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
+  for (const key of Object.keys(env)) if (/^(SELT_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
   Object.assign(env, {
     HOME: home,
-    TERMINA_AUTH_PATH: join(home, "auth.json"),
-    TERMINA_CORE_TEST: "1",
-    TERMINA_CORE_PROVIDER: "openai",
-    TERMINA_CORE_MODEL: "gpt-5.6-sol",
+    SELT_AUTH_PATH: join(home, "auth.json"),
+    SELT_CORE_TEST: "1",
+    SELT_CORE_PROVIDER: "openai",
+    SELT_CORE_MODEL: "gpt-5.6-sol",
     OPENAI_API_KEY: "test-only",
-    TERMINA_EVENTS_DIR: events,
-    TERMINA_TERMINAL_ID: childTid,
-    TERMINA_CORE_SESSION_ID: "core-subagent-perm",
-    TERMINA_CORE_SESSION_FILE: join(events, "core-subagent-perm", "current", "session.jsonl"),
-    TERMINA_CORE_SUBAGENT_DEPTH: "1",
+    SELT_EVENTS_DIR: events,
+    SELT_TERMINAL_ID: childTid,
+    SELT_CORE_SESSION_ID: "core-subagent-perm",
+    SELT_CORE_SESSION_FILE: join(events, "core-subagent-perm", "current", "session.jsonl"),
+    SELT_CORE_SUBAGENT_DEPTH: "1",
   });
-  if (opts.approveEnv !== undefined) env.TERMINA_CORE_APPROVE = opts.approveEnv;
+  if (opts.approveEnv !== undefined) env.SELT_CORE_APPROVE = opts.approveEnv;
   const child = spawn(process.execPath, ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", script], {
     cwd: project,
     env,

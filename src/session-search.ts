@@ -94,7 +94,7 @@ export class SessionSearch {
     }
     let res;
     try {
-      res = await window.termina.searchSessions(query);
+      res = await window.selt.searchSessions(query);
     } catch (err) {
       if (seq !== this.searchSeq || (this.input?.value ?? "") !== query) return;
       this.rows = [];

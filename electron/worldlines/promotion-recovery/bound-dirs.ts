@@ -18,7 +18,7 @@ const { lstatSync } = diskFsSync;
 const { lstat: lstatPath, realpath } = diskFs;
 
 
-const PROMOTION_ROOT_PROVENANCE_PREFIX = ".termina-promotion-root-";
+const PROMOTION_ROOT_PROVENANCE_PREFIX = ".selt-promotion-root-";
 
 
 /** Rebind every retained comparison root after a native core restart. */

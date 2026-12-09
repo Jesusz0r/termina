@@ -82,7 +82,7 @@ export class ExplorerFilter {
     let matches: string[] = [];
     let truncatedNote: string | null = null;
     try {
-      const res = await window.termina.searchFiles(query, "filter");
+      const res = await window.selt.searchFiles(query, "filter");
       matches = res.entries.map((entry) => entry.relPath);
       if (res.truncated) truncatedNote = `${matches.length}+ matches (refine to narrow)`;
     } catch {

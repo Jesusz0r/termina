@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 import { accessSync, constants, existsSync, realpathSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 
-const SHELL_PATH_MARKER = "__TERMINA_PATH__";
+const SHELL_PATH_MARKER = "__SELT_PATH__";
 
 /** Absolute PATH entries from a login shell. Relative and empty entries are dropped. */
 export function shellPathEntries(output: string): string[] {
@@ -47,7 +47,7 @@ function readLoginShellPath(): Promise<string[]> {
       clearTimeout(timer);
       resolve(dirs);
     };
-    const child = spawn(shell, ["-lic", "printf '%s%s' __TERMINA_PATH__ \"$PATH\""], {
+    const child = spawn(shell, ["-lic", "printf '%s%s' __SELT_PATH__ \"$PATH\""], {
       stdio: ["ignore", "pipe", "ignore"],
     });
     let stdout = "";

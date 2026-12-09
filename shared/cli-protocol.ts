@@ -1,5 +1,5 @@
 /**
- * Wire contract between the `termina` CLI client and the app's local control
+ * Wire contract between the `selt` CLI client and the app's local control
  * server. Pure TypeScript: no Electron, no filesystem, no socket I/O.
  */
 import { isAbsolute, resolve, sep } from "node:path";

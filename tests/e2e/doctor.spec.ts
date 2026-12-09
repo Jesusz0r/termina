@@ -20,7 +20,7 @@ const test = base.extend({
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "SKILL.md"), `---\nname: skill-${index}-${"x".repeat(900)}\n---\nPRIVATE_SKILL_BODY`);
     }
-    const configDir = join(runRoot, "home", ".termina", "agent");
+    const configDir = join(runRoot, "home", ".selt", "agent");
     mkdirSync(configDir, { recursive: true });
     writeFileSync(join(configDir, "mcp.json"), JSON.stringify({ mcpServers: {
       fixture: { type: "http", url: `http://127.0.0.1:${port}/mcp?token=PRIVATE_URL`,
@@ -52,8 +52,8 @@ test.beforeAll(async () => {
     });
   });
   for (const [key, value] of Object.entries({
-    TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol",
-    TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`, OPENAI_API_KEY: "PRIVATE_PROVIDER_KEY", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
+    SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol",
+    SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`, OPENAI_API_KEY: "PRIVATE_PROVIDER_KEY", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
   })) { previous.set(key, process.env[key]); process.env[key] = value; }
 });
 
@@ -70,19 +70,19 @@ test.afterAll(async () => {
 
 test("/doctor reports frozen loader facts and safe MCP codes without a model turn", async ({ page, projectRoot, runRoot }) => {
   await expect(page.locator("#splash")).toBeHidden();
-  const owner = (await page.evaluate(() => window.termina.getInstances())).find(instance => instance.type === "agent")!;
+  const owner = (await page.evaluate(() => window.selt.getInstances())).find(instance => instance.type === "agent")!;
   const sidecar = join(runRoot, "events", `${owner.id}.jsonl`);
   const records = () => existsSync(sidecar) ? readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord).filter(record => record !== null) : [];
   await expect.poll(() => records().some(record => record.t === "session_ready")).toBe(true);
   const commandOutput = (command: string, marker: string) => page.evaluate(({ id, command, marker }) => new Promise<string>((resolve, reject) => {
     let output = "";
-    const stop = window.termina.onPtyData(event => {
+    const stop = window.selt.onPtyData(event => {
       if (event.id !== id) return;
       output = (output + event.data).slice(-64_000);
       if (output.includes(marker)) { clearTimeout(timer); stop(); resolve(output); }
     });
     const timer = setTimeout(() => { stop(); reject(new Error(`missing command output: ${marker}\n${output}`)); }, 15_000);
-    window.termina.writeTerminal(id, `${command}\r`).catch(error => { clearTimeout(timer); stop(); reject(error); });
+    window.selt.writeTerminal(id, `${command}\r`).catch(error => { clearTimeout(timer); stop(); reject(error); });
   }), { id: owner.id, command, marker });
 
   expect(await commandOutput("/help", "/doctor")).toContain("report instruction, skill, and MCP loading");

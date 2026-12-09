@@ -27,12 +27,12 @@ describe("CI coverage selection", () => {
   });
 
   it("checks both sides of renames and writes a safe GitHub output", () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-ci-scope-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-ci-scope-"));
     roots.push(root);
     const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
     git("init", "-q");
-    git("config", "user.name", "termina");
-    git("config", "user.email", "dev@termina.local");
+    git("config", "user.name", "selt");
+    git("config", "user.email", "dev@selt.local");
     writeFileSync(join(root, "runtime.ts"), "export const value = 1;\n");
     git("add", ".");
     git("commit", "-qm", "initial");
@@ -51,7 +51,7 @@ describe("CI coverage selection", () => {
   });
 
   it("uses full coverage when the base cannot be established", () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-ci-scope-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-ci-scope-"));
     roots.push(root);
     const event = join(root, "event.json");
     const output = join(root, "output");

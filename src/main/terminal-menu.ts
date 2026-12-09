@@ -62,7 +62,7 @@ export function createTerminalMenu(bindings: TerminalMenuBindings): {
   async function getAvailableShells(): Promise<{ name: string; path: string }[]> {
     if (shellsCache) return shellsCache;
     if (!shellsPromise) {
-      shellsPromise = window.termina.getShells();
+      shellsPromise = window.selt.getShells();
     }
     try {
       shellsCache = await shellsPromise;
@@ -131,7 +131,7 @@ export function createTerminalMenu(bindings: TerminalMenuBindings): {
       items.push({ row, run });
     };
 
-    addItem("Agent", "Termina's in-house coding agent", () => { void createAgent(); });
+    addItem("Agent", "Selt's in-house coding agent", () => { void createAgent(); });
     for (const item of EXTERNAL_MENU) {
       addItem(item.label, item.desc, () => { void create(() => bindings.onOpenCli(item.cli)); });
     }

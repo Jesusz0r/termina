@@ -13,7 +13,7 @@ vi.mock("node:child_process", async (importOriginal) => {
 const roots: string[] = [];
 
 async function fixture(content = "stable context", mode = 0o600) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "termina-bound-owned-write-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "selt-bound-owned-write-")));
   roots.push(root);
   const path = join(root, "context.md");
   await writeFile(path, content, { mode });

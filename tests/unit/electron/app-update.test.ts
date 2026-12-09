@@ -38,7 +38,7 @@ describe("App Update Menu Contract", () => {
       version: "0.1.27",
     };
     expect(updateMenuCopy(availableState)).toEqual({
-      label: "Downloading Termina 0.1.27…",
+      label: "Downloading Selt 0.1.27…",
       enabled: false,
       kind: "none",
     });
@@ -50,7 +50,7 @@ describe("App Update Menu Contract", () => {
       percent: 45,
     };
     expect(updateMenuCopy(downloadingState)).toEqual({
-      label: "Downloading Termina 0.1.27 (45%)…",
+      label: "Downloading Selt 0.1.27 (45%)…",
       enabled: false,
       kind: "none",
     });
@@ -63,7 +63,7 @@ describe("App Update Menu Contract", () => {
       version: "0.1.27",
     };
     expect(updateMenuCopy(readyState)).toEqual({
-      label: "Restart and Install Update (Termina 0.1.27)…",
+      label: "Restart and Install Update (Selt 0.1.27)…",
       enabled: true,
       kind: "install",
     });

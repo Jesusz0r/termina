@@ -169,7 +169,7 @@ describe("suggestCommitMessage", () => {
         expect(cmd).toBe(process.execPath);
         expect(args).toEqual(["/tmp/agent-core.mjs", "--complete"]);
         expect(options.env.ELECTRON_RUN_AS_NODE).toBe("1");
-        expect(options.env.TERMINA_CORE_MODEL).toBe("anthropic/claude-test");
+        expect(options.env.SELT_CORE_MODEL).toBe("anthropic/claude-test");
         setImmediate(() => {
           child.stdout.emit("data", Buffer.from("noise\n"));
           child.stdout.emit("data", Buffer.from(`${JSON.stringify({ ok: true, text: '{"subject":"feat: done","body":"why"}' })}\n`));
@@ -185,13 +185,13 @@ describe("suggestCommitMessage", () => {
     expect(sent.prompt).toContain("@@");
   });
 
-  it("omits TERMINA_CORE_MODEL for an unqualified model", async () => {
+  it("omits SELT_CORE_MODEL for an unqualified model", async () => {
     const child = new FakeChild();
     const result = suggestCommitMessage({
       ...spawnOptions(),
       model: "claude-test",
       launch: (_cmd, _args, options) => {
-        expect(options.env.TERMINA_CORE_MODEL).toBeUndefined();
+        expect(options.env.SELT_CORE_MODEL).toBeUndefined();
         setImmediate(() => {
           child.stdout.emit("data", Buffer.from(`${JSON.stringify({ ok: true, text: "chore: x" })}\n`));
           child.emit("close", 0, null);

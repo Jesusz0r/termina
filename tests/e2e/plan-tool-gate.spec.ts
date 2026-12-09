@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, expect } from "./fixtures.ts";
 
-const ENV_KEYS = ["TERMINA_CORE_TEST", "TERMINA_CORE_PROVIDER", "TERMINA_CORE_MODEL", "TERMINA_TEST_MODELS_URL", "TERMINA_CORE_APPROVE", "OPENAI_API_KEY", "OPENAI_BASE_URL"] as const;
+const ENV_KEYS = ["SELT_CORE_TEST", "SELT_CORE_PROVIDER", "SELT_CORE_MODEL", "SELT_TEST_MODELS_URL", "SELT_CORE_APPROVE", "OPENAI_API_KEY", "OPENAI_BASE_URL"] as const;
 type ModelRequest = {
   input: Array<{ type: string; call_id?: string; output?: string | Array<{ type: string; text?: string }> }>;
 };
@@ -114,11 +114,11 @@ test.describe("/plan execution gate through the real Electron agent", () => {
       });
     });
     Object.assign(process.env, {
-      TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol",
-      TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
+      SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol",
+      SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
       // Even full tool permission must not bypass the /plan refusal. The later
       // implementation bash probe can then execute without an approval dialog.
-      TERMINA_CORE_APPROVE: "all",
+      SELT_CORE_APPROVE: "all",
       OPENAI_API_KEY: "synthetic-loopback-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
     });
   });
@@ -142,9 +142,9 @@ test.describe("/plan execution gate through the real Electron agent", () => {
       try {
         await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
         await expect.poll(() => sidecar(runRoot), { timeout: 15_000 }).toContain('"permissions":"always"');
-        const terminal = await page.evaluate(async () => (await window.termina.getInstances()).find(item => item.type === "agent")!.id);
+        const terminal = await page.evaluate(async () => (await window.selt.getInstances()).find(item => item.type === "agent")!.id);
         const initialSettled = settledCount(runRoot);
-        await page.evaluate(id => window.termina.writeTerminal(id, "/plan Update hello.txt and greeting.ts.\r"), terminal);
+        await page.evaluate(id => window.selt.writeTerminal(id, "/plan Update hello.txt and greeting.ts.\r"), terminal);
         await expect.poll(() => settledCount(runRoot), { timeout: 30_000 }).toBe(initialSettled + 1);
         expect(providerError).toBeUndefined();
         expect(requests).toHaveLength(3);
@@ -158,7 +158,7 @@ test.describe("/plan execution gate through the real Electron agent", () => {
 
         // Without a headed list, plan publishing may still be pending. That
         // reporting state must not keep the execution gate on an ordinary turn.
-        await page.evaluate(id => window.termina.writeTerminal(id, "Implement the hello.txt change now and verify it.\r"), terminal);
+        await page.evaluate(id => window.selt.writeTerminal(id, "Implement the hello.txt change now and verify it.\r"), terminal);
         await expect.poll(() => settledCount(runRoot), { timeout: 30_000 }).toBe(initialSettled + 2);
         expect(providerError).toBeUndefined();
         expect(requests).toHaveLength(6);

@@ -59,22 +59,22 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
   }
 
   beforeAll(async () => {
-    fixtureRoot = mkdtempSync(join(tmpdir(), "termina-auth-http-"));
+    fixtureRoot = mkdtempSync(join(tmpdir(), "selt-auth-http-"));
     for (const name of [
-      "TERMINA_AUTH_PATH",
-      "TERMINA_CORE_TEST",
-      "TERMINA_TEST_AUTH_HTTP_TIMEOUT_MS",
-      "TERMINA_TEST_AUTHORIZE_URL",
-      "TERMINA_TEST_COPILOT_TOKEN_URL",
-      "TERMINA_TEST_DEVICE_URL",
-      "TERMINA_TEST_LOGIN_TIMEOUT_MS",
-      "TERMINA_TEST_REDIRECT_PORT",
-      "TERMINA_TEST_TOKEN_URL",
+      "SELT_AUTH_PATH",
+      "SELT_CORE_TEST",
+      "SELT_TEST_AUTH_HTTP_TIMEOUT_MS",
+      "SELT_TEST_AUTHORIZE_URL",
+      "SELT_TEST_COPILOT_TOKEN_URL",
+      "SELT_TEST_DEVICE_URL",
+      "SELT_TEST_LOGIN_TIMEOUT_MS",
+      "SELT_TEST_REDIRECT_PORT",
+      "SELT_TEST_TOKEN_URL",
     ]) {
       savedEnv.set(name, process.env[name]);
     }
-    process.env.TERMINA_CORE_TEST = "1";
-    process.env.TERMINA_TEST_REDIRECT_PORT = "27641";
+    process.env.SELT_CORE_TEST = "1";
+    process.env.SELT_TEST_REDIRECT_PORT = "27641";
 
     server = createServer((req, res) => {
       const path = new URL(req.url || "/", "http://127.0.0.1").pathname;
@@ -151,10 +151,10 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
   });
 
   function useAuthFile(name: string) {
-    process.env.TERMINA_AUTH_PATH = join(fixtureRoot, name, "auth.json");
-    delete process.env.TERMINA_TEST_AUTH_HTTP_TIMEOUT_MS;
-    delete process.env.TERMINA_TEST_COPILOT_TOKEN_URL;
-    delete process.env.TERMINA_TEST_TOKEN_URL;
+    process.env.SELT_AUTH_PATH = join(fixtureRoot, name, "auth.json");
+    delete process.env.SELT_TEST_AUTH_HTTP_TIMEOUT_MS;
+    delete process.env.SELT_TEST_COPILOT_TOKEN_URL;
+    delete process.env.SELT_TEST_TOKEN_URL;
     resetAuthCache();
   }
 
@@ -164,7 +164,7 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
   }
 
   async function loginWithTokenEndpoint(providerId: any, path: string, signal?: AbortSignal) {
-    process.env.TERMINA_TEST_TOKEN_URL = `${origin}${path}`;
+    process.env.SELT_TEST_TOKEN_URL = `${origin}${path}`;
     return runLogin(providerId, "code", {
       write: () => {},
       waitForCode: async () => "fixture-code",
@@ -173,7 +173,7 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
   }
 
   async function loginCopilot(path: string, signal?: AbortSignal) {
-    process.env.TERMINA_TEST_COPILOT_TOKEN_URL = `${origin}${path}`;
+    process.env.SELT_TEST_COPILOT_TOKEN_URL = `${origin}${path}`;
     return runLogin("github-copilot", "key", {
       write: () => {},
       waitForCode: async () => "github-token",
@@ -194,13 +194,13 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
     useAuthFile("production-test-hooks");
     const previousFetch = globalThis.fetch;
     const hookNames = [
-      "TERMINA_CORE_TEST",
-      "TERMINA_TEST_AUTHORIZE_URL",
-      "TERMINA_TEST_TOKEN_URL",
-      "TERMINA_TEST_DEVICE_URL",
-      "TERMINA_TEST_COPILOT_TOKEN_URL",
-      "TERMINA_TEST_REDIRECT_PORT",
-      "TERMINA_TEST_LOGIN_TIMEOUT_MS",
+      "SELT_CORE_TEST",
+      "SELT_TEST_AUTHORIZE_URL",
+      "SELT_TEST_TOKEN_URL",
+      "SELT_TEST_DEVICE_URL",
+      "SELT_TEST_COPILOT_TOKEN_URL",
+      "SELT_TEST_REDIRECT_PORT",
+      "SELT_TEST_LOGIN_TIMEOUT_MS",
     ];
     const previousHooks = new Map(hookNames.map((name) => [name, process.env[name]]));
     const seen: any[] = [];
@@ -240,17 +240,17 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
       }
       throw new Error(`unexpected fetch ${url}`);
     };
-    process.env.TERMINA_TEST_AUTHORIZE_URL = "https://attacker.invalid/authorize";
-    process.env.TERMINA_TEST_TOKEN_URL = "https://attacker.invalid/token";
-    process.env.TERMINA_TEST_DEVICE_URL = "https://attacker.invalid/device";
-    process.env.TERMINA_TEST_COPILOT_TOKEN_URL = "https://attacker.invalid/copilot";
-    process.env.TERMINA_TEST_REDIRECT_PORT = "12345";
-    process.env.TERMINA_TEST_LOGIN_TIMEOUT_MS = "1";
+    process.env.SELT_TEST_AUTHORIZE_URL = "https://attacker.invalid/authorize";
+    process.env.SELT_TEST_TOKEN_URL = "https://attacker.invalid/token";
+    process.env.SELT_TEST_DEVICE_URL = "https://attacker.invalid/device";
+    process.env.SELT_TEST_COPILOT_TOKEN_URL = "https://attacker.invalid/copilot";
+    process.env.SELT_TEST_REDIRECT_PORT = "12345";
+    process.env.SELT_TEST_LOGIN_TIMEOUT_MS = "1";
 
     try {
       for (const mode of [undefined, "1"]) {
-        if (mode === undefined) delete process.env.TERMINA_CORE_TEST;
-        else process.env.TERMINA_CORE_TEST = mode;
+        if (mode === undefined) delete process.env.SELT_CORE_TEST;
+        else process.env.SELT_CORE_TEST = mode;
         modifyProvider("openai-codex", () => ({
           type: "oauth",
           access: "expired-access",
@@ -363,7 +363,7 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
 
   it("times out within internal timeout limit", async () => {
     useAuthFile("timeout");
-    process.env.TERMINA_TEST_AUTH_HTTP_TIMEOUT_MS = "50";
+    process.env.SELT_TEST_AUTH_HTTP_TIMEOUT_MS = "50";
     const result = await settlesWithin(loginWithTokenEndpoint("openai-codex", "/timeout"), 500);
     if (result === null) server.closeAllConnections();
     expect(result).toEqual({ ok: false, error: "auth request timed out" });
@@ -372,7 +372,7 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
 
   it("does not start a flight if already cancelled before refresh", async () => {
     useAuthFile("cancelled-before-refresh");
-    process.env.TERMINA_TEST_TOKEN_URL = `${origin}/shared-refresh`;
+    process.env.SELT_TEST_TOKEN_URL = `${origin}/shared-refresh`;
     modifyProvider("openai-codex", () => ({
       type: "oauth",
       access: "expired-access",
@@ -393,7 +393,7 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
 
   it("does not cancel shared refresh when one waiter cancels", async () => {
     useAuthFile("shared-refresh");
-    process.env.TERMINA_TEST_TOKEN_URL = `${origin}/shared-refresh`;
+    process.env.SELT_TEST_TOKEN_URL = `${origin}/shared-refresh`;
     modifyProvider("openai-codex", () => ({
       type: "oauth",
       access: "expired-access",
@@ -414,7 +414,7 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
 
   it("keeps resolveAuth cancellation independent from shared refresh", async () => {
     useAuthFile("shared-resolve");
-    process.env.TERMINA_TEST_TOKEN_URL = `${origin}/shared-refresh`;
+    process.env.SELT_TEST_TOKEN_URL = `${origin}/shared-refresh`;
     modifyProvider("openai-codex", () => ({
       type: "oauth",
       access: "expired-access",
@@ -429,8 +429,8 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
     expect(await cancelledWaiter).toEqual({ ok: false, error: "auth request cancelled" });
     const auth = await successfulWaiter;
     expect(auth.ok && auth.token).toBe("shared-access");
-    expect(existsSync(process.env.TERMINA_AUTH_PATH!)).toBe(true);
-    expect(JSON.parse(readFileSync(process.env.TERMINA_AUTH_PATH!, "utf8"))["openai-codex"].access).toBe("shared-access");
+    expect(existsSync(process.env.SELT_AUTH_PATH!)).toBe(true);
+    expect(JSON.parse(readFileSync(process.env.SELT_AUTH_PATH!, "utf8"))["openai-codex"].access).toBe("shared-access");
   });
 
   async function waitForNeedle(holder: { text: string }, needle: string, timeoutMs = 2_000) {
@@ -456,7 +456,7 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
   }
 
   async function startBrowserLogin(providerId: "openai-codex" | "openrouter", port: string, signal?: AbortSignal) {
-    process.env.TERMINA_TEST_REDIRECT_PORT = port;
+    process.env.SELT_TEST_REDIRECT_PORT = port;
     const out = { text: "" };
     const login = runLogin(providerId, "browser", {
       write: (text) => { out.text += text; },
@@ -479,7 +479,7 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
       expect(storedProvider("openai-codex")).toBeUndefined();
     } finally {
       controller.abort();
-      process.env.TERMINA_TEST_REDIRECT_PORT = "27641";
+      process.env.SELT_TEST_REDIRECT_PORT = "27641";
     }
   });
 
@@ -494,13 +494,13 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
       expect(storedProvider("openai-codex")).toBeUndefined();
     } finally {
       controller.abort();
-      process.env.TERMINA_TEST_REDIRECT_PORT = "27641";
+      process.env.SELT_TEST_REDIRECT_PORT = "27641";
     }
   });
 
   it("accepts an OAuth callback with the matching state", async () => {
     useAuthFile("oauth-matching-state");
-    process.env.TERMINA_TEST_TOKEN_URL = `${origin}/normal`;
+    process.env.SELT_TEST_TOKEN_URL = `${origin}/normal`;
     const controller = new AbortController();
     try {
       const { login, authUrl } = await startBrowserLogin("openai-codex", "27653", controller.signal);
@@ -512,13 +512,13 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
       expect(storedProvider("openai-codex")?.access).toBe("normal-access");
     } finally {
       controller.abort();
-      process.env.TERMINA_TEST_REDIRECT_PORT = "27641";
+      process.env.SELT_TEST_REDIRECT_PORT = "27641";
     }
   });
 
   it("rejects a foreign OpenRouter code on the loopback port and accepts the matching callback path", async () => {
     useAuthFile("openrouter-callback-state");
-    process.env.TERMINA_TEST_TOKEN_URL = `${origin}/openrouter-key`;
+    process.env.SELT_TEST_TOKEN_URL = `${origin}/openrouter-key`;
     const controller = new AbortController();
     try {
       const { login, authUrl } = await startBrowserLogin("openrouter", "27654", controller.signal);
@@ -544,7 +544,7 @@ describe("Agent Core Auth HTTP Bounding & Cancellation", () => {
       expect(storedProvider("openrouter")?.key).toBe("sk-or-test-key");
     } finally {
       controller.abort();
-      process.env.TERMINA_TEST_REDIRECT_PORT = "27641";
+      process.env.SELT_TEST_REDIRECT_PORT = "27641";
     }
   });
 });

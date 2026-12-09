@@ -17,16 +17,16 @@ function signalExitCode(signal) {
 }
 
 function gateTimeout() {
-  const raw = process.env.TERMINA_SANDBOX_GATE_TIMEOUT_MS ?? String(DEFAULT_TIMEOUT_MS);
+  const raw = process.env.SELT_SANDBOX_GATE_TIMEOUT_MS ?? String(DEFAULT_TIMEOUT_MS);
   const timeout = Number(raw);
   if (!/^\d+$/.test(raw) || !Number.isSafeInteger(timeout) || timeout < 1) {
-    throw new Error("TERMINA_SANDBOX_GATE_TIMEOUT_MS must be a positive integer");
+    throw new Error("SELT_SANDBOX_GATE_TIMEOUT_MS must be a positive integer");
   }
   return timeout;
 }
 
 function childTarget() {
-  const testChild = process.env.NODE_ENV === "test" ? process.env.TERMINA_SANDBOX_GATE_TEST_CHILD : undefined;
+  const testChild = process.env.NODE_ENV === "test" ? process.env.SELT_SANDBOX_GATE_TEST_CHILD : undefined;
   return resolve(testChild || "scripts/sandbox-security-test.ts");
 }
 
@@ -65,8 +65,8 @@ export async function runSandboxGate({ captureOutput = false } = {}) {
       cwd: process.cwd(),
       env: {
         ...process.env,
-        TERMINA_SANDBOX_REQUIRE_LIVE: "1",
-        TERMINA_SANDBOX_GATE_WRAPPED: "1",
+        SELT_SANDBOX_REQUIRE_LIVE: "1",
+        SELT_SANDBOX_GATE_WRAPPED: "1",
       },
       stdio: captureOutput ? ["ignore", "pipe", "pipe"] : ["ignore", "inherit", "inherit"],
       detached: grouped,

@@ -78,14 +78,14 @@ describe("external CLI hook facts", () => {
 
 describe("external CLI hook install", () => {
   it("adds Claude settings for one launch and a Grok file beside other hooks", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "termina-cli-"));
+    const dir = await mkdtemp(join(tmpdir(), "selt-cli-"));
     await writeFile(join(dir, "settings.json"), JSON.stringify({ theme: "dark", model: "opus" }));
-    await installClaudeSettings(dir, "TERMINA_EXTERNAL_CLI=claude /opt/node /opt/hook.mjs");
+    await installClaudeSettings(dir, "SELT_EXTERNAL_CLI=claude /opt/node /opt/hook.mjs");
     expect(claudeLaunchArgs()).toEqual([]);
     const claude = JSON.parse(await readFile(join(dir, "settings.json"), "utf8")) as { theme: string; model: string; hooks: { Stop: unknown } };
     expect(claude.theme).toBe("dark");
     expect(claude.model).toBe("opus");
-    expect(JSON.stringify(claude.hooks)).toContain("TERMINA_EXTERNAL_CLI=claude");
+    expect(JSON.stringify(claude.hooks)).toContain("SELT_EXTERNAL_CLI=claude");
     const grok = join(dir, "grok");
     await writeFile(join(grok, "hooks", "mine.json"), "{}\n").catch(async () => {
       const { mkdir } = await import("node:fs/promises");
@@ -94,15 +94,15 @@ describe("external CLI hook install", () => {
     });
     await installGrokHooks(grok, "/opt/node /opt/hook.mjs");
     expect(await readFile(join(grok, "hooks", "mine.json"), "utf8")).toBe("{}\n");
-    expect(await readFile(join(grok, "hooks", "termina.json"), "utf8")).toContain("PostToolUse");
+    expect(await readFile(join(grok, "hooks", "selt.json"), "utf8")).toContain("PostToolUse");
   });
 
   it("points Muse at a managed file without replacing another managed path", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "termina-muse-"));
+    const dir = await mkdtemp(join(tmpdir(), "selt-muse-"));
     await installMuseHooks(dir, "/opt/node /opt/hook.mjs");
     const created = JSON.parse(await readFile(join(dir, "settings.json"), "utf8")) as { schema_version: number; managed_hooks_path: string };
     expect(created.schema_version).toBe(1);
-    expect(created.managed_hooks_path).toBe(join(dir, "termina-hooks.json"));
+    expect(created.managed_hooks_path).toBe(join(dir, "selt-hooks.json"));
     await writeFile(join(dir, "settings.json"), JSON.stringify({ schema_version: 1, theme: "dark", managed_hooks_path: "/other/hooks.json" }));
     await installMuseHooks(dir, "/opt/node /opt/hook.mjs");
     const kept = JSON.parse(await readFile(join(dir, "settings.json"), "utf8")) as { theme: string; managed_hooks_path: string; hooks: { Stop: unknown } };
@@ -110,25 +110,25 @@ describe("external CLI hook install", () => {
     expect(kept.managed_hooks_path).toBe("/other/hooks.json");
     expect(JSON.stringify(kept.hooks)).toContain("/opt/node /opt/hook.mjs");
     await writeFile(join(dir, "settings.json"), "{");
-    const managedBefore = await readFile(join(dir, "termina-hooks.json"), "utf8");
+    const managedBefore = await readFile(join(dir, "selt-hooks.json"), "utf8");
     await expect(installMuseHooks(dir, "/opt/node /opt/hook.mjs")).rejects.toThrow();
     expect(await readFile(join(dir, "settings.json"), "utf8")).toBe("{");
-    expect(await readFile(join(dir, "termina-hooks.json"), "utf8")).toBe(managedBefore);
+    expect(await readFile(join(dir, "selt-hooks.json"), "utf8")).toBe(managedBefore);
   });
 
   it("adds Antigravity hooks beside other hook names and refuses invalid JSON", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "termina-agy-"));
+    const dir = await mkdtemp(join(tmpdir(), "selt-agy-"));
     await mkdir(join(dir, "config"), { recursive: true });
     await writeFile(join(dir, "config", "hooks.json"), JSON.stringify({ "safety-gate": { enabled: false } }));
     await installAgyHooks(dir, "/opt/node /opt/external-hook.mjs");
     const hooks = JSON.parse(await readFile(join(dir, "config", "hooks.json"), "utf8")) as {
       "safety-gate": { enabled: boolean };
-      "termina-observe": { PreToolUse: Array<{ matcher: string; hooks: Array<{ command: string; timeout: number }> }> };
+      "selt-observe": { PreToolUse: Array<{ matcher: string; hooks: Array<{ command: string; timeout: number }> }> };
     };
     expect(hooks["safety-gate"].enabled).toBe(false);
-    expect(hooks["termina-observe"].PreToolUse[0]?.matcher).toBe("*");
-    expect(hooks["termina-observe"].PreToolUse[0]?.hooks[0]?.command).toContain("TERMINA_HOOK_EVENT=PreToolUse");
-    expect(hooks["termina-observe"].PreToolUse[0]?.hooks[0]?.timeout).toBe(5);
+    expect(hooks["selt-observe"].PreToolUse[0]?.matcher).toBe("*");
+    expect(hooks["selt-observe"].PreToolUse[0]?.hooks[0]?.command).toContain("SELT_HOOK_EVENT=PreToolUse");
+    expect(hooks["selt-observe"].PreToolUse[0]?.hooks[0]?.timeout).toBe(5);
     await writeFile(join(dir, "config", "hooks.json"), "{");
     await expect(installAgyHooks(dir, "/opt/node /opt/external-hook.mjs")).rejects.toThrow();
     expect(await readFile(join(dir, "config", "hooks.json"), "utf8")).toBe("{");
@@ -138,7 +138,7 @@ describe("external CLI hook install", () => {
   });
 
   it("names Codex, Claude, Grok, Gemini, and Muse in the hook command", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "termina-cli-name-"));
+    const dir = await mkdtemp(join(tmpdir(), "selt-cli-name-"));
     const roots = { userData: dir, home: dir, env: {} };
     const command = "/opt/node /opt/external-hook.mjs";
     await prepareExternalCli("codex", command, roots);
@@ -148,14 +148,14 @@ describe("external CLI hook install", () => {
     await prepareExternalCli("muse", command, roots);
     const codex = await readFile(join(dir, ".codex", "hooks.json"), "utf8");
     const claude = await readFile(join(dir, ".claude", "settings.json"), "utf8");
-    const grok = await readFile(join(dir, ".grok", "hooks", "termina.json"), "utf8");
+    const grok = await readFile(join(dir, ".grok", "hooks", "selt.json"), "utf8");
     const gemini = await readFile(join(dir, ".gemini", "config", "hooks.json"), "utf8");
-    const muse = await readFile(join(dir, ".config", "muse", "termina-hooks.json"), "utf8");
-    expect(codex).toContain("TERMINA_EXTERNAL_CLI=codex");
-    expect(claude).toContain("TERMINA_EXTERNAL_CLI=claude");
-    expect(grok).toContain("TERMINA_EXTERNAL_CLI=grok");
-    expect(gemini).toContain("TERMINA_EXTERNAL_CLI=gemini");
-    expect(gemini).toContain("TERMINA_HOOK_EVENT=Stop");
-    expect(muse).toContain("TERMINA_EXTERNAL_CLI=muse");
+    const muse = await readFile(join(dir, ".config", "muse", "selt-hooks.json"), "utf8");
+    expect(codex).toContain("SELT_EXTERNAL_CLI=codex");
+    expect(claude).toContain("SELT_EXTERNAL_CLI=claude");
+    expect(grok).toContain("SELT_EXTERNAL_CLI=grok");
+    expect(gemini).toContain("SELT_EXTERNAL_CLI=gemini");
+    expect(gemini).toContain("SELT_HOOK_EVENT=Stop");
+    expect(muse).toContain("SELT_EXTERNAL_CLI=muse");
   });
 });

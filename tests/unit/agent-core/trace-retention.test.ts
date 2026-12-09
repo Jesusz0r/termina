@@ -8,7 +8,7 @@ import { validateV2Relationships } from "./trace-links.ts";
 
 const roots: string[] = [];
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "termina-retention-reader-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-retention-reader-"));
   roots.push(root);
   return root;
 }

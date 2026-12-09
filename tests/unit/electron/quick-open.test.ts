@@ -117,7 +117,7 @@ describe("quick-open rankProjectPaths tight hits", () => {
 describe("quick-open searchProjectFiles", () => {
   let root: string;
   beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), "termina-quickopen-"));
+    root = await mkdtemp(join(tmpdir(), "selt-quickopen-"));
     await writeFile(join(root, "main.ts"), "x");
     await mkdir(join(root, "src"), { recursive: true });
     await writeFile(join(root, "src", "editor.ts"), "x");
@@ -159,7 +159,7 @@ describe("quick-open searchProjectFiles", () => {
 describe("quick-open listProjectSnapshot", () => {
   let root: string;
   beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), "termina-snapshot-"));
+    root = await mkdtemp(join(tmpdir(), "selt-snapshot-"));
     await writeFile(join(root, "main.ts"), "x");
     await mkdir(join(root, "src"), { recursive: true });
     await writeFile(join(root, "src", "editor.ts"), "x");

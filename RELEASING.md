@@ -1,4 +1,4 @@
-# Releasing Termina
+# Releasing Selt
 
 This runbook covers the whole release path: the signing certificates,
 the CI secrets, the release steps, and the failures we hit so the next
@@ -18,7 +18,7 @@ git push origin v0.1.2
 
 GitHub Actions builds macOS arm64 and Linux x64 bundles, signs and
 notarizes the macOS ones, and publishes everything to the release plus
-the raw `termina-core-<platform>-<arch>` binaries.
+the raw `selt-core-<platform>-<arch>` binaries.
 
 Verify with:
 
@@ -52,7 +52,7 @@ from the keychain.
 
 ### The CI secrets
 
-Repo secrets (https://github.com/Jesusz0r/termina/settings/secrets/actions):
+Repo secrets (https://github.com/Jesusz0r/selt/settings/secrets/actions):
 
 | Secret | Value |
 |---|---|
@@ -69,7 +69,7 @@ The `.p12` option is greyed out when the selected item has no paired
 private key. Add the secret without showing the value:
 
 ```bash
-base64 -i ~/Desktop/termina-dev-id.p12 | gh secret set CSC_LINK
+base64 -i ~/Desktop/selt-dev-id.p12 | gh secret set CSC_LINK
 gh secret set CSC_KEY_PASSWORD   # hidden prompt
 ```
 
@@ -101,7 +101,7 @@ them the builds stay unsigned.
    notary reports every unsigned nested binary ("not signed with a valid
    Developer ID certificate"). electron-builder signs the app, but
    `resources/` files are copied in as-is — if the error ever returns
-   for `resources/node` or `resources/termina-core`, ad-hoc sign them
+   for `resources/node` or `resources/selt-core`, ad-hoc sign them
    (`codesign -s -`) in `scripts/prepare-resources.ts`.
 4. **The Apple Distribution cert trap.** The notary rejects it for real
    binaries while a shell-script-only test app passes — do not trust a

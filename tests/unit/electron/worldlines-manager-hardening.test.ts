@@ -53,7 +53,7 @@ describe("manager hardening (issue #202)", () => {
   });
 
   it("(e) a budget-exhausted creator fails inside the gate and releases it", async () => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), "termina-budget-gate-")));
+    const root = await realpath(await mkdtemp(join(tmpdir(), "selt-budget-gate-")));
     const worldsRoot = join(root, "worlds");
     const primaryRoot = join(root, "primary");
     await ensurePromotionRoots(worldsRoot, primaryRoot);
@@ -163,7 +163,7 @@ describe("manager hardening (issue #202)", () => {
   }, 60_000);
 
   it.runIf(process.platform !== "win32")("(f) stale sweep gives orphaned groups a TERM grace", async () => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), "termina-stale-sweep-")));
+    const root = await realpath(await mkdtemp(join(tmpdir(), "selt-stale-sweep-")));
     const worldsRoot = join(root, "worlds");
     const primaryRoot = join(root, "primary");
     await ensurePromotionRoots(worldsRoot, primaryRoot);

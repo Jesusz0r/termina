@@ -69,7 +69,7 @@ export function outboundUrlError(url: string): string | null {
   } catch {
     return "error: invalid URL";
   }
-  if (parsed.protocol === "http:" && isTestLoopbackHost(parsed.hostname) && process.env.TERMINA_CORE_TEST === "1") {
+  if (parsed.protocol === "http:" && isTestLoopbackHost(parsed.hostname) && process.env.SELT_CORE_TEST === "1") {
     return null;
   }
   if (parsed.protocol === "https:") {
@@ -90,7 +90,7 @@ export async function resolvedHostError(
   hostname: string,
   opts?: { signal?: AbortSignal; lookup?: (host: string) => Promise<readonly LookupAddress[]> },
 ): Promise<string | null> {
-  if (process.env.TERMINA_CORE_TEST === "1" && isTestLoopbackHost(hostname)) return null;
+  if (process.env.SELT_CORE_TEST === "1" && isTestLoopbackHost(hostname)) return null;
   const host = normalizeHost(hostname);
   if (!host) return HOST_NOT_ALLOWED;
   if (restrictedNetworkHost(host)) return HOST_NOT_ALLOWED;
@@ -181,7 +181,7 @@ function validatedAddresses(host: string, answers: readonly LookupAddress[]): st
  */
 export function createValidatedLookup(dnsImpl: CallbackDnsLookup = callbackLookup): CallbackDnsLookup {
   return (hostname, options, callback) => {
-    if (process.env.TERMINA_CORE_TEST === "1" && isTestLoopbackHost(hostname)) {
+    if (process.env.SELT_CORE_TEST === "1" && isTestLoopbackHost(hostname)) {
       dnsImpl(hostname, options, callback);
       return;
     }

@@ -1,5 +1,5 @@
 /**
- * Termina host adapter for agent-core.
+ * Selt host adapter for agent-core.
  *
  * Same sidecar file names as the app bridge: ack, prompt payload,
  * verify/edits/mailbox context, machine-only Mine policy, startup-control. The parser stays

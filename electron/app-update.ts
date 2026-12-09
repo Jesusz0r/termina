@@ -232,7 +232,7 @@ export function createAppUpdater(opts: { send: (state: AppUpdateState) => void; 
   };
 }
 
-/** Labels for the Termina application menu. */
+/** Labels for the Selt application menu. */
 export function updateMenuCopy(state: AppUpdateState): {
   label: string;
   enabled: boolean;
@@ -254,19 +254,19 @@ export function updateMenuCopy(state: AppUpdateState): {
       };
     case "available":
       return {
-        label: `Downloading Termina ${state.version}…`,
+        label: `Downloading Selt ${state.version}…`,
         enabled: false,
         kind: "none",
       };
     case "downloading":
       return {
-        label: `Downloading Termina ${state.version} (${state.percent}%)…`,
+        label: `Downloading Selt ${state.version} (${state.percent}%)…`,
         enabled: false,
         kind: "none",
       };
     case "ready":
       return {
-        label: `Restart and Install Update (Termina ${state.version})…`,
+        label: `Restart and Install Update (Selt ${state.version})…`,
         enabled: true,
         kind: "install",
       };

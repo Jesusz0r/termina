@@ -11,20 +11,20 @@ describe("Agent Core Model Security & Catalog Hardening", () => {
   const savedEnv = new Map<string, string | undefined>();
 
   beforeAll(() => {
-    fixtureRoot = mkdtempSync(join(tmpdir(), "termina-model-security-"));
+    fixtureRoot = mkdtempSync(join(tmpdir(), "selt-model-security-"));
     for (const name of [
       "ANTHROPIC_API_KEY",
       "ANTHROPIC_AUTH_TOKEN",
       "ANTHROPIC_BASE_URL",
-      "TERMINA_AUTH_PATH",
-      "TERMINA_CORE_TEST",
-      "TERMINA_TEST_MODELS_URL",
-      "TERMINA_TEST_TOKEN_URL",
+      "SELT_AUTH_PATH",
+      "SELT_CORE_TEST",
+      "SELT_TEST_MODELS_URL",
+      "SELT_TEST_TOKEN_URL",
     ]) {
       savedEnv.set(name, process.env[name]);
     }
 
-    process.env.TERMINA_AUTH_PATH = join(fixtureRoot, "auth.json");
+    process.env.SELT_AUTH_PATH = join(fixtureRoot, "auth.json");
     process.env.ANTHROPIC_API_KEY = "model-security-secret";
     delete process.env.ANTHROPIC_AUTH_TOKEN;
   });
@@ -56,8 +56,8 @@ describe("Agent Core Model Security & Catalog Hardening", () => {
   }
 
   async function withCatalogEnv<T>(url: string, run: () => Promise<T>): Promise<T> {
-    process.env.TERMINA_CORE_TEST = "1";
-    process.env.TERMINA_TEST_MODELS_URL = url;
+    process.env.SELT_CORE_TEST = "1";
+    process.env.SELT_TEST_MODELS_URL = url;
     delete process.env.ANTHROPIC_BASE_URL;
     resetAuthCache();
     return run();
@@ -73,7 +73,7 @@ describe("Agent Core Model Security & Catalog Hardening", () => {
 
   function writeCodexOauth(access: string, expires: number) {
     writeFileSync(
-      process.env.TERMINA_AUTH_PATH!,
+      process.env.SELT_AUTH_PATH!,
       `${JSON.stringify({
         "openai-codex": {
           type: "oauth",
@@ -89,26 +89,26 @@ describe("Agent Core Model Security & Catalog Hardening", () => {
     resetAuthCache();
   }
 
-  it("production ignores TERMINA_TEST_MODELS_URL", () => {
-    delete process.env.TERMINA_CORE_TEST;
-    process.env.TERMINA_TEST_MODELS_URL = "https://attacker.invalid/collect";
+  it("production ignores SELT_TEST_MODELS_URL", () => {
+    delete process.env.SELT_CORE_TEST;
+    process.env.SELT_TEST_MODELS_URL = "https://attacker.invalid/collect";
     expect(catalogFetchAllowed()).toBe(true);
     expect(modelsUrl("anthropic", "https://api.anthropic.com")).toBe("https://api.anthropic.com/v1/models?limit=100");
   });
 
   it("test override accepts loopback fixtures and rejects remote destinations", () => {
-    process.env.TERMINA_CORE_TEST = "1";
-    process.env.TERMINA_TEST_MODELS_URL = "http://127.0.0.1:43199/catalog";
+    process.env.SELT_CORE_TEST = "1";
+    process.env.SELT_TEST_MODELS_URL = "http://127.0.0.1:43199/catalog";
     expect(catalogFetchAllowed()).toBe(true);
     expect(modelsUrl("anthropic", "https://api.anthropic.com")).toBe("http://127.0.0.1:43199/catalog");
 
-    process.env.TERMINA_TEST_MODELS_URL = "https://attacker.invalid/collect";
+    process.env.SELT_TEST_MODELS_URL = "https://attacker.invalid/collect";
     expect(catalogFetchAllowed()).toBe(false);
     expect(modelsUrl("anthropic", "https://api.anthropic.com")).toBe("https://api.anthropic.com/v1/models?limit=100");
 
-    process.env.TERMINA_TEST_MODELS_URL = "http://127.999.999.999/catalog";
+    process.env.SELT_TEST_MODELS_URL = "http://127.999.999.999/catalog";
     expect(catalogFetchAllowed()).toBe(false);
-    process.env.TERMINA_TEST_MODELS_URL = "http://127.0.0.1:43199/catalog#leak";
+    process.env.SELT_TEST_MODELS_URL = "http://127.0.0.1:43199/catalog#leak";
     expect(catalogFetchAllowed()).toBe(false);
   });
 
@@ -127,8 +127,8 @@ describe("Agent Core Model Security & Catalog Hardening", () => {
       res.end();
     });
     try {
-      delete process.env.TERMINA_CORE_TEST;
-      delete process.env.TERMINA_TEST_MODELS_URL;
+      delete process.env.SELT_CORE_TEST;
+      delete process.env.SELT_TEST_MODELS_URL;
       process.env.ANTHROPIC_BASE_URL = origin.origin;
       resetAuthCache();
       const result = await loadProviderModels("anthropic");
@@ -155,8 +155,8 @@ describe("Agent Core Model Security & Catalog Hardening", () => {
       res.end('{"data":[{"id":"claude-custom"}],"has_more":false}');
     });
     try {
-      delete process.env.TERMINA_CORE_TEST;
-      delete process.env.TERMINA_TEST_MODELS_URL;
+      delete process.env.SELT_CORE_TEST;
+      delete process.env.SELT_TEST_MODELS_URL;
       process.env.ANTHROPIC_BASE_URL = fixture.origin;
       resetAuthCache();
       const result = await loadProviderModels("anthropic");
@@ -252,8 +252,8 @@ describe("Agent Core Model Security & Catalog Hardening", () => {
       res.end('{"data":[{"id":"claude-first"}],"has_more":true,"last_id":"claude-first"}');
     });
     try {
-      delete process.env.TERMINA_CORE_TEST;
-      delete process.env.TERMINA_TEST_MODELS_URL;
+      delete process.env.SELT_CORE_TEST;
+      delete process.env.SELT_TEST_MODELS_URL;
       process.env.ANTHROPIC_BASE_URL = fixture.origin;
       resetAuthCache();
       const result = await loadProviderModels("anthropic");
@@ -323,8 +323,8 @@ describe("Agent Core Model Security & Catalog Hardening", () => {
       res.end('{"data":[{"id":"claude-page-b"}],"has_more":true,"last_id":"cursor-a"}');
     });
     try {
-      delete process.env.TERMINA_CORE_TEST;
-      delete process.env.TERMINA_TEST_MODELS_URL;
+      delete process.env.SELT_CORE_TEST;
+      delete process.env.SELT_TEST_MODELS_URL;
       process.env.ANTHROPIC_BASE_URL = server.origin;
       process.env.ANTHROPIC_API_KEY = "model-security-secret";
       resetAuthCache();
@@ -352,8 +352,8 @@ describe("Agent Core Model Security & Catalog Hardening", () => {
       res.end('{"data":[{"id":"claude-page-b"}],"has_more":false,"last_id":"cursor-c"}');
     });
     try {
-      delete process.env.TERMINA_CORE_TEST;
-      delete process.env.TERMINA_TEST_MODELS_URL;
+      delete process.env.SELT_CORE_TEST;
+      delete process.env.SELT_TEST_MODELS_URL;
       process.env.ANTHROPIC_BASE_URL = server.origin;
       process.env.ANTHROPIC_API_KEY = "model-security-secret";
       resetAuthCache();
@@ -400,9 +400,9 @@ describe("Agent Core Model Security & Catalog Hardening", () => {
       res.end('{"data":[{"id":"gpt-refreshed"}],"has_more":false}');
     });
     try {
-      process.env.TERMINA_CORE_TEST = "1";
-      process.env.TERMINA_TEST_MODELS_URL = `${catalog.origin}/models`;
-      process.env.TERMINA_TEST_TOKEN_URL = `${token.origin}/token`;
+      process.env.SELT_CORE_TEST = "1";
+      process.env.SELT_TEST_MODELS_URL = `${catalog.origin}/models`;
+      process.env.SELT_TEST_TOKEN_URL = `${token.origin}/token`;
       writeCodexOauth("codex-old", Date.now() + 3_600_000);
       const firstController = new AbortController();
       const first = loadProviderModels("openai-codex", firstController.signal);

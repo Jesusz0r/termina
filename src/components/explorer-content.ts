@@ -152,7 +152,7 @@ export class ExplorerContent {
     results.appendChild(loading);
     let res;
     try {
-      res = await window.termina.searchContent(pattern, "explorer");
+      res = await window.selt.searchContent(pattern, "explorer");
     } catch (err) {
       if (seq !== this.contentSeq) return;
       results.replaceChildren();

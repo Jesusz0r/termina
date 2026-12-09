@@ -13,7 +13,7 @@ describe("Agent Core Auth Empty Lock Regression", () => {
   let authModule: string;
 
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "termina-auth-empty-lock-"));
+    root = mkdtempSync(join(tmpdir(), "selt-auth-empty-lock-"));
     authPath = join(root, "auth.json");
     lockPath = `${authPath}.lock`;
     authModule = pathToFileURL(resolve("agent-core/auth.ts")).href;
@@ -43,7 +43,7 @@ describe("Agent Core Auth Empty Lock Regression", () => {
     `;
     const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "-e", code], {
       cwd: resolve("."),
-      env: { ...process.env, TERMINA_CORE_TEST: "1", TERMINA_AUTH_PATH: authPath, ...options },
+      env: { ...process.env, SELT_CORE_TEST: "1", SELT_AUTH_PATH: authPath, ...options },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -63,9 +63,9 @@ describe("Agent Core Auth Empty Lock Regression", () => {
     const first = startWriter({
       PROVIDER: "anthropic",
       KEY: "first",
-      TERMINA_AUTH_LOCK_PAUSE: "before-publish",
-      TERMINA_AUTH_LOCK_PAUSED: firstMarker,
-      TERMINA_AUTH_LOCK_RESUME: firstResume,
+      SELT_AUTH_LOCK_PAUSE: "before-publish",
+      SELT_AUTH_LOCK_PAUSED: firstMarker,
+      SELT_AUTH_LOCK_RESUME: firstResume,
     });
     waitFor(() => existsSync(firstMarker), "first writer did not pause before generation publish");
     expect(existsSync(lockPath)).toBe(false);
@@ -73,9 +73,9 @@ describe("Agent Core Auth Empty Lock Regression", () => {
     const second = startWriter({
       PROVIDER: "openai",
       KEY: "second",
-      TERMINA_AUTH_WRITE_PAUSE: "after-temp",
-      TERMINA_AUTH_WRITE_PAUSED: secondMarker,
-      TERMINA_AUTH_WRITE_RESUME: secondResume,
+      SELT_AUTH_WRITE_PAUSE: "after-temp",
+      SELT_AUTH_WRITE_PAUSED: secondMarker,
+      SELT_AUTH_WRITE_RESUME: secondResume,
     });
     waitFor(() => existsSync(secondMarker), "second writer did not hold the published generation");
     expect(readdirSync(lockPath).some((name) => name.startsWith(".record-"))).toBe(true);

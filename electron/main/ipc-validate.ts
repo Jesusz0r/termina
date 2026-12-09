@@ -1,5 +1,5 @@
 /**
- * Request-shape checks for privileged IPC. TerminaApp still registers
+ * Request-shape checks for privileged IPC. SeltApp still registers
  * handlers and calls these before any fs/pty/snapshot work.
  */
 import { isRecord } from "../../shared/guards.js";

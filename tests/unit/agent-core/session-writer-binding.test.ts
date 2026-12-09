@@ -8,7 +8,7 @@ import { coreSessionFile, replaySessionBundle, SessionWriter } from "../../../ag
 const record = (storageSeq: number, content: string) => ({ storageSeq, type: "message", message: { role: "user", content } });
 
 it("rolls back its own descriptor if the session address is replaced at the fsync boundary", () => {
-  const root = mkdtempSync(join(tmpdir(), "termina-writer-postsync-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-writer-postsync-"));
   const file = coreSessionFile(root, "binding-fixture");
   const moduleUrl = new URL("../../../agent-core/session.ts", import.meta.url).href;
   const script = `
@@ -55,7 +55,7 @@ writer.close();
 for (const replacement of ["file", "symlink"] as const) {
   describe(`session writer active ${replacement} replacement`, () => {
     it("does not acknowledge an append to an obsolete descriptor or mutate the replacement", async () => {
-      const root = mkdtempSync(join(tmpdir(), "termina-writer-binding-"));
+      const root = mkdtempSync(join(tmpdir(), "selt-writer-binding-"));
       const file = coreSessionFile(root, "binding-fixture");
       const opened = SessionWriter.open(file, 0);
       if (!opened.ok) throw new Error(opened.error);

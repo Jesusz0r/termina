@@ -1,5 +1,5 @@
 /**
- * Authenticated local Unix domain socket control server for Termina CLI
+ * Authenticated local Unix domain socket control server for Selt CLI
  * subcommands. Separate from the external-CLI HookServer and deliberately
  * minimal-privilege: it never exposes sidecars, write leases, or core protocol.
  *

@@ -504,8 +504,8 @@ export function desktopRequestLabel(request: DesktopRequest): string {
 
 export function isBlockedDesktopApp(app: string): boolean {
   const key = app.trim().toLowerCase();
-  // An unpackaged dev build of Termina runs as "Electron".
-  return key === "termina" || key === "dev.termina.app" || key === "electron";
+  // An unpackaged dev build of Selt runs as "Electron".
+  return key === "selt" || key === "dev.selt.app" || key === "electron";
 }
 
 /** The model-facing tool schema. Keep this in sync with parseDesktopRequest. */
@@ -513,7 +513,7 @@ export function desktopToolDefinition(): Record<string, unknown> {
   return {
     name: DESKTOP_TOOL_NAME,
     description:
-      "Observe and operate a macOS desktop app through the native accessibility tree. Use it only when the task needs a native app; web pages are not this tool's job. This is semantic computer use, not screenshots. Start with snapshot (use skeleton for dense apps), act on a qualified ref, then snapshot again to verify. Refs belong to one snapshot; a stale ref is an error, not a guess. Every action is scoped to one app and requires human approval. Do not use this to operate Termina itself.",
+      "Observe and operate a macOS desktop app through the native accessibility tree. Use it only when the task needs a native app; web pages are not this tool's job. This is semantic computer use, not screenshots. Start with snapshot (use skeleton for dense apps), act on a qualified ref, then snapshot again to verify. Refs belong to one snapshot; a stale ref is an error, not a guess. Every action is scoped to one app and requires human approval. Do not use this to operate Selt itself.",
     input_schema: {
       type: "object",
       additionalProperties: false,
@@ -568,7 +568,7 @@ export function resolveAgentDesktopBinary(cwdRoot: string): DesktopBinary | { er
 
 /** Create a private per-process state root for snapshots and refmaps. */
 export function createDesktopStateRoot(): string {
-  const base = join(tmpdir(), "termina-desktop");
+  const base = join(tmpdir(), "selt-desktop");
   mkdirSync(base, { recursive: true, mode: 0o700 });
   const root = mkdtempSync(join(base, "run-"));
   ensurePrivateDirectory(root);
@@ -704,7 +704,7 @@ export class DesktopSession {
       const app = resolved ?? request.app ?? this.appForRequest(request);
       if (!app) return failResult("could not determine which app the snapshot belongs to");
       if (isBlockedDesktopApp(app) || (request.app !== undefined && isBlockedDesktopApp(request.app))) {
-        return failResult("Termina cannot operate its own window");
+        return failResult("Selt cannot operate its own window");
       }
       const snapshotId = typeof data.snapshot_id === "string" ? data.snapshot_id : null;
       if (!snapshotId) return failResult("agent-desktop returned a snapshot without a snapshot_id");
@@ -744,7 +744,7 @@ function formatDesktopError(envelope: Record<string, unknown>, request: DesktopR
   const details = isRecord(error.details) ? error.details : null;
   const lines = [`error: desktop ${desktopRequestLabel(request)}: ${code}: ${message}`];
   if (code === "PERM_DENIED") {
-    lines.push("Grant Accessibility to Termina in System Settings > Privacy & Security > Accessibility, then retry.");
+    lines.push("Grant Accessibility to Selt in System Settings > Privacy & Security > Accessibility, then retry.");
   }
   if (suggestion) lines.push(`suggestion: ${suggestion}`);
   if (disposition) {

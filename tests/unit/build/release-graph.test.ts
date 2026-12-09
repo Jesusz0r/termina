@@ -30,7 +30,7 @@ describe("release graph (#132)", () => {
     expect(source).not.toMatch(/skipping/);
     // Behavioral: point the target dir at an empty fixture so the binary is
     // absent, and the standalone gate must fail instead of passing.
-    const emptyTarget = mkdtempSync(join(tmpdir(), "termina-no-core-target-"));
+    const emptyTarget = mkdtempSync(join(tmpdir(), "selt-no-core-target-"));
     const env: NodeJS.ProcessEnv = { ...process.env, CARGO_TARGET_DIR: emptyTarget };
     delete env.CARGO_BUILD_TARGET_DIR;
     const result = spawnSync(

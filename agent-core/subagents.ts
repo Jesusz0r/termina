@@ -179,9 +179,9 @@ export const SUBAGENT_TOOL_DEFS: Array<Record<string, unknown>> = [
   },
 ];
 
-/** Depth marker for headless children: `TERMINA_CORE_SUBAGENT_DEPTH`. */
+/** Depth marker for headless children: `SELT_CORE_SUBAGENT_DEPTH`. */
 export function subagentDepthFromEnv(env: NodeJS.ProcessEnv = process.env): number {
-  const raw = env.TERMINA_CORE_SUBAGENT_DEPTH?.trim() ?? "";
+  const raw = env.SELT_CORE_SUBAGENT_DEPTH?.trim() ?? "";
   if (!raw) return 0;
   const n = Number(raw);
   if (!Number.isInteger(n) || n < 0) return 0;
@@ -189,7 +189,7 @@ export function subagentDepthFromEnv(env: NodeJS.ProcessEnv = process.env): numb
 }
 
 /** Marker set by the worldline candidate launch; candidates never spawn subagents. */
-export const WORLDLINE_CANDIDATE_ENV = "TERMINA_WORLDLINE_CANDIDATE";
+export const WORLDLINE_CANDIDATE_ENV = "SELT_WORLDLINE_CANDIDATE";
 
 /** True when this core runs inside a sandboxed worldline candidate. */
 export function isWorldlineCandidateEnv(env: NodeJS.ProcessEnv = process.env): boolean {

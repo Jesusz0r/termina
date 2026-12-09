@@ -99,7 +99,7 @@ fn check_materialized_commit(ignored_addition: bool, template: bool) {
             b"snapshot bytes\n"
         );
         assert_eq!(commit.parent_count(), if template { 0 } else { 1 });
-        assert_eq!(commit.author().name().unwrap(), "termina");
+        assert_eq!(commit.author().name().unwrap(), "selt");
         if let Some(previous) = applied_commit {
             assert_eq!(
                 commit.id(),

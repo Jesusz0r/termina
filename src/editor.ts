@@ -27,12 +27,12 @@ function bare(hex: string): string {
 }
 
 // Both custom themes are defined at import time: the editor constructor
-// references "termina-dark" before applyMonacoTheme ever runs, and an
+// references "selt-dark" before applyMonacoTheme ever runs, and an
 // undefined theme silently falls back to stock vs-dark. Colors read the
 // generated styles.css tokens; the few remaining literals are hues with no
 // token counterpart (each used exactly once).
 const darkTokens = THEME_TOKENS.dark;
-monaco.editor.defineTheme("termina-dark", {
+monaco.editor.defineTheme("selt-dark", {
   base: "vs-dark",
   inherit: true,
   rules: [
@@ -67,7 +67,7 @@ monaco.editor.defineTheme("termina-dark", {
 });
 
 const atomTokens = THEME_TOKENS.atom;
-monaco.editor.defineTheme("termina-atom", {
+monaco.editor.defineTheme("selt-atom", {
   base: "vs-dark",
   inherit: true,
   rules: [
@@ -102,7 +102,7 @@ monaco.editor.defineTheme("termina-atom", {
 });
 
 const lightTokens = THEME_TOKENS.light;
-monaco.editor.defineTheme("termina-light", {
+monaco.editor.defineTheme("selt-light", {
   base: "vs",
   inherit: true,
   rules: [
@@ -138,7 +138,7 @@ monaco.editor.defineTheme("termina-light", {
 
 export function applyMonacoTheme(theme: ThemeId): void {
   monaco.editor.setTheme(
-    theme === "light" ? "termina-light" : theme === "high-contrast" ? "hc-black" : theme === "atom" ? "termina-atom" : "termina-dark",
+    theme === "light" ? "selt-light" : theme === "high-contrast" ? "hc-black" : theme === "atom" ? "selt-atom" : "selt-dark",
   );
 }
 
@@ -296,7 +296,7 @@ export class EditorManager {
   onBecameEmpty: () => void = () => {};
   /** Tear down the native view when its preview tab closes. */
   onCloseWebPreview: (previewId: string) => void = (previewId) => {
-    void window.termina.previewClose(previewId).catch(() => undefined);
+    void window.selt.previewClose(previewId).catch(() => undefined);
   };
   /** Deliver a staged inspector selection to the active terminal. */
   onSendWebPreviewSelection: (previewId: string, note: string) => Promise<WebPreviewSendResult> = async () => ({
@@ -332,29 +332,29 @@ export class EditorManager {
     this.previewEl.insertAdjacentElement("afterend", this.webPreviewEl);
     this.webPreviewPane = new WebPreviewPane({
       onNavigate: (previewId, url) => {
-        void window.termina.previewNavigate(previewId, url).then((result) => {
+        void window.selt.previewNavigate(previewId, url).then((result) => {
           if (!result.ok) toast(result.error ?? "could not load the preview", "warning");
         }).catch((error) => toast(`could not load the preview: ${(error as Error).message}`, "warning"));
       },
       onReload: (previewId) => {
-        void window.termina.previewReload(previewId).then((result) => {
+        void window.selt.previewReload(previewId).then((result) => {
           if (!result.ok) toast(result.error ?? "could not reload the preview", "warning");
         }).catch(() => undefined);
       },
       onSetInspect: (previewId, enabled) => {
-        void window.termina.previewSetInspect(previewId, enabled).then((result) => {
+        void window.selt.previewSetInspect(previewId, enabled).then((result) => {
           if (!result.ok) toast(result.error ?? "could not toggle the inspector", "warning");
         }).catch(() => undefined);
       },
       onSetBounds: (previewId, bounds) => {
-        void window.termina.previewSetBounds(previewId, bounds).catch(() => undefined);
+        void window.selt.previewSetBounds(previewId, bounds).catch(() => undefined);
       },
       onSendSelection: (previewId, note) => this.onSendWebPreviewSelection(previewId, note),
     });
     this.webPreviewEl.append(this.webPreviewPane.element);
 
     this.editor = monaco.editor.create(container, {
-      theme: "termina-dark",
+      theme: "selt-dark",
       fontSize: 13,
       fontFamily: cssFontFamily(""),
       minimap: { enabled: true },
@@ -493,7 +493,7 @@ export class EditorManager {
     column: number | undefined,
   ): Promise<string> {
     const replacing = preview && this.previewKey && this.previewKey !== key ? this.previewKey : null;
-    const res = await window.termina.openFile(path, owner, "editor");
+    const res = await window.selt.openFile(path, owner, "editor");
     if (!res.ok) throw new Error(res.error);
     if (this.disposed) throw new Error("editor is closed");
     const resolvedPath = canonicalizePath(res.path);
@@ -542,10 +542,10 @@ export class EditorManager {
       this.onFileOpened();
       return key;
     }
-    const access = await window.termina.claimEditorDraft(key, owner, crypto.randomUUID());
+    const access = await window.selt.claimEditorDraft(key, owner, crypto.randomUUID());
     if (!access.ok) throw new Error(access.error);
     if (this.disposed) {
-      void window.termina.releaseEditorDraft(access.token, owner).catch(() => undefined);
+      void window.selt.releaseEditorDraft(access.token, owner).catch(() => undefined);
       throw new Error("editor is closed");
     }
     const lease = acquireSharedFileModel(key, owner);
@@ -557,7 +557,7 @@ export class EditorManager {
     }
     let recoveryWarned = false;
     tab.draftRecovery = new EditorDraftCheckpoint(access.token, access.revision, owner, {
-      checkpoint: (token, revision, content, ref) => window.termina.checkpointEditorDraft(token, revision, content, ref),
+      checkpoint: (token, revision, content, ref) => window.selt.checkpointEditorDraft(token, revision, content, ref),
       status: (state, error) => {
         if (this.disposed || this.tabs.get(tab.key) !== tab) return;
         tab.dirtyDot.title = state === "saved" ? "Recovery copy saved; project file is still unsaved"
@@ -633,7 +633,7 @@ export class EditorManager {
 
   /** Recover only paths that main still attributes to this project's live workspaces. */
   async restoreDrafts(projectId: string): Promise<void> {
-    const result = await window.termina.getEditorDrafts(projectId);
+    const result = await window.selt.getEditorDrafts(projectId);
     if (!result.ok) throw new Error(result.error ?? "recovery copies could not be read");
     const failures: string[] = result.error ? [result.error] : [];
     for (const file of result.files) {
@@ -1150,7 +1150,7 @@ export class EditorManager {
       if (tab.draftRecovery && tab.owner) {
         const token = tab.draftRecovery.token;
         const owner = tab.owner;
-        void tab.draftRecovery.flush().then(() => window.termina.releaseEditorDraft(token, owner)).catch(() => undefined);
+        void tab.draftRecovery.flush().then(() => window.selt.releaseEditorDraft(token, owner)).catch(() => undefined);
       }
       tab.contentListener?.dispose();
       tab.contentListener = null;
@@ -1225,7 +1225,7 @@ export class EditorManager {
       const restore = this.deletedOnDisk.has(live.key);
       let res: { ok: boolean; error?: string };
       try {
-        res = await window.termina.saveFile(live.key, submittedText, live.owner, restore);
+        res = await window.selt.saveFile(live.key, submittedText, live.owner, restore);
       } catch (err) {
         toast(`could not save ${pathBasename(live.key)}: ${(err as Error).message}`, "error");
         return;
@@ -1311,8 +1311,8 @@ export class EditorManager {
         let res: { ok: boolean; error?: string };
         try {
           res = writerId
-            ? await window.termina.flushSave(live.key, submittedText, writerId, live.owner, restore)
-            : await window.termina.saveFile(live.key, submittedText, live.owner, restore);
+            ? await window.selt.flushSave(live.key, submittedText, writerId, live.owner, restore)
+            : await window.selt.saveFile(live.key, submittedText, live.owner, restore);
         } catch {
           return false;
         }
@@ -1622,7 +1622,7 @@ export class EditorManager {
       if (readOnly) return;
       let text: string;
       try {
-        text = await window.termina.readClipboard();
+        text = await window.selt.readClipboard();
       } catch {
         toast("could not access the clipboard", "warning");
         return;
@@ -1637,7 +1637,7 @@ export class EditorManager {
       ? model.getLineContent(selection.startLineNumber) + model.getEOL()
       : model.getValueInRange(selection);
     try {
-      const res = await window.termina.writeClipboard(text);
+      const res = await window.selt.writeClipboard(text);
       if (!res.ok) {
         toast(res.error ?? "could not access the clipboard", "warning");
         return;

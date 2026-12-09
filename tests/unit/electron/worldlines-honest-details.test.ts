@@ -42,7 +42,7 @@ async function makeManager(opts?: {
   capturePrimary?: () => Promise<string | null>;
   getStore?: () => Promise<{ merge3: (a: string, b: string) => Promise<{ ok: boolean; tree?: string; conflicts?: string[]; reason?: string }> } | null>;
 }): Promise<{ manager: WorldlineManager; root: string }> {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "termina-honest-details-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "selt-honest-details-")));
   const worldsRoot = join(root, "worlds");
   const primaryRoot = join(root, "primary");
   await mkdir(primaryRoot, { recursive: true });

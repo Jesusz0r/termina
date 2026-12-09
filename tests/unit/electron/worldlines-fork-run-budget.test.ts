@@ -8,7 +8,7 @@ describe("forkRun tree budget (issue #380)", () => {
   
   
   it("counts an asar-named archive as one physical file", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-promo-asar-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-promo-asar-"));
     try {
       const archive = join(root, "dependency.asar");
       await writeFile(archive, Buffer.alloc(128, 7));
@@ -22,7 +22,7 @@ describe("forkRun tree budget (issue #380)", () => {
   });
 
   it("sums lstat sizes, saturates at the limit, and does not follow symlinks", async () => {
-    const root = await mkdtemp(join(tmpdir(), "termina-promo-tree-"));
+    const root = await mkdtemp(join(tmpdir(), "selt-promo-tree-"));
     try {
       const tree = join(root, "tree");
       await mkdir(tree);

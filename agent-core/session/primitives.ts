@@ -44,7 +44,7 @@ export const BAD_PREFIX = "bad-";
 export const TEMP_BUNDLE_NAME = /^t-[0-9a-f]{32}$/;
 
 /** Durable owner marker written into a retained t-* staging sibling. */
-export const RETAINED_STAGING_OWNER_NAME = ".termina-retained-staging-owner.json";
+export const RETAINED_STAGING_OWNER_NAME = ".selt-retained-staging-owner.json";
 
 export const RETAINED_STAGING_OWNER_BYTES = 512;
 
@@ -114,7 +114,7 @@ export type SessionTestHooks = {
   beforeSegmentOpen?: (path: string, index: number) => void;
   beforeSegmentRollRename?: (path: string) => void;
   afterSegmentsOpened?: (paths: readonly string[]) => void;
-  /** Focused replay race seam, rejected outside TERMINA_CORE_TEST. */
+  /** Focused replay race seam, rejected outside SELT_CORE_TEST. */
   afterReplayRead?: (paths: readonly string[]) => void;
   beforeImageOpen?: (path: string) => void;
   afterTempCreated?: (path: string) => void;
@@ -129,9 +129,9 @@ export type SessionTestHooks = {
   beforeDestinationParentSync?: (path: string) => void;
   beforeDestinationVerify?: (path: string) => void;
   afterDestinationReservation?: (path: string) => void;
-  /** Focused first-project admission seam, rejected outside TERMINA_CORE_TEST. */
+  /** Focused first-project admission seam, rejected outside SELT_CORE_TEST. */
   afterSessionProjectCreated?: (path: string) => void;
-  /** Focused first-empty-bundle publication seam, rejected outside TERMINA_CORE_TEST. */
+  /** Focused first-empty-bundle publication seam, rejected outside SELT_CORE_TEST. */
   afterEmptySessionReservation?: (path: string) => void;
 };
 
@@ -577,7 +577,7 @@ export function cancellation(signal?: AbortSignal): SessionFailure | null {
 
 
 export function sessionBundleLimit(options?: SessionOperationOptions): SessionResult<{ limit: number }> {
-  if ((options?.testHooks || options?.testOnlyPostRenameDelayMs !== undefined) && process.env.TERMINA_CORE_TEST !== "1") {
+  if ((options?.testHooks || options?.testOnlyPostRenameDelayMs !== undefined) && process.env.SELT_CORE_TEST !== "1") {
     return { ok: false, error: "test-only session operation controls are unavailable" };
   }
   if (
@@ -590,7 +590,7 @@ export function sessionBundleLimit(options?: SessionOperationOptions): SessionRe
   }
   const testLimit = options?.testOnlyMaxBundleBytes;
   if (testLimit === undefined) return { ok: true, limit: MAX_SESSION_BUNDLE_BYTES };
-  if (process.env.TERMINA_CORE_TEST !== "1") {
+  if (process.env.SELT_CORE_TEST !== "1") {
     return { ok: false, error: "test-only session bundle limit is unavailable" };
   }
   if (!Number.isSafeInteger(testLimit) || testLimit < 1 || testLimit > MAX_SESSION_BUNDLE_BYTES) {

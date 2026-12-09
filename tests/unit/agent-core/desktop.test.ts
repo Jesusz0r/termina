@@ -26,8 +26,8 @@ if (args[0] === "get") {
 if (args[0] === "wait") {
   setTimeout(() => {}, 30000);
 } else if (args[0] === "snapshot") {
-  // "Term" stands in for a fuzzy name that agent-desktop resolves to Termina.
-  const app = args[2] === "Term" ? "Termina" : "Finder";
+  // "Term" stands in for a fuzzy name that agent-desktop resolves to Selt.
+  const app = args[2] === "Term" ? "Selt" : "Finder";
   process.stdout.write(JSON.stringify({ ok: true, data: { app, snapshot_id: "s1", window: { title: app }, complete: true } }) + "\\n");
 } else {
   process.stdout.write(JSON.stringify({ ok: true, data: { done: true } }) + "\\n");
@@ -43,7 +43,7 @@ describe("desktop tool", () => {
   const saved: Map<string, string | undefined> = new Map();
 
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "termina-desktop-test-"));
+    root = mkdtempSync(join(tmpdir(), "selt-desktop-test-"));
     cwd = join(root, "project");
     home = join(root, "home");
     stateRoot = join(root, "state");
@@ -164,11 +164,11 @@ describe("desktop tool", () => {
     expect(s.appForSnapshot("s1")).toBeNull();
   });
 
-  it("blocks Termina by the app agent-desktop resolved, not only the requested name", async () => {
+  it("blocks Selt by the app agent-desktop resolved, not only the requested name", async () => {
     const s = session();
     const blocked = await s.run(request({ action: "snapshot", app: "Term" }));
     expect(blocked.output.isError).toBe(true);
-    expect(blocked.output.content).toContain("Termina cannot operate its own window");
+    expect(blocked.output.content).toContain("Selt cannot operate its own window");
     expect(s.appForSnapshot("s1")).toBeNull();
   });
 

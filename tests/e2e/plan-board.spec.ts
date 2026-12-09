@@ -67,11 +67,11 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     ownerPlan = plan;
     // session_ready follows raw input initialization; CR is then a submit key.
     await waitForReady(join(runRoot, "events", `${id}.jsonl`));
-    await page.evaluate(({ id, prompt }) => window.termina.writeTerminal(id, prompt), { id, prompt: OWNER_PROMPT });
+    await page.evaluate(({ id, prompt }) => window.selt.writeTerminal(id, prompt), { id, prompt: OWNER_PROMPT });
     try {
       await expect.poll(() => ownerResponse !== null, { timeout: 15_000 }).toBe(true);
     } catch (error) {
-      await test.info().attach("owner-provider", { body: JSON.stringify({ ownerCalls, instances: await page.evaluate(() => window.termina.getInstances()) }), contentType: "application/json" });
+      await test.info().attach("owner-provider", { body: JSON.stringify({ ownerCalls, instances: await page.evaluate(() => window.selt.getInstances()) }), contentType: "application/json" });
       const sidecar = join(runRoot, "events", `${id}.jsonl`);
       if (existsSync(sidecar)) await test.info().attach("owner-sidecar", { path: sidecar, contentType: "application/x-ndjson" });
       throw error;
@@ -140,8 +140,8 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
       });
     });
     const environment = {
-      TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol",
-      TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
+      SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol",
+      SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
       OPENAI_API_KEY: "synthetic-loopback-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
     };
     for (const [key, value] of Object.entries(environment)) {
@@ -164,49 +164,49 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
     const ownerId = await activeInstanceId(page);
     await startOwnerPlan(page, ownerId, "Plan:\n- [ ] Edit greeting.ts\n", runRoot);
-    const other = await page.evaluate(() => window.termina.createTerminal({ type: "agent" }));
+    const other = await page.evaluate(() => window.selt.createTerminal({ type: "agent" }));
     expect(other).toMatchObject({ ok: true });
     const otherId = other.id!;
     const sidecar = join(runRoot, "events", `${otherId}.jsonl`);
     await waitForReady(sidecar);
-    const otherInst = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === otherId)!;
+    const otherInst = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === otherId)!;
     expect(realpathSync(otherInst.cwd)).toBe(realpathSync(projectRoot));
     independentWritePath = "greeting.ts";
-    await page.evaluate((id) => window.termina.writeTerminal(id, "Edit greeting.ts on the shared project\r"), otherId);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "Edit greeting.ts on the shared project\r"), otherId);
     await expect.poll(() => readFileSync(join(projectRoot, "greeting.ts"), "utf8")).toBe("isolated source output\n");
     await expect.poll(() => readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord)
       .some((record) => record?.t === "tool_end" && record.toolCallId === "independent-source-write" && record.isError === false)).toBe(true);
     const records = readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord);
     expect(records.some((record) => record?.t === "preflight_request" && record.readOnly === false)).toBe(true);
     expect(records.some((record) => record?.t === "agent_start")).toBe(true);
-    expect((await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === ownerId)?.busy).toBe(true);
+    expect((await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === ownerId)?.busy).toBe(true);
   });
 
   test("read-only planning admits a shell and a later write starts beside it", async ({ page, runRoot, projectRoot }) => {
     await expect(page.locator("#splash")).toBeHidden();
     const ownerId = await activeInstanceId(page);
     await startOwnerPlan(page, ownerId, "Plan:\n- [ ] Inspect hello.txt\n", runRoot);
-    const before = await page.evaluate(() => window.termina.getInstances());
-    const shell = await page.evaluate(() => window.termina.createTerminal({ type: "shell", shell: "/bin/bash" }));
+    const before = await page.evaluate(() => window.selt.getInstances());
+    const shell = await page.evaluate(() => window.selt.createTerminal({ type: "shell", shell: "/bin/bash" }));
     expect(shell).toMatchObject({ ok: true });
-    expect((await page.evaluate(() => window.termina.getInstances())).map((instance) => instance.id)).toEqual([...before.map((instance) => instance.id), shell.id]);
-    expect((await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === ownerId)?.busy).toBe(true);
+    expect((await page.evaluate(() => window.selt.getInstances())).map((instance) => instance.id)).toEqual([...before.map((instance) => instance.id), shell.id]);
+    expect((await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === ownerId)?.busy).toBe(true);
     expect(readFileSync(join(runRoot, "events", `${ownerId}.jsonl`), "utf8").split("\n").map(parseSidecarRecord)
       .some((record) => record?.t === "preflight_request" && record.readOnly === true)).toBe(true);
     complete(ownerResponse!, "The plan is ready; no files were changed.");
-    await expect.poll(() => page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.busy), ownerId)).toBe(false);
-    await page.evaluate((id) => window.termina.writeTerminal(id, "printf '%s\\n' 'shell handoff source' > hello.txt\r"), shell.id!);
+    await expect.poll(() => page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.busy), ownerId)).toBe(false);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "printf '%s\\n' 'shell handoff source' > hello.txt\r"), shell.id!);
     await expect.poll(() => readFileSync(join(projectRoot, "hello.txt"), "utf8")).toBe("shell handoff source\n");
     const sidecar = join(runRoot, "events", `${ownerId}.jsonl`);
     const starts = () => readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord).filter((record) => record?.t === "agent_start").length;
     const priorStarts = starts();
     ownerResponse = null;
-    await page.evaluate((id) => window.termina.writeTerminal(id, "Read hello.txt during the live shell\r"), ownerId);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "Read hello.txt during the live shell\r"), ownerId);
     try {
       await expect.poll(() => ownerResponse !== null).toBe(true);
     } catch (error) {
       await test.info().attach("source-handoff-state", { body: JSON.stringify({
-        ownerCalls, instances: await page.evaluate(() => window.termina.getInstances()),
+        ownerCalls, instances: await page.evaluate(() => window.selt.getInstances()),
         terminal: await terminalText(page, ownerId),
         records: readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord).filter(Boolean),
       }, null, 2), contentType: "application/json" });
@@ -214,10 +214,10 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     }
     expect(starts()).toBe(priorStarts + 1);
     expect(await terminalText(page, ownerId)).not.toContain("Shell activity is unknown while its terminal is live");
-    const writing = await page.evaluate(() => window.termina.getInstances());
-    const extra = await page.evaluate(() => window.termina.createTerminal({ type: "shell", shell: "/bin/bash" }));
+    const writing = await page.evaluate(() => window.selt.getInstances());
+    const extra = await page.evaluate(() => window.selt.createTerminal({ type: "shell", shell: "/bin/bash" }));
     expect(extra).toMatchObject({ ok: true });
-    expect((await page.evaluate(() => window.termina.getInstances())).map((instance) => instance.id)).toEqual([...writing.map((instance) => instance.id), extra.id]);
+    expect((await page.evaluate(() => window.selt.getInstances())).map((instance) => instance.id)).toEqual([...writing.map((instance) => instance.id), extra.id]);
     const current = ownerResponse!;
     ownerResponse = null;
     complete(current, "Reading beside the live shell.", { id: "owner-handoff-read", name: "read_file", args: { path: "hello.txt" } });
@@ -226,7 +226,7 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     const requests = readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord).filter((record) => record?.t === "preflight_request");
     expect(requests.at(-1)).toMatchObject({ readOnly: false });
     complete(ownerResponse!, "Source inspected; no writes or verification commands were requested.");
-    await expect.poll(() => page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.busy), ownerId)).toBe(false);
+    await expect.poll(() => page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.busy), ownerId)).toBe(false);
     expect(readFileSync(join(projectRoot, "hello.txt"), "utf8")).toBe("shell handoff source\n");
   });
 
@@ -234,17 +234,17 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     await expect(page.locator("#splash")).toBeHidden();
     const ownerId = await activeInstanceId(page);
     await startOwnerPlan(page, ownerId, "Plan:\n- [ ] Edit greeting.ts\n", runRoot);
-    const original = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
+    const original = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
     const alias = join(runRoot, "alias-project");
     symlinkSync(projectRoot, alias, "dir");
-    await page.evaluate((path) => window.termina.projectOpenPath(path), alias);
-    const projects = await page.evaluate(() => window.termina.projectList());
+    await page.evaluate((path) => window.selt.projectOpenPath(path), alias);
+    const projects = await page.evaluate(() => window.selt.projectList());
     expect(projects).toHaveLength(1);
     expect(projects[0]).toMatchObject({ id: original.id, cwd: original.cwd, active: true });
     expect(realpathSync(projects[0]!.cwd)).toBe(realpathSync(projectRoot));
     const select = page.locator(`#project-tabs .project-tab[data-project-id="${original.id}"] .project-select`);
     await expect(select).toContainText(original.cwd);
-    const overview = await page.evaluate(() => window.termina.getWorkOverview());
+    const overview = await page.evaluate(() => window.selt.getWorkOverview());
     expect(overview.projects.map(({ projectId, name, root, working, attentionCount }) => ({ projectId, name, root, working, attentionCount }))).toEqual([
       { projectId: original.id, name: basename(original.cwd), root: original.cwd, working: 1, attentionCount: 0 },
     ]);
@@ -255,23 +255,23 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
         nextAction: { kind: "plan", terminalId: ownerId, taskText: "Edit greeting.ts" } }],
     });
     expect(realpathSync(overview.projects[0]!.terminals[0]!.workArea!.root)).toBe(realpathSync(projectRoot));
-    const other = await page.evaluate((projectId) => window.termina.createTerminal({ type: "agent", projectId }), original.id);
+    const other = await page.evaluate((projectId) => window.selt.createTerminal({ type: "agent", projectId }), original.id);
     expect(other).toMatchObject({ ok: true });
     const sidecar = join(runRoot, "events", `${other.id}.jsonl`);
     await waitForReady(sidecar);
-    const otherInst = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === other.id)!;
+    const otherInst = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === other.id)!;
     expect(realpathSync(otherInst.cwd)).toBe(realpathSync(projectRoot));
     independentWritePath = "greeting.ts";
-    await page.evaluate((id) => window.termina.writeTerminal(id, "Edit greeting.ts on the shared alias\r"), other.id!);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "Edit greeting.ts on the shared alias\r"), other.id!);
     await expect.poll(() => readFileSync(join(projectRoot, "greeting.ts"), "utf8")).toBe("isolated source output\n");
     await expect.poll(() => readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord)
       .some((record) => record?.t === "tool_end" && record.toolCallId === "independent-source-write" && record.isError === false)).toBe(true);
     const records = readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord);
     expect(records.some((record) => record?.t === "agent_start")).toBe(true);
-    expect((await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === ownerId)?.busy).toBe(true);
+    expect((await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === ownerId)?.busy).toBe(true);
     expect(readFileSync(join(alias, "greeting.ts"), "utf8")).toBe("isolated source output\n");
     expect(readFileSync(join(projectRoot, "greeting.ts"), "utf8")).toBe("isolated source output\n");
-    const current = await page.evaluate(() => window.termina.projectList());
+    const current = await page.evaluate(() => window.selt.projectList());
     expect(current).toHaveLength(1);
     expect(current[0]).toMatchObject({ id: original.id, cwd: original.cwd, active: true });
   });
@@ -280,7 +280,7 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
     const ownerId = await activeInstanceId(page);
     await startOwnerPlan(page, ownerId, "Plan:\n- [ ] Edit greeting.ts\n", runRoot);
-    const agentDir = join(runRoot, "home", ".termina", "agent");
+    const agentDir = join(runRoot, "home", ".selt", "agent");
     const script = join(projectRoot, "mcp-server.mjs");
     const marker = join(projectRoot, "mcp-started");
     writeFileSync(script, `
@@ -299,17 +299,17 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     mkdirSync(agentDir, { recursive: true });
     const config = JSON.stringify({ mcpServers: { "fixture-mcp": { command: "node", args: ["mcp-server.mjs"] } } });
     writeFileSync(join(agentDir, "mcp.json"), config, { mode: 0o600 });
-    const shell = await page.evaluate(() => window.termina.createTerminal({ type: "shell", shell: "/bin/bash" }));
+    const shell = await page.evaluate(() => window.selt.createTerminal({ type: "shell", shell: "/bin/bash" }));
     expect(shell).toMatchObject({ ok: true });
     const pending = ownerResponse!;
     ownerResponse = null;
     complete(pending, "The plan is ready for review.");
-    await expect.poll(() => page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.busy), ownerId)).toBe(false);
+    await expect.poll(() => page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.busy), ownerId)).toBe(false);
     const primarySidecar = join(runRoot, "events", `${ownerId}.jsonl`);
     const starts = () => readFileSync(primarySidecar, "utf8").split("\n").map(parseSidecarRecord).filter((record) => record?.t === "agent_start").length;
     const priorStarts = starts();
     const prompt = "Use fixture-mcp to inspect greeting.ts\r";
-    await page.evaluate(({ id, prompt }) => window.termina.writeTerminal(id, prompt), { id: ownerId, prompt });
+    await page.evaluate(({ id, prompt }) => window.selt.writeTerminal(id, prompt), { id: ownerId, prompt });
     await expect.poll(async () => {
       const text = await terminalText(page, ownerId);
       return starts() === priorStarts + 1 && text.includes("mcp fixture-mcp connected");
@@ -320,7 +320,7 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     await expect.poll(() => ownerResponse !== null).toBe(true);
     complete(ownerResponse!, "MCP is connected on the primary tree.");
     ownerResponse = null;
-    await expect.poll(() => page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.busy), ownerId)).toBe(false);
+    await expect.poll(() => page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.busy), ownerId)).toBe(false);
     expect(readFileSync(join(agentDir, "mcp.json"), "utf8")).toBe(config);
   });
 
@@ -328,25 +328,25 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
     const ownerId = await activeInstanceId(page);
     await startOwnerPlan(page, ownerId, "Plan:\n- [ ] Edit greeting.ts\n", runRoot);
-    const parent = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
+    const parent = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
     const nested = join(projectRoot, "nested");
     mkdirSync(nested);
-    await page.evaluate((path) => window.termina.projectOpenPath(path), nested);
-    const nestedProject = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
+    await page.evaluate((path) => window.selt.projectOpenPath(path), nested);
+    const nestedProject = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
     expect(nestedProject.id).not.toBe(parent.id);
     expect(realpathSync(nestedProject.cwd)).toBe(realpathSync(nested));
     let nestedId = "";
     await expect.poll(async () => {
-      const instances = await page.evaluate(() => window.termina.getInstances());
+      const instances = await page.evaluate(() => window.selt.getInstances());
       nestedId = instances.find((instance) => instance.projectId === nestedProject.id && instance.type === "agent")?.id ?? "";
       return nestedId;
     }).not.toBe("");
     const sidecar = join(runRoot, "events", `${nestedId}.jsonl`);
     await waitForReady(sidecar);
-    const nestedInst = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === nestedId)!;
+    const nestedInst = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === nestedId)!;
     expect(realpathSync(nestedInst.cwd)).toBe(realpathSync(nested));
     independentWritePath = "nested-output.txt";
-    await page.evaluate((id) => window.termina.writeTerminal(id, "Create nested-output.txt in this session\r"), nestedId);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "Create nested-output.txt in this session\r"), nestedId);
     const output = join(nested, "nested-output.txt");
     await expect.poll(() => existsSync(output) ? readFileSync(output, "utf8") : "").toBe("isolated source output\n");
     await expect.poll(() => readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord)
@@ -354,8 +354,8 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     const records = readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord);
     expect(records.some((record) => record?.t === "agent_start")).toBe(true);
     expect(existsSync(join(projectRoot, "nested-output.txt"))).toBe(false);
-    expect((await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === ownerId)?.busy).toBe(true);
-    expect((await page.evaluate(() => window.termina.projectList())).find((project) => project.active)?.id).toBe(nestedProject.id);
+    expect((await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === ownerId)?.busy).toBe(true);
+    expect((await page.evaluate(() => window.selt.projectList())).find((project) => project.active)?.id).toBe(nestedProject.id);
   });
 
   test("renders plan panel and updates tasks dynamically", async ({ page, runRoot }) => {
@@ -416,11 +416,11 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     const ownerId = await activeInstanceId(page);
     const taskText = "Edit greeting.ts after startup succeeds";
     await startOwnerPlan(page, ownerId, `Plan:\n- [ ] ${taskText}\n`, runRoot);
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks.length), ownerId)).toBe(1);
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks.length), ownerId)).toBe(1);
     catalogAvailable = false;
-    expect(await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId), { timeout: 15_000 }).toBe("failed");
-    const rejected = await page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]!), ownerId);
+    expect(await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId), { timeout: 15_000 }).toBe("failed");
+    const rejected = await page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]!), ownerId);
     expect(rejected.state).toBe("pending");
     expect(rejected.workerId).toBeUndefined();
     expect(rejected.claimed).toBeUndefined();
@@ -428,14 +428,14 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     const records = readFileSync(join(runRoot, "events", `${workerId}.jsonl`), "utf8").split("\n").map(parseSidecarRecord).filter(Boolean);
     expect(records.some((record) => record?.t === "agent_start_rejected" && String(record.error).includes("unavailable in the live catalog"))).toBe(true);
     expect(records.some((record) => record?.t === "preflight_request" || record?.t === "agent_start" || record?.t === "agent_settled")).toBe(false);
-    await expect.poll(() => page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.activity?.state), workerId)).toBe("idle");
+    await expect.poll(() => page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.activity?.state), workerId)).toBe("idle");
     const mailbox = join(runRoot, "events", `mailbox-${ownerId}.md`);
     await expect.poll(() => existsSync(mailbox) ? readFileSync(mailbox, "utf8") : "").toContain("Start rejected:");
     expect(readFileSync(mailbox, "utf8")).toContain(`Sibling failed (\`${workerId}\`)`);
     catalogAvailable = true;
-    expect(await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId), { timeout: 15_000 }).toBe("incomplete");
-    const retried = await page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]!), ownerId);
+    expect(await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId), { timeout: 15_000 }).toBe("incomplete");
+    const retried = await page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]!), ownerId);
     expect(retried.dispatchResult!.workerId).not.toBe(workerId);
   });
 
@@ -445,9 +445,9 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     const taskText = "Inspect hello.txt before a worker exit";
     await startOwnerPlan(page, ownerId, `Plan:\n- [ ] ${taskText}\n`, runRoot);
     holdWorkerAfterRead = true;
-    expect(await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
+    expect(await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
     await expect.poll(() => workerResponse !== null).toBe(true);
-    const workerId = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]!.workerId!;
+    const workerId = (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]!.workerId!;
     const path = join(runRoot, "events", `${workerId}.jsonl`);
     const before = readFileSync(path, "utf8").split("\n").map(parseSidecarRecord).filter(Boolean);
     expect(before.some((record) => record?.t === "tool_end" && record.toolCallId === "worker-before-exit" && record.isError === false)).toBe(true);
@@ -455,31 +455,31 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     expect(Number.isSafeInteger(pid) && pid > 0).toBe(true);
     const identity = readSystemProcessIdentity(pid);
     expect(identity).not.toBeNull();
-    expect((await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === workerId)?.busy).toBe(true);
+    expect((await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === workerId)?.busy).toBe(true);
     // Only the actual producer from this fixture-owned sidecar, birth-fenced
     // immediately before signaling. No host session or arbitrary PID discovery.
     expect(readSystemProcessIdentity(pid)).toBe(identity);
     process.kill(pid, "SIGKILL");
     // Native PTY reports code 0 for this signaled exit on macOS. The existing
     // main contract retains it as interruption, never completion or a known failure.
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("interrupted");
-    const interrupted = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]!;
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("interrupted");
+    const interrupted = (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]!;
     expect(interrupted.state).toBe("pending");
     expect(interrupted.workerId).toBeUndefined();
     expect(interrupted.claimed).toBeUndefined();
     const after = readFileSync(path, "utf8").split("\n").map(parseSidecarRecord).filter(Boolean);
     expect(after.some((record) => record?.t === "agent_settled")).toBe(false);
-    expect((await page.evaluate(() => window.termina.getWorkOverview())).projects[0]?.working).toBe(0);
-    const attention = (await page.evaluate(() => window.termina.getWorkOverview())).items.find((item) => item.reason === "task-interrupted" && item.taskText === taskText)!;
+    expect((await page.evaluate(() => window.selt.getWorkOverview())).projects[0]?.working).toBe(0);
+    const attention = (await page.evaluate(() => window.selt.getWorkOverview())).items.find((item) => item.reason === "task-interrupted" && item.taskText === taskText)!;
     expect(attention).toMatchObject({ terminalId: ownerId, action: { kind: "plan", terminalId: ownerId } });
     await expect(page.locator("#project-bar #attention-view #attention-heading")).toBeVisible();
     await page.locator(`#attention-list .attention-item[data-id="${attention.id}"] .attention-inspect`).click();
     await expect(page.locator("#plan-list .plan-task").filter({ hasText: taskText })).toContainText(`last interrupted · ${workerId}`);
     holdWorkerAfterRead = false;
     workerCredentials.length = 0;
-    expect(await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("incomplete");
-    const retry = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]!;
+    expect(await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("incomplete");
+    const retry = (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]!;
     expect(retry.dispatchResult!.workerId).not.toBe(workerId);
     await testInfo.attach("abrupt-dispatch-exit", { body: JSON.stringify({ workerId, pid, identity, interrupted, attention, retry }, null, 2), contentType: "application/json" });
   });
@@ -491,47 +491,47 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     await startOwnerPlan(page, ownerId, `Plan:\n- [ ] ${taskText}\n`, runRoot);
     const pidPath = join(runRoot, "executing-dispatch.pid");
     workerBashCommand = `printf '%s\\n' "$$" > ${JSON.stringify(pidPath)}; for ((i=0; i<450; i++)); do printf 'dispatch check %s\\n' "$i"; sleep 0.1; done; test -f hello.txt`;
-    expect(await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
+    expect(await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
     let workerId = "";
     await expect.poll(async () => {
-      workerId = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]?.workerId ?? "";
+      workerId = (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]?.workerId ?? "";
       if (!workerId) return false;
       const path = join(runRoot, "events", `${workerId}.jsonl`);
       return existsSync(path) && readFileSync(path, "utf8").split("\n").map(parseSidecarRecord)
         .some((record) => record?.t === "tool" && record.toolCallId === "worker-running-bash");
     }).toBe(true);
     // Keep the real approval policy and choose Approve once in the worker's TUI.
-    await page.evaluate((id) => window.termina.writeTerminal(id, "\u001b[B\r"), workerId);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "\u001b[B\r"), workerId);
     await expect.poll(() => existsSync(pidPath)).toBe(true);
     const pid = Number(readFileSync(pidPath, "utf8"));
     expect(Number.isSafeInteger(pid) && pid > 0).toBe(true);
     const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
     expect(alive()).toBe(true);
-    const worker = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === workerId)!;
+    const worker = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === workerId)!;
     expect(worker).toMatchObject({ busy: true, dispatchWorker: true });
     await mockLifecycleDialogs(electronApp, 1);
-    expect(await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), worker)).toEqual({ ok: true });
+    expect(await page.evaluate(({ id, generation }) => window.selt.closeTerminal(id, generation), worker)).toEqual({ ok: true });
     expect(await lifecycleDialogs(electronApp)).toHaveLength(0);
     await expect.poll(alive).toBe(false);
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBeTruthy();
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBeTruthy();
     await testInfo.attach("dispatch-at-close", { body: JSON.stringify({
-      task: (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0],
+      task: (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0],
       records: readFileSync(join(runRoot, "events", `${workerId}.jsonl`), "utf8").split("\n").map(parseSidecarRecord).filter(Boolean),
     }, null, 2), contentType: "application/json" });
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("interrupted");
-    const interrupted = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]!;
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("interrupted");
+    const interrupted = (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]!;
     expect(interrupted.workerId).toBeUndefined();
     expect(interrupted.claimed).toBeUndefined();
     expect(interrupted.state).toBe("pending");
-    expect((await page.evaluate(() => window.termina.getInstances())).some((instance) => instance.id === ownerId)).toBe(true);
-    expect((await page.evaluate(() => window.termina.getWorkOverview())).items).toEqual(expect.arrayContaining([
+    expect((await page.evaluate(() => window.selt.getInstances())).some((instance) => instance.id === ownerId)).toBe(true);
+    expect((await page.evaluate(() => window.selt.getWorkOverview())).items).toEqual(expect.arrayContaining([
       expect.objectContaining({ taskText, reason: "task-interrupted", terminalId: ownerId }),
     ]));
     workerBashCommand = "";
     workerCredentials.length = 0;
-    expect(await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("incomplete");
-    const retry = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]!;
+    expect(await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("incomplete");
+    const retry = (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]!;
     expect(retry.dispatchResult!.workerId).not.toBe(workerId);
     await testInfo.attach("executing-dispatch-close", { body: JSON.stringify({ workerId, pid, interrupted, retry }, null, 2), contentType: "application/json" });
   });
@@ -542,42 +542,42 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     const taskText = "Inspect hello.txt after reauthentication";
     await startOwnerPlan(page, ownerId, `Plan:\n- [ ] ${taskText}\n`, runRoot);
     expireWorkerCredential = true;
-    expect(await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("failed");
-    const failed = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]!;
+    expect(await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("failed");
+    const failed = (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]!;
     const workerId = failed.dispatchResult!.workerId;
     const records = readFileSync(join(runRoot, "events", `${workerId}.jsonl`), "utf8").split("\n").map(parseSidecarRecord).filter(Boolean);
     expect(records.some((record) => record?.t === "agent_start")).toBe(true);
     expect(records.some((record) => record?.t === "tool_end" && record.isError === false)).toBe(true);
     expect(records.some((record) => record?.t === "agent_settled" && String(record.error).includes("invalid API key"))).toBe(true);
-    expect((await page.evaluate((id) => window.termina.getRuns(id), workerId)).at(-1)).toMatchObject({ replayable: false, reason: "run failed: invalid API key" });
+    expect((await page.evaluate((id) => window.selt.getRuns(id), workerId)).at(-1)).toMatchObject({ replayable: false, reason: "run failed: invalid API key" });
     expect(workerCredentials).toEqual(Array(2).fill("Bearer synthetic-loopback-token"));
     expect(failed.workerId).toBeUndefined();
     expect(failed.claimed).toBeUndefined();
     expect(failed.state).toBe("pending");
-    const attention = (await page.evaluate(() => window.termina.getWorkOverview())).items.find((item) => item.reason === "task-failed" && item.taskText === taskText)!;
+    const attention = (await page.evaluate(() => window.selt.getWorkOverview())).items.find((item) => item.reason === "task-failed" && item.taskText === taskText)!;
     expect(attention).toMatchObject({ terminalId: ownerId, action: { kind: "plan", terminalId: ownerId } });
     await expect(page.locator("#project-bar #attention-view #attention-heading")).toBeVisible();
     const row = page.locator(`#attention-list .attention-item[data-id="${attention.id}"]`);
     await expect(row).toContainText(taskText);
     await row.getByRole("button", { name: "Open plan", exact: true }).click();
     await expect(page.locator("#plan-list .plan-task").filter({ hasText: taskText })).toContainText(`last failed · ${workerId}`);
-    expect((await page.evaluate(() => window.termina.getWorkOverview())).items.map((item) => item.id)).toContain(attention.id);
-    await page.evaluate((id) => window.termina.writeTerminal(id, "/login openai key\r"), ownerId);
+    expect((await page.evaluate(() => window.selt.getWorkOverview())).items.map((item) => item.id)).toContain(attention.id);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "/login openai key\r"), ownerId);
     await expect.poll(() => terminalText(page, ownerId)).toContain("paste the openai API key");
-    await page.evaluate((id) => window.termina.writeTerminal(id, "synthetic-reauthenticated-token\r"), ownerId);
-    const authPath = join(runRoot, "home", ".termina", "agent", "auth.json");
+    await page.evaluate((id) => window.selt.writeTerminal(id, "synthetic-reauthenticated-token\r"), ownerId);
+    const authPath = join(runRoot, "home", ".selt", "agent", "auth.json");
     await expect.poll(() => existsSync(authPath) ? JSON.parse(readFileSync(authPath, "utf8")).openai?.key : null).toBe("synthetic-reauthenticated-token");
-    expect(await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("incomplete");
-    const retried = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]!;
+    expect(await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("incomplete");
+    const retried = (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]!;
     expect(retried.dispatchResult!.workerId).not.toBe(workerId);
     expect(retried.state).toBe("pending");
     expect(workerCredentials.at(-1)).toBe("Bearer synthetic-reauthenticated-token");
-    expect((await page.evaluate(() => window.termina.getWorkOverview())).items).toEqual(expect.arrayContaining([
+    expect((await page.evaluate(() => window.selt.getWorkOverview())).items).toEqual(expect.arrayContaining([
       expect.objectContaining({ reason: "task-incomplete", taskText }),
     ]));
-    expect(await page.evaluate((id) => window.termina.inspectWorkAttention(id), attention.id)).toMatchObject({ ok: false });
+    expect(await page.evaluate((id) => window.selt.inspectWorkAttention(id), attention.id)).toMatchObject({ ok: false });
     await testInfo.attach("authentication-recovery", { body: JSON.stringify({ failed, retried, oldAttentionId: attention.id, requests: workerCredentials.length }, null, 2), contentType: "application/json" });
   });
 
@@ -588,21 +588,21 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
       const taskText = "Write and verify hello.txt before finalization";
       await startOwnerPlan(page, ownerId, `Plan:\n- [ ] ${taskText}\n`, runRoot);
       holdWorkerAfterWrite = true;
-      expect(await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
+      expect(await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
       let workerId = "";
       await expect.poll(async () => {
-        workerId = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]?.workerId ?? "";
+        workerId = (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]?.workerId ?? "";
         const path = join(runRoot, "events", `${workerId}.jsonl`);
         return !!workerId && existsSync(path) && readFileSync(path, "utf8").split("\n").map(parseSidecarRecord)
           .some((record) => record?.t === "tool" && record.toolCallId === "worker-settlement-check");
       }).toBe(true);
-      await page.evaluate((id) => window.termina.writeTerminal(id, "\u001b[B\r"), workerId);
+      await page.evaluate((id) => window.selt.writeTerminal(id, "\u001b[B\r"), workerId);
       await expect.poll(() => workerResponse !== null).toBe(true);
       const sidecar = join(runRoot, "events", `${workerId}.jsonl`);
       const records = () => readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord).filter((record) => record !== null);
       expect(records().filter((record) => record.t === "tool_end" && record.isError === false)).toHaveLength(2);
       expect(readFileSync(join(projectRoot, "hello.txt"), "utf8")).toBe("fixture durable output\n");
-      const run = (await page.evaluate((id) => window.termina.getRuns(id), workerId)).at(-1)!;
+      const run = (await page.evaluate((id) => window.selt.getRuns(id), workerId)).at(-1)!;
       expect(run).toMatchObject({ replayable: true, settledAt: null });
       let path: string;
       if (failure === "session append") path = run.sessionFile!;
@@ -625,11 +625,11 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
       try {
         complete(workerResponse!, "The designated write and check have finished.");
         workerResponse = null;
-        await expect.poll(async () => (await page.evaluate((id) => window.termina.getRuns(id), workerId)).at(-1)?.settledAt).toEqual(expect.any(Number));
-        failedRun = (await page.evaluate((id) => window.termina.getRuns(id), workerId)).at(-1)!;
+        await expect.poll(async () => (await page.evaluate((id) => window.selt.getRuns(id), workerId)).at(-1)?.settledAt).toEqual(expect.any(Number));
+        failedRun = (await page.evaluate((id) => window.selt.getRuns(id), workerId)).at(-1)!;
         expect(failedRun).toMatchObject({ id: run.id, replayable: false, settledStateId: null, sessionBranchFile: null });
-        await expect.poll(() => page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.busy), workerId)).toBe(false);
-        const task = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]!;
+        await expect.poll(() => page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.busy), workerId)).toBe(false);
+        const task = (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]!;
         expect(task.workerId).toBeUndefined();
         expect(task.claimed).toBeUndefined();
         if (failure === "session append") {
@@ -639,7 +639,7 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
           expect(failedRun.reason).toBe(`run failed: ${settled?.t === "agent_settled" ? settled.error : ""}`);
           expect(records().some((record) => record.t === "checkpoint_request" && record.kind === "settled")).toBe(false);
           expect(readFileSync(held, "utf8")).toBe(sessionBefore);
-          const attention = (await page.evaluate(() => window.termina.getWorkOverview())).items
+          const attention = (await page.evaluate(() => window.selt.getWorkOverview())).items
             .find((item) => item.reason === "task-failed" && item.taskText === taskText)!;
           await expect(page.locator("#project-bar #attention-view #attention-heading")).toBeVisible();
           await page.locator(`#attention-list .attention-item[data-id="${attention.id}"] .attention-inspect`).click();
@@ -656,7 +656,7 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
           await expect(page.locator("#timeline-recorder")).toHaveText("degraded");
           await expect(page.locator("#timeline-recorder")).toHaveAttribute("title", /some moments could not be captured:/);
           expect(await page.locator("#timeline-recorder").getAttribute("title")).toContain(failedRun.reason!.slice("settled checkpoint failed: ".length).slice(0, 160));
-          const denied = await page.evaluate((runId) => window.termina.forkRun(runId), failedRun.id);
+          const denied = await page.evaluate((runId) => window.selt.forkRun(runId), failedRun.id);
           expect(denied).toMatchObject({ ok: false });
           expect(denied.error).toBe(failedRun.reason);
         }
@@ -670,22 +670,22 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
       workerCredentials.length = 0;
       let retryWorkerId = workerId;
       if (failure === "session append") {
-        expect(await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
-        await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("incomplete");
-        retryWorkerId = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]!.dispatchResult!.workerId;
+        expect(await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
+        await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("incomplete");
+        retryWorkerId = (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]!.dispatchResult!.workerId;
         expect(retryWorkerId).not.toBe(workerId);
       } else {
         // The completed task is not silently reopened. Explicit new work on
         // the same terminal proves its previous failed recording released ownership.
-        await page.evaluate((id) => window.termina.writeTerminal(id, "Inspect recovered hello.txt without changing it.\r"), workerId);
-        await expect.poll(async () => (await page.evaluate((id) => window.termina.getRuns(id), workerId)).at(-1)?.id).not.toBe(run.id);
-        expect((await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]).toMatchObject({ state: "pending", dispatchResult: { workerId, outcome: "completed" } });
+        await page.evaluate((id) => window.selt.writeTerminal(id, "Inspect recovered hello.txt without changing it.\r"), workerId);
+        await expect.poll(async () => (await page.evaluate((id) => window.selt.getRuns(id), workerId)).at(-1)?.id).not.toBe(run.id);
+        expect((await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]).toMatchObject({ state: "pending", dispatchResult: { workerId, outcome: "completed" } });
       }
-      await expect.poll(async () => (await page.evaluate((id) => window.termina.getRuns(id), retryWorkerId)).at(-1)?.settledStateId).toMatch(/^[a-f0-9]{40}$/);
-      await expect.poll(async () => (await page.evaluate((id) => window.termina.getRuns(id), retryWorkerId)).at(-1)?.sessionBranchFile).toEqual(expect.any(String));
-      const retryRun = (await page.evaluate((id) => window.termina.getRuns(id), retryWorkerId)).at(-1)!;
+      await expect.poll(async () => (await page.evaluate((id) => window.selt.getRuns(id), retryWorkerId)).at(-1)?.settledStateId).toMatch(/^[a-f0-9]{40}$/);
+      await expect.poll(async () => (await page.evaluate((id) => window.selt.getRuns(id), retryWorkerId)).at(-1)?.sessionBranchFile).toEqual(expect.any(String));
+      const retryRun = (await page.evaluate((id) => window.selt.getRuns(id), retryWorkerId)).at(-1)!;
       expect(retryRun, JSON.stringify(retryRun, null, 2)).toMatchObject({ replayable: true, settledEntryId: expect.any(String), sessionBranchFile: expect.any(String) });
-      expect((await page.evaluate((id) => window.termina.getRuns(id), workerId)).find((entry) => entry.id === run.id)).toEqual(failedRun);
+      expect((await page.evaluate((id) => window.selt.getRuns(id), workerId)).find((entry) => entry.id === run.id)).toEqual(failedRun);
       await testInfo.attach("persistence-failure-recovery", { body: JSON.stringify({ failure, failedRun, retryRun, records: records() }, null, 2), contentType: "application/json" });
     });
   }
@@ -696,31 +696,31 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     const taskText = "Inspect hello.txt in the sole dispatched worker";
     await startOwnerPlan(page, ownerId, `Plan:\n- [ ] ${taskText}\n`, runRoot);
     holdWorkerAfterRead = true;
-    expect(await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
+    expect(await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: ownerId, text: taskText })).toMatchObject({ ok: true });
     await expect.poll(() => workerResponse !== null).toBe(true);
-    const workerId = (await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]!.workerId!;
-    expect((await page.evaluate((id) => window.termina.getRuns(id), workerId)).at(-1)).toMatchObject({ replayable: true, overlap: false });
+    const workerId = (await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]!.workerId!;
+    expect((await page.evaluate((id) => window.selt.getRuns(id), workerId)).at(-1)).toMatchObject({ replayable: true, overlap: false });
     await page.evaluate((id) => (window as unknown as { __panes: Map<string, { tabEl: HTMLElement }> }).__panes.get(id)!.tabEl.click(), ownerId);
     await page.locator(".activity-tab[data-tab='plan']").click();
     const row = page.locator("#plan-list .plan-task").filter({ hasText: taskText });
     await expect(row.locator(".plan-meta")).toContainText(workerId);
     await expect(row.locator(".plan-task-action")).toHaveText("Show worker");
-    const ownerProjectId = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!.id;
-    const work = (await page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), ownerProjectId))!;
+    const ownerProjectId = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!.id;
+    const work = (await page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), ownerProjectId))!;
     expect(work.terminals.find((terminal) => terminal.terminalId === ownerId)!.tasks[0]!.worker?.terminalId).toBe(workerId);
     expect(work.terminals.find((terminal) => terminal.terminalId === workerId)!.workArea?.kind).toBe("project");
     expect(work.terminals.find((terminal) => terminal.terminalId === workerId)!.verify?.state).toBe("untested");
-    expect((await page.evaluate((id) => window.termina.getPlan(id), ownerId))[0]!.workerId).toBe(workerId);
+    expect((await page.evaluate((id) => window.selt.getPlan(id), ownerId))[0]!.workerId).toBe(workerId);
     complete(workerResponse!, "No changes made; this task remains incomplete.");
     workerResponse = null;
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("incomplete");
-    await expect.poll(async () => (await page.evaluate((id) => window.termina.getRuns(id), workerId)).at(-1)?.sessionBranchFile).toEqual(expect.any(String));
-    const run = (await page.evaluate((id) => window.termina.getRuns(id), workerId)).at(-1)!;
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId)).toBe("incomplete");
+    await expect.poll(async () => (await page.evaluate((id) => window.selt.getRuns(id), workerId)).at(-1)?.sessionBranchFile).toEqual(expect.any(String));
+    const run = (await page.evaluate((id) => window.selt.getRuns(id), workerId)).at(-1)!;
     expect(run, JSON.stringify(run, null, 2)).toMatchObject({ replayable: true, overlap: false, reason: null });
     expect(run.startStateId).toBe(run.settledStateId);
     await expect(row.locator(".plan-dispatch-result")).toContainText(`last incomplete · ${workerId}`);
     await expect(row.locator(".plan-task-action")).toHaveText("Retry task");
-    const attention = (await page.evaluate(() => window.termina.getWorkOverview())).items;
+    const attention = (await page.evaluate(() => window.selt.getWorkOverview())).items;
     const item = attention.find((item) => item.reason === "task-incomplete" && item.taskText === taskText)!;
     expect(item).toMatchObject({ terminalId: ownerId, action: { kind: "plan", terminalId: ownerId } });
     await expect(page.locator("#project-bar #attention-view #attention-heading")).toBeVisible();
@@ -728,7 +728,7 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     await page.locator(`#attention-list .attention-item[data-id="${item.id}"] .attention-inspect`).click();
     await expect(page.locator("#attention-view")).toBeVisible();
     await expect(page.locator("#plan-list")).toContainText(taskText);
-    expect((await page.evaluate(() => window.termina.getWorkOverview())).items).toEqual(attention);
+    expect((await page.evaluate(() => window.selt.getWorkOverview())).items).toEqual(attention);
   });
 
   test("an incomplete worker can be closed and the task retried without losing the last result", async ({ page, runRoot, electronApp }) => {
@@ -737,33 +737,33 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     const ownerId = await activeInstanceId(page);
     const taskText = "Edit greeting.ts and src/index.ts";
     await startOwnerPlan(page, ownerId, `Plan:\n- [ ] ${taskText}\n`, runRoot);
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks.length), ownerId)).toBe(1);
-    const dispatched = await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: ownerId, text: taskText });
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks.length), ownerId)).toBe(1);
+    const dispatched = await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: ownerId, text: taskText });
     expect(dispatched.ok).toBe(true);
     let workerId = "";
     await expect.poll(async () => {
-      const tasks = await page.evaluate((id) => window.termina.getPlan(id), ownerId);
+      const tasks = await page.evaluate((id) => window.selt.getPlan(id), ownerId);
       workerId = tasks[0]?.workerId ?? tasks[0]?.dispatchResult?.workerId ?? "";
       return workerId;
     }).not.toBe("");
     try {
-      await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId), { timeout: 30_000 }).toBe("incomplete");
+      await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.dispatchResult?.outcome), ownerId), { timeout: 30_000 }).toBe("incomplete");
     } catch (error) {
-      const snapshot = await page.evaluate((id) => Promise.all([window.termina.getInstances(), window.termina.getPlan(id)]), ownerId);
+      const snapshot = await page.evaluate((id) => Promise.all([window.selt.getInstances(), window.selt.getPlan(id)]), ownerId);
       await test.info().attach("worker-lifecycle", { body: JSON.stringify(snapshot, null, 2), contentType: "application/json" });
       await test.info().attach("worker-sidecar", { path: join(runRoot, "events", `${workerId}.jsonl`), contentType: "application/x-ndjson" });
       throw error;
     }
-    const beforeClose = await page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]!), ownerId);
+    const beforeClose = await page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]!), ownerId);
     expect(beforeClose.state).toBe("pending");
     expect(beforeClose.workerId).toBeUndefined();
     expect(beforeClose.claimed).toBeUndefined();
-    const worker = await page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((instance) => instance.id === id)!), workerId);
+    const worker = await page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((instance) => instance.id === id)!), workerId);
     // A settled worker label is not active dispatch work. It closes without a warning.
     await mockLifecycleDialogs(electronApp, 1);
-    expect(await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), worker)).toEqual({ ok: true });
+    expect(await page.evaluate(({ id, generation }) => window.selt.closeTerminal(id, generation), worker)).toEqual({ ok: true });
     expect(await lifecycleDialogs(electronApp)).toHaveLength(0);
-    await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((instances) => instances.map((instance) => instance.id)))).not.toContain(workerId);
+    await expect.poll(() => page.evaluate(() => window.selt.getInstances().then((instances) => instances.map((instance) => instance.id)))).not.toContain(workerId);
     await page.evaluate((id) => {
       (window as unknown as { __panes: Map<string, { tabEl: HTMLElement }> }).__panes.get(id)!.tabEl.click();
     }, ownerId);
@@ -771,12 +771,12 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     const row = page.locator("#plan-list .plan-task").filter({ hasText: taskText });
     await expect(row.locator(".plan-dispatch-result")).toContainText(`last incomplete · ${workerId}`);
     await expect(row).toHaveAttribute("title", "retry this task");
-    const project = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
-    const summary = await page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), project.id);
+    const project = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
+    const summary = await page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), project.id);
     const work = summary!.terminals.find((terminal) => terminal.terminalId === ownerId)!;
     expect(work.tasks[0]).toMatchObject({ task: { text: taskText, state: "pending", dispatchResult: { workerId, outcome: "incomplete" } },
       worker: null, attention: ["task-incomplete"], nextAction: { kind: "plan", terminalId: ownerId } });
-    const item = (await page.evaluate(() => window.termina.getWorkOverview())).items
+    const item = (await page.evaluate(() => window.selt.getWorkOverview())).items
       .find((item) => item.reason === "task-incomplete" && item.taskText === taskText && item.terminalId === ownerId)!;
     await expect(page.locator("#project-bar #attention-view #attention-heading")).toBeVisible();
     await page.locator(`#attention-list .attention-item[data-id="${item.id}"] .attention-inspect`).click();
@@ -785,6 +785,6 @@ test.describe("Plan Board UI & Task Lifecycle E2E", () => {
     await expect(row.locator(".plan-dispatch-result")).toContainText(workerId);
     await expect(page.locator("#plan-panel")).toBeVisible();
     await row.locator(".plan-text").click();
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks[0]?.workerId ?? tasks[0]?.dispatchResult?.workerId), ownerId)).not.toBe(workerId);
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks[0]?.workerId ?? tasks[0]?.dispatchResult?.workerId), ownerId)).not.toBe(workerId);
   });
 });

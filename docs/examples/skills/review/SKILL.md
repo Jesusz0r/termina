@@ -1,6 +1,6 @@
 ---
 name: review
-description: Prepare a file-scoped code review for a read-only Plan Board Dispatch worker in Termina.
+description: Prepare a file-scoped code review for a read-only Plan Board Dispatch worker in Selt.
 ---
 
 # Review

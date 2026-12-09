@@ -1,5 +1,5 @@
 #!/bin/sh
-# Render the Termina app icon: build/icon.svg -> icon.icns + icon.png.
+# Render the Selt app icon: build/icon.svg -> icon.icns + icon.png.
 # Chromium (render-icon.ts via node type stripping) rasterizes the SVG with
 # real transparency; sips and iconutil build the icns from the master.
 set -e

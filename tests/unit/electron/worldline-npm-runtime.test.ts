@@ -42,7 +42,7 @@ describe("candidate npm runtime read paths", () => {
   for (const packageRun of [false, true]) {
     const action = packageRun ? "runs the package lifecycle" : "loads npm and preserves filesystem isolation";
     it.skipIf(process.platform !== "darwin")(`${action} with npm installed below the denied home`, async () => {
-      const root = await realpath(await mkdtemp(join(tmpdir(), "termina-candidate-npm-")));
+      const root = await realpath(await mkdtemp(join(tmpdir(), "selt-candidate-npm-")));
       let cleanupConfirmed = true;
       try {
         const home = join(root, "real-home");
@@ -69,9 +69,9 @@ describe("candidate npm runtime read paths", () => {
         const protectedFiles = [join(home, "secret"), join(primary, "secret"), join(sibling, "secret"), join(npmRoot, "package.json")];
         for (const path of protectedFiles.slice(0, 3)) await writeFile(path, "private fixture\n");
         await writeVerifyPackage(candidate, {
-          pretest: "termina-verify-fixture pre",
-          test: "termina-verify-fixture main && node check-isolation.cjs",
-          posttest: "termina-verify-fixture post",
+          pretest: "selt-verify-fixture pre",
+          test: "selt-verify-fixture main && node check-isolation.cjs",
+          posttest: "selt-verify-fixture post",
         });
         await writeFile(join(candidate, "check-isolation.cjs"), `const fs = require("node:fs");
 const paths = ${JSON.stringify(protectedFiles)};

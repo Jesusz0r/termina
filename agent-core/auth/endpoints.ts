@@ -102,14 +102,14 @@ export function defaultLoginMode(id: ProviderId): LoginMode {
 
 
 export function authPath(): string {
-  const override = process.env.TERMINA_AUTH_PATH;
+  const override = process.env.SELT_AUTH_PATH;
   if (override) return override;
-  return join(homedir(), ".termina", "agent", "auth.json");
+  return join(homedir(), ".selt", "agent", "auth.json");
 }
 
 
 function testOverride(name: string): string | undefined {
-  if (process.env.TERMINA_CORE_TEST !== "1") return undefined;
+  if (process.env.SELT_CORE_TEST !== "1") return undefined;
   const raw = process.env[name]?.trim();
   return raw || undefined;
 }
@@ -138,7 +138,7 @@ export function testLoopbackOverride(name: string): string | undefined {
 
 
 export function authorizeUrl(id: ProviderId): string {
-  const test = testLoopbackOverride("TERMINA_TEST_AUTHORIZE_URL");
+  const test = testLoopbackOverride("SELT_TEST_AUTHORIZE_URL");
   if (test) return test;
   switch (id) {
     case "openai-codex":
@@ -152,7 +152,7 @@ export function authorizeUrl(id: ProviderId): string {
 
 
 export function tokenUrl(id: ProviderId): string {
-  const test = testLoopbackOverride("TERMINA_TEST_TOKEN_URL");
+  const test = testLoopbackOverride("SELT_TEST_TOKEN_URL");
   if (test) return test;
   switch (id) {
     case "openai-codex":
@@ -168,12 +168,12 @@ export function tokenUrl(id: ProviderId): string {
 
 
 export function xaiDeviceUrl(): string {
-  return testLoopbackOverride("TERMINA_TEST_DEVICE_URL") || XAI_DEVICE_URL;
+  return testLoopbackOverride("SELT_TEST_DEVICE_URL") || XAI_DEVICE_URL;
 }
 
 
 export function redirectPort(id: ProviderId): number {
-  const raw = process.env.TERMINA_CORE_TEST === "1" ? process.env.TERMINA_TEST_REDIRECT_PORT : undefined;
+  const raw = process.env.SELT_CORE_TEST === "1" ? process.env.SELT_TEST_REDIRECT_PORT : undefined;
   if (raw) {
     const n = Number(raw);
     if (Number.isInteger(n) && n >= 1 && n <= 65535) return n;
@@ -256,7 +256,7 @@ export function validateCopilotApiUrl(raw: string): string | null {
   if (!trimmed) return null;
   try {
     const url = new URL(trimmed);
-    if (testLoopbackOverride("TERMINA_TEST_COPILOT_TOKEN_URL")) return `${url.origin}${url.pathname}`.replace(/\/$/, "");
+    if (testLoopbackOverride("SELT_TEST_COPILOT_TOKEN_URL")) return `${url.origin}${url.pathname}`.replace(/\/$/, "");
     if (url.protocol !== "https:") return null;
     const host = url.hostname;
     if (host !== "api.githubcopilot.com" && !host.endsWith(".githubcopilot.com")) return null;

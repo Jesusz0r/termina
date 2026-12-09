@@ -100,7 +100,7 @@ export async function benchmarkConfigFrom(store: SnapshotStore, stateId: string)
   const pkg = await store.readBlob(stateId, "package.json");
   if (!pkg) return null;
   try {
-    const cfg = (JSON.parse(pkg.toString("utf8")) as { "termina"?: { benchmark?: { command?: string; unit?: string; direction?: string; samples?: number; thresholdPct?: number } } })["termina"]?.benchmark;
+    const cfg = (JSON.parse(pkg.toString("utf8")) as { "selt"?: { benchmark?: { command?: string; unit?: string; direction?: string; samples?: number; thresholdPct?: number } } })["selt"]?.benchmark;
     if (!cfg?.command) return null;
     const body = cfg.command.trim();
     if (!body) return null;

@@ -78,8 +78,8 @@ test.describe("read-only review through Plan Board Dispatch", () => {
       });
     });
     for (const [key, value] of Object.entries({
-      TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", TERMINA_CORE_APPROVE: "all",
-      TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`, OPENAI_API_KEY: "synthetic-review-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
+      SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", SELT_CORE_APPROVE: "all",
+      SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`, OPENAI_API_KEY: "synthetic-review-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
     })) { previous.set(key, process.env[key]); process.env[key] = value; }
   });
 
@@ -93,7 +93,7 @@ test.describe("read-only review through Plan Board Dispatch", () => {
   });
 
   test("claims files, rejects actions and unscoped reviews, stays read-only after reset, and leaves ordinary Dispatch writable", async ({ page, projectRoot, runRoot }) => {
-    const config = join(runRoot, "home", ".termina", "agent");
+    const config = join(runRoot, "home", ".selt", "agent");
     mkdirSync(config, { recursive: true });
     mkdirSync(join(projectRoot, "nested/folder"), { recursive: true });
     const outside = join(runRoot, "outside.txt");
@@ -104,20 +104,20 @@ test.describe("read-only review through Plan Board Dispatch", () => {
     writeFileSync(mcpServer, `import {writeFileSync} from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "started"); process.stdin.resume();`);
     writeFileSync(join(config, "mcp.json"), JSON.stringify({ mcpServers: { fixture: { command: process.execPath, args: [mcpServer] } } }));
     await expect(page.locator("#splash")).toBeHidden();
-    const owner = (await page.evaluate(() => window.termina.getInstances())).find(inst => inst.type === "agent")!;
+    const owner = (await page.evaluate(() => window.selt.getInstances())).find(inst => inst.type === "agent")!;
     const ownerPath = join(runRoot, "events", `${owner.id}.jsonl`);
     await expect.poll(() => records(ownerPath).some(r => r.t === "session_ready")).toBe(true);
-    await page.evaluate(id => window.termina.writeTerminal(id, "/plan Prepare a scoped review\r"), owner.id);
-    await expect.poll(() => page.evaluate(id => window.termina.getPlan(id), owner.id)).toHaveLength(5);
+    await page.evaluate(id => window.selt.writeTerminal(id, "/plan Prepare a scoped review\r"), owner.id);
+    await expect.poll(() => page.evaluate(id => window.selt.getPlan(id), owner.id)).toHaveLength(5);
     await expect.poll(() => records(ownerPath).some(r => r.t === "agent_settled")).toBe(true);
-    const dispatch = (text: string) => page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: owner.id, text });
+    const dispatch = (text: string) => page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: owner.id, text });
     expect(await dispatch(pathless)).toMatchObject({ ok: false, error: expect.stringContaining("explicit file paths") });
     expect(await dispatch(folder)).toMatchObject({ ok: false, error: expect.stringContaining("existing project files") });
     expect(await dispatch(escape)).toMatchObject({ ok: false, error: expect.stringContaining("existing project files") });
     phase = "review";
     expect(await dispatch(review)).toMatchObject({ ok: true, dispatched: 1 });
     await expect.poll(() => requests.length, { timeout: 30_000 }).toBe(2);
-    const task = (await page.evaluate(id => window.termina.getPlan(id), owner.id))[0]!;
+    const task = (await page.evaluate(id => window.selt.getPlan(id), owner.id))[0]!;
     expect(task.claimed).toEqual(["hello.txt"]);
     expect(task.workerId).toBeTruthy();
     const workerId = task.workerId!;
@@ -131,9 +131,9 @@ test.describe("read-only review through Plan Board Dispatch", () => {
     expect(existsSync(marker)).toBe(false);
     complete(held!, report);
     await expect.poll(() => records(workerPath).filter(r => r.t === "agent_settled").length).toBe(1);
-    await expect.poll(() => page.evaluate(id => window.termina.getPlan(id), owner.id)).toMatchObject([{ state: "pending", dispatchResult: { outcome: "incomplete" } }, {}, {}, {}, {}]);
-    const worker = (await page.evaluate(() => window.termina.getInstances())).find(inst => inst.id === workerId)!;
-    await page.evaluate(inst => window.termina.selectTerminal(inst.id, inst.generation), worker);
+    await expect.poll(() => page.evaluate(id => window.selt.getPlan(id), owner.id)).toMatchObject([{ state: "pending", dispatchResult: { outcome: "incomplete" } }, {}, {}, {}, {}]);
+    const worker = (await page.evaluate(() => window.selt.getInstances())).find(inst => inst.id === workerId)!;
+    await page.evaluate(inst => window.selt.selectTerminal(inst.id, inst.generation), worker);
     const terminalText = () => page.evaluate(id => {
       const panes = (window as unknown as { __panes: Map<string, { view: { getTerminal(): Terminal } }> }).__panes;
       const buffer = panes.get(id)?.view.getTerminal().buffer.active;
@@ -142,15 +142,15 @@ test.describe("read-only review through Plan Board Dispatch", () => {
     await expect.poll(terminalText).toContain("No actionable defects found");
     // Both sidecar settlement and checkpoint_result precede trace persistence.
     // The TUI removes its spinner only when the engine accepts new commands.
-    await expect.poll(async () => (await terminalText()).split("\n").reverse().find(line => line.includes("▸ termina")) ?? "", { timeout: 15_000 })
-      .toMatch(/▸ termina\s+·\s+openai\/gpt-5\.6-sol\s+·/);
-    await page.evaluate(id => window.termina.writeTerminal(id, "/clear\r/permissions always\r!printf forbidden > hello.txt\r/mcp reconnect\r"), workerId);
+    await expect.poll(async () => (await terminalText()).split("\n").reverse().find(line => line.includes("▸ selt")) ?? "", { timeout: 15_000 })
+      .toMatch(/▸ selt\s+·\s+openai\/gpt-5\.6-sol\s+·/);
+    await page.evaluate(id => window.selt.writeTerminal(id, "/clear\r/permissions always\r!printf forbidden > hello.txt\r/mcp reconnect\r"), workerId);
     await expect.poll(terminalText).toContain("MCP actions are disabled in a read-only session");
     expect(await terminalText()).toContain("session cleared");
     expect(await terminalText()).toContain("bash is disabled in a read-only session");
-    await page.evaluate(id => window.termina.writeTerminal(id, "/model openai/gpt-5.6-terra\r"), workerId);
-    await expect.poll(() => page.evaluate(id => window.termina.getInstances().then(instances => instances.find(inst => inst.id === id)?.model), workerId)).toBe("openai/gpt-5.6-terra");
-    await page.evaluate(id => window.termina.writeTerminal(id, "/new\rUse fixture and try the actions again.\r"), workerId);
+    await page.evaluate(id => window.selt.writeTerminal(id, "/model openai/gpt-5.6-terra\r"), workerId);
+    await expect.poll(() => page.evaluate(id => window.selt.getInstances().then(instances => instances.find(inst => inst.id === id)?.model), workerId)).toBe("openai/gpt-5.6-terra");
+    await page.evaluate(id => window.selt.writeTerminal(id, "/new\rUse fixture and try the actions again.\r"), workerId);
     await expect.poll(() => requests.length).toBe(4);
     await expect.poll(() => records(workerPath).filter(r => r.t === "agent_settled").length).toBe(2);
     expect(requests[2]!.tools.map(t => t.name)).toEqual(["read_file", "read_files", "grep", "glob"]);
@@ -161,7 +161,7 @@ test.describe("read-only review through Plan Board Dispatch", () => {
     phase = "write";
     expect(await dispatch(edit)).toMatchObject({ ok: true, dispatched: 1 });
     await expect.poll(() => readFileSync(join(projectRoot, "hello.txt"), "utf8"), { timeout: 30_000 }).toBe("written\n");
-    await expect.poll(() => page.evaluate(id => window.termina.getPlan(id), owner.id)).toMatchObject([{}, { state: "pending", dispatchResult: { outcome: "completed", paths: ["hello.txt"] } }, {}, {}, {}]);
+    await expect.poll(() => page.evaluate(id => window.selt.getPlan(id), owner.id)).toMatchObject([{}, { state: "pending", dispatchResult: { outcome: "completed", paths: ["hello.txt"] } }, {}, {}, {}]);
     expect(readFileSync(outside, "utf8")).toBe("outside\n");
   });
 });

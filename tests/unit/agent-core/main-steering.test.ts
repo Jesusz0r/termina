@@ -49,12 +49,12 @@ async function steeringScenario(
     resetBeforeFollowUp?: "/clear" | "/new";
   } = {},
 ): Promise<void> {
-  const root = mkdtempSync(join(tmpdir(), "termina-steering-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-steering-"));
   const project = join(root, "project"), home = join(root, "home"), events = join(root, "events");
   for (const dir of [project, home, events]) mkdirSync(dir);
   writeFileSync(join(project, "file.txt"), "original\n");
   if (options.mcp) {
-    const config = join(home, ".termina", "agent");
+    const config = join(home, ".selt", "agent");
     mkdirSync(config, { recursive: true });
     const server = join(project, "mcp-server.mjs");
     writeFileSync(server, `
@@ -166,14 +166,14 @@ async function steeringScenario(
     await import(${JSON.stringify(mainUrl)});
   `;
   const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(TERMINA_|PI_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
+  for (const key of Object.keys(env)) if (/^(SELT_|PI_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
   Object.assign(env, {
-    HOME: home, USERPROFILE: home, TERMINA_AUTH_PATH: join(home, "auth.json"), TERMINA_CORE_TEST: "1",
-    TERMINA_CORE_PROVIDER: mode === "server" ? "anthropic" : "openai",
-    TERMINA_CORE_MODEL: mode === "server" ? "claude-sonnet-4-5" : "gpt-5.6-sol",
+    HOME: home, USERPROFILE: home, SELT_AUTH_PATH: join(home, "auth.json"), SELT_CORE_TEST: "1",
+    SELT_CORE_PROVIDER: mode === "server" ? "anthropic" : "openai",
+    SELT_CORE_MODEL: mode === "server" ? "claude-sonnet-4-5" : "gpt-5.6-sol",
     OPENAI_API_KEY: "test-only", ANTHROPIC_API_KEY: "test-only",
-    TERMINA_CORE_APPROVE: "all", TERMINA_EVENTS_DIR: events, TERMINA_TERMINAL_ID: "term-steering",
-    TERMINA_CORE_SESSION_ID: "core-steering", TERMINA_CORE_SESSION_FILE: sessionFile,
+    SELT_CORE_APPROVE: "all", SELT_EVENTS_DIR: events, SELT_TERMINAL_ID: "term-steering",
+    SELT_CORE_SESSION_ID: "core-steering", SELT_CORE_SESSION_FILE: sessionFile,
   });
   const child = spawn(process.execPath, ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", script], {
     cwd: project, env, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32",

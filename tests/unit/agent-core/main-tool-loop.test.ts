@@ -18,7 +18,7 @@ function jsonLines(path: string): Row[] {
 async function scenario(toolProgram: string, check: (result: {
   root: string; output: string; messages: Row[]; requests: Row[]; traces: Row[]; events: Row[]; sessionRecords: Row[];
 }) => void, timeoutMs = 40_000, extraFiles: Record<string, string> = {}, textProgram = 'return "finished";', setup?: (ctx: { project: string; home: string }) => void, prompt = "tool lifecycle regression"): Promise<void> {
-  const root = mkdtempSync(join(tmpdir(), "termina-tool-loop-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-tool-loop-"));
   const project = join(root, "project");
   const home = join(root, "home");
   const events = join(root, "events");
@@ -54,12 +54,12 @@ async function scenario(toolProgram: string, check: (result: {
     await import(${JSON.stringify(mainUrl)});
   `;
   const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(TERMINA_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
+  for (const key of Object.keys(env)) if (/^(SELT_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
   Object.assign(env, {
-    HOME: home, TERMINA_AUTH_PATH: join(home, "auth.json"), TERMINA_CORE_TEST: "1",
-    TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", OPENAI_API_KEY: "test-only",
-    TERMINA_CORE_APPROVE: "all", TERMINA_EVENTS_DIR: events, TERMINA_TERMINAL_ID: terminalId,
-    TERMINA_CORE_SESSION_ID: sessionId, TERMINA_CORE_SESSION_FILE: sessionFile,
+    HOME: home, SELT_AUTH_PATH: join(home, "auth.json"), SELT_CORE_TEST: "1",
+    SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", OPENAI_API_KEY: "test-only",
+    SELT_CORE_APPROVE: "all", SELT_EVENTS_DIR: events, SELT_TERMINAL_ID: terminalId,
+    SELT_CORE_SESSION_ID: sessionId, SELT_CORE_SESSION_FILE: sessionFile,
   });
   const child = spawn(process.execPath, ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", script], {
     cwd: project, env, stdio: ["ignore", "pipe", "pipe"],
@@ -253,7 +253,7 @@ describe("real tool loop regressions", () => {
         });
       `,
     }, 'return "finished";', ({ home, project }) => {
-      const dir = join(home, ".termina", "agent");
+      const dir = join(home, ".selt", "agent");
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "mcp.json"), JSON.stringify({ mcpServers: {
         fixture: { command: process.execPath, args: [join(project, "mcp-server.mjs")] },

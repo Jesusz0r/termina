@@ -190,8 +190,8 @@ function isOauthCancelError(err: string): boolean {
 
 
 function loginCallbackTimeoutMs(): number | null {
-  if (process.env.TERMINA_CORE_TEST === "1") {
-    const raw = process.env.TERMINA_TEST_LOGIN_TIMEOUT_MS?.trim();
+  if (process.env.SELT_CORE_TEST === "1") {
+    const raw = process.env.SELT_TEST_LOGIN_TIMEOUT_MS?.trim();
     if (raw === "0") return null;
     if (raw) {
       const n = Number(raw);
@@ -264,7 +264,7 @@ function waitForCallback(
         finish({ error: "login failed: missing code" });
         return;
       }
-      res.end("<p>Termina agent-core is signed in. You can close this tab.</p>");
+      res.end("<p>Selt agent-core is signed in. You can close this tab.</p>");
       finish({ code });
     };
     const onAbort = () => finish({ error: "login cancelled" });

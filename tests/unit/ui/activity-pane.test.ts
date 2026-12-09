@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActivityPane } from "../../../src/main/activity-pane.ts";
-import type { PlanTask, TerminaBridge } from "../../../shared/types.ts";
+import type { PlanTask, SeltBridge } from "../../../shared/types.ts";
 import { installFakeDom } from "./fake-dom.ts";
 
 vi.mock("../../../src/components/modals.ts", () => ({ toast: vi.fn(), showConfirm: vi.fn() }));
@@ -17,11 +17,11 @@ function harness(loaded = true) {
   let active = pane;
   const nodes = Object.fromEntries(["planPanel", "planCount", "planList", "btnDispatch", "modifiedPanel", "modifiedCount", "modifiedList", "btnClearModified", "btnAcceptAll"]
     .map((name) => { const node = dom.document.createElement("div"); dom.document.body.append(node); return [name, node]; }));
-  const dispatchRun = vi.fn<TerminaBridge["dispatchRun"]>().mockResolvedValue({ ok: true });
-  const getPlan = vi.fn<TerminaBridge["getPlan"]>().mockResolvedValue([task]);
+  const dispatchRun = vi.fn<SeltBridge["dispatchRun"]>().mockResolvedValue({ ok: true });
+  const getPlan = vi.fn<SeltBridge["getPlan"]>().mockResolvedValue([task]);
   const onShowWorker = vi.fn();
   const unsub = vi.fn();
-  vi.stubGlobal("window", { termina: { dispatchRun, getPlan, onPlanUpdate: () => unsub, onModifiedList: () => unsub } });
+  vi.stubGlobal("window", { selt: { dispatchRun, getPlan, onPlanUpdate: () => unsub, onModifiedList: () => unsub } });
   view = createActivityPane({
     elements: nodes as unknown as Parameters<typeof createActivityPane>[0]["elements"],
     getActivePane: () => active, getActivePaneId: () => active.instanceId,

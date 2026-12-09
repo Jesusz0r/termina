@@ -94,7 +94,7 @@ const fixtureBytes = Buffer.from("verified-node-archive");
 const fixtureDigest = "8ccea8c25445345293d645a4d78127527f6367e7a8b21b6a397759ed51066e96";
 const roots: string[] = [];
 function tempRoot() {
-  const root = mkdtempSync(join(tmpdir(), "termina-node-runtime-test-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-node-runtime-test-"));
   roots.push(root);
   return root;
 }
@@ -150,16 +150,16 @@ function concurrentChildCode() {
     const { prepareNode } = await import(${JSON.stringify(sourceUrl.href)});
     const wait = (ms) => new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
     await prepareNode({
-      resourcesDir: process.env.TERMINA_NODE_TEST_RESOURCES,
+      resourcesDir: process.env.SELT_NODE_TEST_RESOURCES,
       targetPlatform: "linux",
       targetArch: "x64",
       lockTimeoutMs: 5_000,
       lockPollMs: 5,
       async downloadArchive({ destination }) {
-        writeFileSync(process.env.TERMINA_NODE_TEST_ENTERED, "entered");
-        const release = process.env.TERMINA_NODE_TEST_RELEASE;
+        writeFileSync(process.env.SELT_NODE_TEST_ENTERED, "entered");
+        const release = process.env.SELT_NODE_TEST_RELEASE;
         while (release && !existsSync(release)) await wait(5);
-        copyFileSync(process.env.TERMINA_NODE_TEST_ARCHIVE, destination);
+        copyFileSync(process.env.SELT_NODE_TEST_ARCHIVE, destination);
       },
       logger: { log() {}, warn() {} },
     });
@@ -380,18 +380,18 @@ try {
     const secondEntered = join(root, "second-entered");
     const releaseFirst = join(root, "release-first");
     const first = startConcurrentChild({
-      TERMINA_NODE_TEST_RESOURCES: resourcesDir,
-      TERMINA_NODE_TEST_ARCHIVE: fixtureArchive,
-      TERMINA_NODE_TEST_ENTERED: firstEntered,
-      TERMINA_NODE_TEST_RELEASE: releaseFirst,
+      SELT_NODE_TEST_RESOURCES: resourcesDir,
+      SELT_NODE_TEST_ARCHIVE: fixtureArchive,
+      SELT_NODE_TEST_ENTERED: firstEntered,
+      SELT_NODE_TEST_RELEASE: releaseFirst,
     });
     let second;
     try {
       await waitForFile(firstEntered, "first preparer never entered its download");
       second = startConcurrentChild({
-        TERMINA_NODE_TEST_RESOURCES: resourcesDir,
-        TERMINA_NODE_TEST_ARCHIVE: fixtureArchive,
-        TERMINA_NODE_TEST_ENTERED: secondEntered,
+        SELT_NODE_TEST_RESOURCES: resourcesDir,
+        SELT_NODE_TEST_ARCHIVE: fixtureArchive,
+        SELT_NODE_TEST_ENTERED: secondEntered,
       });
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
       assert.equal(existsSync(secondEntered), false, "the second process entered before the first released its lock");

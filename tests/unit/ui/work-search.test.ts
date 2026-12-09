@@ -116,7 +116,7 @@ function mount(pending?: Promise<WorkOverview>) {
   const onOpenGithub = vi.fn();
   qo.bind({ onOpenFile, onOpenContentHit: vi.fn(), onContentResults: vi.fn(), onExecuteCommand,
     onOpenGithub, getShortcut: () => "", onOpenWork });
-  vi.stubGlobal("window", { termina: { getWorkOverview } });
+  vi.stubGlobal("window", { selt: { getWorkOverview } });
   const opener = dom.document.createElement("button");
   dom.document.body.append(opener); opener.focus();
   qo.open("actions");
@@ -134,7 +134,7 @@ describe("Command Palette work integration", () => {
     vi.useFakeTimers();
     const h = mount(); await flush();
     const searchFiles = vi.fn(async () => ({ entries: [{ relPath: "src/index.ts" }], truncated: false }));
-    vi.stubGlobal("window", { termina: { searchFiles } });
+    vi.stubGlobal("window", { selt: { searchFiles } });
     qo.open("files"); await flush();
     h.search("index"); await vi.advanceTimersByTimeAsync(150); await flush();
     expect(h.rows()).toHaveLength(1); h.rows()[0]!.click();
@@ -263,7 +263,7 @@ describe("Command Palette work integration", () => {
       hits: [{ relPath: "src/open.ts", line: 10, column: 2, text: "const open = true;", matchOffset: 6, matchLength: 4 }],
       truncated: false,
     }));
-    vi.stubGlobal("window", { termina: { getWorkOverview: h.getWorkOverview, searchFiles, searchContent } });
+    vi.stubGlobal("window", { selt: { getWorkOverview: h.getWorkOverview, searchFiles, searchContent } });
 
     qo.open("all");
     await flush();

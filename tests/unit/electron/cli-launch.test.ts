@@ -26,7 +26,7 @@ describe("CLI Launch and Argument Parsing", () => {
 
   it("filters out Electron flags and macOS process flags", () => {
     const argv = [
-      "termina",
+      "selt",
       "-psn_0_123456",
       "--no-sandbox",
       "--args",
@@ -37,44 +37,44 @@ describe("CLI Launch and Argument Parsing", () => {
   });
 
   it("returns null when no valid directory or file argument is given", () => {
-    const argv = ["termina", "--some-flag", "non-existent-directory-xyz-12345"];
+    const argv = ["selt", "--some-flag", "non-existent-directory-xyz-12345"];
     const result = parseTargetCwdFromArgv(argv, repoRoot, true);
     expect(result).toBeNull();
   });
 
   it("handles packaged argv structure correctly (slice 1 instead of 2)", () => {
-    const argv = ["/Applications/Termina.app/Contents/MacOS/Termina", "."];
+    const argv = ["/Applications/Selt.app/Contents/MacOS/Selt", "."];
     const result = parseTargetCwdFromArgv(argv, repoRoot, true);
     expect(result).toBe(repoRoot);
   });
 
   it("returns null when no arguments are passed", () => {
     expect(parseTargetCwdFromArgv(["node", "scripts/dev.ts"], repoRoot, false)).toBeNull();
-    expect(parseTargetCwdFromArgv(["termina"], repoRoot, true)).toBeNull();
+    expect(parseTargetCwdFromArgv(["selt"], repoRoot, true)).toBeNull();
   });
 
-  it("locates the bundled CLI launcher script in resources/bin/termina", () => {
+  it("locates the bundled CLI launcher script in resources/bin/selt", () => {
     const sourcePath = getCliSourcePath();
     expect(existsSync(sourcePath)).toBe(true);
-    expect(sourcePath.endsWith("bin/termina")).toBe(true);
+    expect(sourcePath.endsWith("bin/selt")).toBe(true);
 
     const stat = statSync(sourcePath);
     // Executable bit set (at least user executable 0o100)
     expect((stat.mode & 0o111) !== 0).toBe(true);
   });
 
-  it("prints help message when --help or -h is passed to bin/termina", () => {
+  it("prints help message when --help or -h is passed to bin/selt", () => {
     const sourcePath = getCliSourcePath();
     const output = execFileSync(sourcePath, ["--help"], { encoding: "utf8" });
-    expect(output).toContain("Usage: termina");
+    expect(output).toContain("Usage: selt");
     expect(output).toContain("--help");
     expect(output).toContain("--version");
   });
 
-  it("prints version string when --version or -v is passed to bin/termina", () => {
+  it("prints version string when --version or -v is passed to bin/selt", () => {
     const sourcePath = getCliSourcePath();
     const output = execFileSync(sourcePath, ["--version"], { encoding: "utf8" });
-    expect(output).toMatch(/Termina/);
+    expect(output).toMatch(/Selt/);
   });
 
   it("escapes AppleScript double-quoted strings", () => {
@@ -90,7 +90,7 @@ describe("CLI Launch and Argument Parsing", () => {
     // double-quoted string. Either layer breaking out runs attacker text as
     // root, so pin the composition, not just the helpers.
     const hostile = `/tmp/evil's"; $(touch /tmp/pwned); \`id\` \\`;
-    const command = `mkdir -p ${quoteShellArg("/usr/local/bin")} && ln -sf ${quoteShellArg(hostile)} ${quoteShellArg("/usr/local/bin/termina")}`;
+    const command = `mkdir -p ${quoteShellArg("/usr/local/bin")} && ln -sf ${quoteShellArg(hostile)} ${quoteShellArg("/usr/local/bin/selt")}`;
     const script = `do shell script "${quoteAppleScriptString(command)}" with administrator privileges`;
     const inner = script.slice(
       'do shell script "'.length,
@@ -110,7 +110,7 @@ describe("CLI Launch and Argument Parsing", () => {
 
 describe("Linux launcher target resolution (#129)", () => {
   const repoRoot = resolve(__dirname, "../../..");
-  const launcherSource = resolve(repoRoot, "bin/termina");
+  const launcherSource = resolve(repoRoot, "bin/selt");
   // Every launch below is a bounded owned fixture: the timeout turns any
   // self-exec regression into a fast failure instead of a hung suite.
   const LAUNCH_TIMEOUT_MS = 15_000;
@@ -119,13 +119,13 @@ describe("Linux launcher target resolution (#129)", () => {
     while (fixtures.length > 0) rmSync(fixtures.pop()!, { recursive: true, force: true });
   });
 
-  /** Owned fixture: a `bin/termina` launcher copy plus a marker executable. */
+  /** Owned fixture: a `bin/selt` launcher copy plus a marker executable. */
   function makeFixture(): { root: string; launcher: string; markerBin: string; marker: string } {
-    const root = mkdtempSync(join(tmpdir(), "termina-cli-launch-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-cli-launch-"));
     fixtures.push(root);
     mkdirSync(join(root, "bin"), { recursive: true });
     mkdirSync(join(root, "app"), { recursive: true });
-    const launcher = join(root, "bin", "termina");
+    const launcher = join(root, "bin", "selt");
     copyFileSync(launcherSource, launcher);
     chmodSync(launcher, 0o755);
     const marker = join(root, "marker");
@@ -154,23 +154,23 @@ describe("Linux launcher target resolution (#129)", () => {
     }
   }
 
-  it("honors TERMINA_BIN first with the launcher first in PATH (no-arg)", () => {
+  it("honors SELT_BIN first with the launcher first in PATH (no-arg)", () => {
     const { launcher, markerBin, marker } = makeFixture();
     const binDir = dirname(launcher);
-    execFileSync("termina", [], {
+    execFileSync("selt", [], {
       encoding: "utf8",
-      env: linuxEnv({ PATH: `${binDir}:${process.env.PATH ?? ""}`, TERMINA_BIN: markerBin }),
+      env: linuxEnv({ PATH: `${binDir}:${process.env.PATH ?? ""}`, SELT_BIN: markerBin }),
       timeout: LAUNCH_TIMEOUT_MS,
     });
     expect(readFileSync(marker, "utf8")).toBe("launched: \n");
   });
 
-  it("normalizes a path argument before execing TERMINA_BIN", () => {
+  it("normalizes a path argument before execing SELT_BIN", () => {
     const { root, launcher, markerBin, marker } = makeFixture();
     execFileSync(launcher, ["."], {
       encoding: "utf8",
       cwd: root,
-      env: linuxEnv({ PATH: `${dirname(launcher)}:${process.env.PATH ?? ""}`, TERMINA_BIN: markerBin }),
+      env: linuxEnv({ PATH: `${dirname(launcher)}:${process.env.PATH ?? ""}`, SELT_BIN: markerBin }),
       timeout: LAUNCH_TIMEOUT_MS,
     });
     // The launcher resolves through the kernel cwd, which is canonical
@@ -181,64 +181,64 @@ describe("Linux launcher target resolution (#129)", () => {
   it("rejects self-resolution without looping", () => {
     const { launcher } = makeFixture();
     const binDir = dirname(launcher);
-    const failed = launchFails("termina", [], linuxEnv({ PATH: `${binDir}:/usr/bin:/bin`, TERMINA_BIN: undefined }));
+    const failed = launchFails("selt", [], linuxEnv({ PATH: `${binDir}:/usr/bin:/bin`, SELT_BIN: undefined }));
     expect(failed.status).toBe(1);
-    expect(failed.stderr).toContain("TERMINA_BIN");
+    expect(failed.stderr).toContain("SELT_BIN");
   });
 
   it("rejects symlink self-resolution without looping", () => {
     const { root, launcher } = makeFixture();
     const linkDir = join(root, "link");
     mkdirSync(linkDir, { recursive: true });
-    const link = join(linkDir, "termina");
+    const link = join(linkDir, "selt");
     symlinkSync(launcher, link);
     const failed = launchFails(link, ["."], {
-      ...linuxEnv({ PATH: `${linkDir}:/usr/bin:/bin`, TERMINA_BIN: undefined }),
+      ...linuxEnv({ PATH: `${linkDir}:/usr/bin:/bin`, SELT_BIN: undefined }),
     });
     expect(failed.status).toBe(1);
-    expect(failed.stderr).toContain("TERMINA_BIN");
+    expect(failed.stderr).toContain("SELT_BIN");
   });
 
-  it("rejects a TERMINA_BIN that resolves to the launcher itself", () => {
+  it("rejects a SELT_BIN that resolves to the launcher itself", () => {
     const { launcher } = makeFixture();
     const binDir = dirname(launcher);
     // Without self-rejection this execs forever; the timeout turns a
     // regression into a failure (status null) instead of a hung suite.
-    const failed = launchFails(launcher, [], linuxEnv({ PATH: `${binDir}:/usr/bin:/bin`, TERMINA_BIN: launcher }));
+    const failed = launchFails(launcher, [], linuxEnv({ PATH: `${binDir}:/usr/bin:/bin`, SELT_BIN: launcher }));
     expect(failed.status).toBe(1);
-    expect(failed.stderr).toContain("TERMINA_BIN");
+    expect(failed.stderr).toContain("SELT_BIN");
   });
 
-  it("rejects a TERMINA_BIN symlink alias of the launcher", () => {
+  it("rejects a SELT_BIN symlink alias of the launcher", () => {
     const { root, launcher } = makeFixture();
     const alias = join(root, "app", "alias");
     symlinkSync(launcher, alias);
     const failed = launchFails(launcher, ["."], {
-      ...linuxEnv({ PATH: `${dirname(launcher)}:/usr/bin:/bin`, TERMINA_BIN: alias }),
+      ...linuxEnv({ PATH: `${dirname(launcher)}:/usr/bin:/bin`, SELT_BIN: alias }),
     });
     expect(failed.status).toBe(1);
-    expect(failed.stderr).toContain("TERMINA_BIN");
+    expect(failed.stderr).toContain("SELT_BIN");
   });
 
   it("fails clearly for missing and invalid executables", () => {
     const { root, launcher } = makeFixture();
     const binDir = dirname(launcher);
     const emptyDir = join(root, "empty");
-    // Nothing named termina on PATH and no TERMINA_BIN.
-    const missing = launchFails(launcher, [], linuxEnv({ PATH: `${emptyDir}:/usr/bin:/bin`, TERMINA_BIN: undefined }));
+    // Nothing named selt on PATH and no SELT_BIN.
+    const missing = launchFails(launcher, [], linuxEnv({ PATH: `${emptyDir}:/usr/bin:/bin`, SELT_BIN: undefined }));
     expect(missing.status).toBe(1);
-    expect(missing.stderr).toContain("TERMINA_BIN");
-    // An invalid TERMINA_BIN (a directory) cannot loop either.
-    const invalid = launchFails("termina", [], linuxEnv({ PATH: `${binDir}:/usr/bin:/bin`, TERMINA_BIN: root }));
+    expect(missing.stderr).toContain("SELT_BIN");
+    // An invalid SELT_BIN (a directory) cannot loop either.
+    const invalid = launchFails("selt", [], linuxEnv({ PATH: `${binDir}:/usr/bin:/bin`, SELT_BIN: root }));
     expect(invalid.status).toBe(1);
-    expect(invalid.stderr).toContain("TERMINA_BIN");
+    expect(invalid.stderr).toContain("SELT_BIN");
   });
 
-  it("still discovers a distinct PATH binary and prefers explicit TERMINA_BIN", () => {
+  it("still discovers a distinct PATH binary and prefers explicit SELT_BIN", () => {
     const { root, launcher, markerBin, marker } = makeFixture();
     const otherDir = join(root, "other");
     mkdirSync(otherDir, { recursive: true });
-    const otherBin = join(otherDir, "termina");
+    const otherBin = join(otherDir, "selt");
     const otherMarker = join(root, "other-marker");
     writeFileSync(otherBin, `#!/bin/sh\necho "other: $@" >> "${otherMarker}"\n`);
     chmodSync(otherBin, 0o755);
@@ -246,14 +246,14 @@ describe("Linux launcher target resolution (#129)", () => {
     execFileSync(launcher, ["sub/dir"], {
       encoding: "utf8",
       cwd: root,
-      env: linuxEnv({ PATH: `${otherDir}:/usr/bin:/bin`, TERMINA_BIN: undefined }),
+      env: linuxEnv({ PATH: `${otherDir}:/usr/bin:/bin`, SELT_BIN: undefined }),
       timeout: LAUNCH_TIMEOUT_MS,
     });
     expect(readFileSync(otherMarker, "utf8")).toBe(`other: ${join(realpathSync(root), "sub", "dir")}\n`);
-    // An explicit TERMINA_BIN wins over PATH discovery.
+    // An explicit SELT_BIN wins over PATH discovery.
     execFileSync(launcher, [], {
       encoding: "utf8",
-      env: linuxEnv({ PATH: `${otherDir}:${dirname(launcher)}:/usr/bin:/bin`, TERMINA_BIN: markerBin }),
+      env: linuxEnv({ PATH: `${otherDir}:${dirname(launcher)}:/usr/bin:/bin`, SELT_BIN: markerBin }),
       timeout: LAUNCH_TIMEOUT_MS,
     });
     expect(readFileSync(marker, "utf8")).toBe("launched: \n");

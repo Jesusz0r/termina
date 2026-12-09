@@ -1,6 +1,6 @@
 /**
  * Paint-watchdog sampling. capturePage bitmaps are BGRA; a bilinear
- * downscale of Termina's dark chrome looks uniformly blank even when the
+ * downscale of Selt's dark chrome looks uniformly blank even when the
  * document is painted, so we stride-sample the real pixels.
  */
 export function bgraPixelHex(pixel: number): string {

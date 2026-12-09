@@ -87,7 +87,7 @@ pub(crate) fn op_merge3(req: &Value) -> Result<Value, String> {
         &mut object_transaction,
         &store,
         &mut nested_from_flat(&flat)?,
-        "refs/termina/merge",
+        "refs/selt/merge",
     )?;
     object_transaction.flush(&store)?;
     pause_at_hook(req, "pauseBeforeMergeRef")?;
@@ -97,7 +97,7 @@ pub(crate) fn op_merge3(req: &Value) -> Result<Value, String> {
     publish_transaction_ref(
         &mut object_transaction,
         &store,
-        &format!("refs/termina/merge/{tree}"),
+        &format!("refs/selt/merge/{tree}"),
         tree,
         req,
         "failMergeRefAfterWrite",
@@ -234,7 +234,7 @@ pub(crate) fn op_unref(req: &Value) -> Result<Value, String> {
     let store = open_store(&store_dir, req)?;
     recover_store_transaction(&store_dir, &store)?;
     let commit = oid_ext(&store, &s(req, "commit")?)?;
-    let name = format!("refs/termina/state/{commit}");
+    let name = format!("refs/selt/state/{commit}");
     if let Ok(reference) = store.find_reference(&name) {
         let mut reference = reference;
         reference.delete().map_err(|e| e.to_string())?;
@@ -436,7 +436,7 @@ mod tests {
         let mut index = repo.index().expect("index");
         let tree = index.write_tree().expect("write-tree");
         let tree = repo.find_tree(tree).expect("find tree");
-        let sig = Signature::now("termina", "dev@termina.local").expect("signature");
+        let sig = Signature::now("selt", "dev@selt.local").expect("signature");
         let parents: Vec<git2::Commit> = parent
             .map(|oid| repo.find_commit(oid).expect("parent commit"))
             .into_iter()
@@ -483,7 +483,7 @@ mod tests {
     fn collect_reachable_fails_on_dangling_tree_ref() {
         let fixture = RepoFixture::new();
         let repo = fixture.open();
-        let refs = repo.path().join("refs").join("termina").join("merge");
+        let refs = repo.path().join("refs").join("selt").join("merge");
         fs::create_dir_all(&refs).expect("create merge ref dir");
         fs::write(
             refs.join("dead"),

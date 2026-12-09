@@ -25,7 +25,7 @@ async function openExplorer(page: Page) {
 }
 
 async function activeProject(page: Page) {
-  const active = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active);
+  const active = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active);
   expect(active).toBeTruthy();
   return active!;
 }
@@ -43,7 +43,7 @@ async function palette(page: Page, query: string) {
 }
 
 async function terminalIdentities(page: Page) {
-  return page.evaluate(async () => (await window.termina.getInstances()).map(({ id, cwd, generation }) => ({ id, cwd, generation })));
+  return page.evaluate(async () => (await window.selt.getInstances()).map(({ id, cwd, generation }) => ({ id, cwd, generation })));
 }
 
 test("keyboard task search distinguishes same-name background projects and preserves the dirty active editor", async ({ page, projectRoot, runRoot }) => {
@@ -71,7 +71,7 @@ test("keyboard task search distinguishes same-name background projects and prese
   expect(await readFile(join(second.project.cwd, "greeting.ts"), "utf8")).toBe(originalSource);
   expect(await page.evaluate(() => (window as unknown as EditorWindow).__editorMgr.flushDrafts())).toBe(true);
   const identities = await terminalIdentities(page);
-  const plans = await page.evaluate(async (ids) => Promise.all(ids.map((id) => window.termina.getPlan(id))), [...first.owners, ...second.owners]);
+  const plans = await page.evaluate(async (ids) => Promise.all(ids.map((id) => window.selt.getPlan(id))), [...first.owners, ...second.owners]);
   const modal = await palette(page, "TOKENS repair");
   const rows = modal.locator(".search-hit");
   await expect(rows).toHaveCount(2);
@@ -103,7 +103,7 @@ test("keyboard task search distinguishes same-name background projects and prese
   // Task results activate the exact existing Plan Board owner, never execute it.
   expect((await activeProject(page)).id).toBe(first.project.id);
   expect(await terminalIdentities(page)).toEqual(identities);
-  expect(await page.evaluate(async (ids) => Promise.all(ids.map((id) => window.termina.getPlan(id))), [...first.owners, ...second.owners])).toEqual(plans);
+  expect(await page.evaluate(async (ids) => Promise.all(ids.map((id) => window.selt.getPlan(id))), [...first.owners, ...second.owners])).toEqual(plans);
   expect(await readFile(join(second.project.cwd, "greeting.ts"), "utf8")).toBe(originalSource);
   await page.locator(`#project-tabs .project-tab[data-project-id="${second.project.id}"] .project-select`).click();
   await expect.poll(() => activeProject(page).then((project) => project.id)).toBe(second.project.id);
@@ -132,7 +132,7 @@ test("project result activates the canonical project, rail, editor and terminal 
   await openExplorer(page);
   await page.locator("#explorer-tree .explorer-row").filter({ hasText: "greeting.ts" }).dblclick();
   await expect.poll(() => page.evaluate(() => (window as unknown as EditorWindow).__editorMgr.editor.getModel()?.getValue())).toBe("// first project source\n");
-  const overview = await page.evaluate(() => window.termina.getWorkOverview());
+  const overview = await page.evaluate(() => window.selt.getWorkOverview());
   expect(overview.projects.find((project) => project.projectId === first.project.id)?.terminals.map((terminal) => terminal.terminalId)).toEqual(first.owners);
   expect((await terminalIdentities(page)).filter((terminal) => first.owners.includes(terminal.id)).every((terminal) => terminal.cwd === first.project.cwd)).toBe(true);
   expect(await terminalIdentities(page)).toEqual(identities);
@@ -148,7 +148,7 @@ test("duplicate task text selects the exact plan owner without executing tasks o
   const exact = modal.locator(".search-hit").filter({ hasText: target.project.cwd }).filter({ hasText: target.owners[1]! });
   await expect(exact).toHaveCount(1);
   const identities = await terminalIdentities(page);
-  const plans = await page.evaluate(async (ids) => Promise.all(ids.map((id) => window.termina.getPlan(id))), target.owners);
+  const plans = await page.evaluate(async (ids) => Promise.all(ids.map((id) => window.selt.getPlan(id))), target.owners);
   await electronApp.evaluate(({ ipcMain }) => {
     type Invoke = (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown;
     const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Invoke> })._invokeHandlers;
@@ -179,7 +179,7 @@ test("duplicate task text selects the exact plan owner without executing tasks o
     await expect(page.locator("#plan-list .plan-task")).toHaveCount(1);
     await expect(page.locator("#plan-list")).toContainText(taskText);
     expect(await terminalIdentities(page)).toEqual(identities);
-    expect(await page.evaluate(async (ids) => Promise.all(ids.map((id) => window.termina.getPlan(id))), target.owners)).toEqual(plans);
+    expect(await page.evaluate(async (ids) => Promise.all(ids.map((id) => window.selt.getPlan(id))), target.owners)).toEqual(plans);
     expect(await electronApp.evaluate(() => (globalThis as SearchProbeGlobal).__workSearchProbe?.calls)).toEqual([]);
     const command = await palette(page, "Quick open");
     await expect(command.locator(".search-hit .search-text")).toHaveText("Quick open");
@@ -266,7 +266,7 @@ test("a closed pending task is refused after a held genuine overview response", 
       if (!close) throw new Error("Missing canonical project close action");
       close.click();
     }, target.project.id);
-    await expect.poll(() => page.evaluate(async (id) => (await window.termina.projectList()).some((project) => project.id === id), target.project.id)).toBe(false);
+    await expect.poll(() => page.evaluate(async (id) => (await window.selt.projectList()).some((project) => project.id === id), target.project.id)).toBe(false);
     await electronApp.evaluate(() => (globalThis as GateGlobal).__workSearchGate?.release());
     await expect(modal).toBeVisible();
     await expect(modal.locator(".search-status")).toContainText(/changed|closed|unavailable/i);

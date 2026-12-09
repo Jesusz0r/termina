@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::util::{open_at, s, stat_file};
 
-pub(crate) const STORE_GENERATION_FILE: &str = "termina-store-generation";
+pub(crate) const STORE_GENERATION_FILE: &str = "selt-store-generation";
 pub(crate) const STORE_GENERATION_HEX_BYTES: usize = 64;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

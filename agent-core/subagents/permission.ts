@@ -21,7 +21,7 @@ export function isLiveSubagentRun(run: { state: string } | undefined): boolean {
 /**
  * Child permission mode (#206): the validated task file carries ask/dangerous
  * faithfully; `always` additionally requires the host bridge
- * (TERMINA_CORE_APPROVE=all), so a forged task file alone cannot grant it.
+ * (SELT_CORE_APPROVE=all), so a forged task file alone cannot grant it.
  */
 export function resolveSubagentPermissionMode(
   taskMode: PermissionMode,

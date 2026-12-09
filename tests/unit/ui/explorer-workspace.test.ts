@@ -16,7 +16,7 @@ function harness() {
     expandTimer: null, refresh: vi.fn(), revealDirRel: vi.fn(),
   });
   const bridge = { listDir: vi.fn(), createEntry: vi.fn().mockResolvedValue({ ok: true }), renameEntry: vi.fn().mockResolvedValue({ ok: true }), deleteEntry: vi.fn().mockResolvedValue({ ok: true }), pasteEntry: vi.fn().mockResolvedValue({ ok: true }) };
-  vi.stubGlobal("window", { termina: bridge });
+  vi.stubGlobal("window", { selt: bridge });
   explorer.setProject("project", "/source", "primary", false);
   return { explorer, bridge };
 }

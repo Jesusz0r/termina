@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAttentionView } from "../../../src/main/attention-view.ts";
-import type { TerminaBridge, WorkAttentionInspectResult, WorkAttentionItem, WorkOverview, WorkSummaryAction } from "../../../shared/types.ts";
+import type { SeltBridge, WorkAttentionInspectResult, WorkAttentionItem, WorkOverview, WorkSummaryAction } from "../../../shared/types.ts";
 import { FakeEl, installFakeDom } from "./fake-dom.ts";
 
 function item(overrides: Partial<WorkAttentionItem> = {}): WorkAttentionItem {
@@ -75,7 +75,7 @@ function harness(initial = overview(), pending?: Promise<WorkOverview>) {
   if (pending) getWorkOverview.mockReturnValueOnce(pending);
   const inspectWorkAttention = vi.fn(async (_id: string): Promise<WorkAttentionInspectResult> => inspectResult());
   const getVerifyReport = vi.fn(async (_id: string, _generation: number): Promise<string | null> => "Check output");
-  const bridge = { getWorkOverview, inspectWorkAttention, getVerifyReport } as unknown as TerminaBridge;
+  const bridge = { getWorkOverview, inspectWorkAttention, getVerifyReport } as unknown as SeltBridge;
   hooks.forEach((hook, index) => {
     bridge[hook] = ((callback: (payload: unknown) => void) => {
       callbacks.set(hook, callback);

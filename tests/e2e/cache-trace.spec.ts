@@ -7,15 +7,15 @@ import { readTraceDirectory, summarizeTraces } from "../unit/agent-core/trace-re
 import { stripResponsesBreakpoints } from "../../agent-core/openai-compat/responses.ts";
 
 const TURNS = 10;
-const LIVE_MODEL = process.env.TERMINA_LIVE_CACHE_MODEL ?? "anthropic/claude-sonnet-5";
+const LIVE_MODEL = process.env.SELT_LIVE_CACHE_MODEL ?? "anthropic/claude-sonnet-5";
 // Claude Sonnet 5 requires at least 1,024 input tokens before a prompt prefix
 // is cacheable. Put this stable prefix in turn one so every later turn retains it.
 const CACHE_WARMING_PREFIX = "x ".repeat(1_300).trim();
 const ENV_KEYS = [
-  "TERMINA_CORE_TEST",
-  "TERMINA_CORE_PROVIDER",
-  "TERMINA_CORE_MODEL",
-  "TERMINA_TEST_MODELS_URL",
+  "SELT_CORE_TEST",
+  "SELT_CORE_PROVIDER",
+  "SELT_CORE_MODEL",
+  "SELT_TEST_MODELS_URL",
   "OPENAI_API_KEY",
   "OPENAI_BASE_URL",
 ] as const;
@@ -235,10 +235,10 @@ test.describe("deterministic Core cache traces", () => {
     const port = await listen(server);
     const base = `http://127.0.0.1:${port}/v1`;
     Object.assign(process.env, {
-      TERMINA_CORE_TEST: "1",
-      TERMINA_CORE_PROVIDER: "openai",
-      TERMINA_CORE_MODEL: "gpt-5.6-sol",
-      TERMINA_TEST_MODELS_URL: `${base}/models`,
+      SELT_CORE_TEST: "1",
+      SELT_CORE_PROVIDER: "openai",
+      SELT_CORE_MODEL: "gpt-5.6-sol",
+      SELT_TEST_MODELS_URL: `${base}/models`,
       OPENAI_API_KEY: "e2e-loopback-token",
       OPENAI_BASE_URL: base,
     });
@@ -334,7 +334,7 @@ test.describe("deterministic Core cache traces", () => {
 });
 
 test.describe("live Core cache probe", () => {
-  test.skip(process.env.TERMINA_LIVE_CACHE_PROBE !== "1", "set TERMINA_LIVE_CACHE_PROBE=1 to spend ten real provider requests");
+  test.skip(process.env.SELT_LIVE_CACHE_PROBE !== "1", "set SELT_LIVE_CACHE_PROBE=1 to spend ten real provider requests");
 
   test("reports ten paid requests without imposing a cache percentage", async ({
     page,

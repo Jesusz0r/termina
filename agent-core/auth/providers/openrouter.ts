@@ -8,6 +8,6 @@ export const openrouter: ProviderDefinition = {
   defaultModels: { main: "openai/gpt-5.6-terra", summary: "openai/gpt-5.6-luna" },
   loginMode: "browser",
   protocol: () => "openai-responses",
-  headers: (token) => ({ ...bearerHeaders(token), "http-referer": "https://termina.local", "x-title": "Termina agent-core" }),
+  headers: (token) => ({ ...bearerHeaders(token), "http-referer": "https://selt.local", "x-title": "Selt agent-core" }),
   catalog: { acceptsId: (n) => n.includes("/") },
 };

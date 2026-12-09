@@ -605,7 +605,7 @@ export interface AppPreferences {
   notifyOnVerify: boolean;
   /** Native OS notification when a dispatched Plan Board task finishes. */
   notifyOnTaskDone: boolean;
-  /** Only notify while the Termina window is not focused. */
+  /** Only notify while the Selt window is not focused. */
   notifyOnlyWhenUnfocused: boolean;
   /** Enable the opt-in Lightweight Remote Companion HTTP/SSE server. */
   companionEnabled: boolean;
@@ -975,7 +975,7 @@ export interface WebPreviewSendResult {
   error?: string;
 }
 
-export interface TerminaBridge {
+export interface SeltBridge {
   // push events (main → renderer)
   onPtyData(cb: (e: PtyDataPayload) => void): () => void;
   onPtyExit(cb: (e: PtyExitPayload) => void): () => void;

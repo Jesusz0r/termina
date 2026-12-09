@@ -155,7 +155,7 @@ const projectRail = createProjectRail({
     });
   },
   onClose: (projectId) => {
-    void window.termina.projectClose(projectId).then((res) => {
+    void window.selt.projectClose(projectId).then((res) => {
       if (res.ok) removeProjectView(projectId);
       else if (!res.cancelled) toast(res.error ?? "could not close the project", "warning");
     }).catch((err) => toast(`could not close the project: ${(err as Error).message}`, "warning"));
@@ -167,14 +167,14 @@ let projectOrderRequest = 0;
 async function persistProjectOrder(ids: string[]): Promise<void> {
   const request = ++projectOrderRequest;
   try {
-    const result = await window.termina.reorderProjects(ids);
+    const result = await window.selt.reorderProjects(ids);
     if (result.ok) return;
     toast("could not save project order: the open projects changed", "warning");
   } catch (err) {
     toast(`could not save project order: ${(err as Error).message}`, "warning");
   }
   try {
-    const projects = await window.termina.projectList();
+    const projects = await window.selt.projectList();
     if (request === projectOrderRequest) projectRail.setOrder(projects.map((project) => project.id));
   } catch {
     toast("could not reload project order", "warning");
@@ -247,7 +247,7 @@ function applySharedEditorHooks(editor: EditorManagerInstance, projectId: string
   editor.onToggleMine = (path, owner) => {
     const mine = !editor.isMine(path);
     editor.setMine(path, mine);
-    void window.termina.setMineFile(path, mine, owner).catch(() => {
+    void window.selt.setMineFile(path, mine, owner).catch(() => {
       editor.setMine(path, !mine); // the main side failed: revert the mark
     });
   };
@@ -260,7 +260,7 @@ function applySharedEditorHooks(editor: EditorManagerInstance, projectId: string
   editor.onCloseWebPreview = (previewId) => {
     previewStates.delete(previewId);
     previewProjects.delete(previewId);
-    void window.termina.previewClose(previewId).catch(() => undefined);
+    void window.selt.previewClose(previewId).catch(() => undefined);
   };
   editor.onSendWebPreviewSelection = (previewId, note) => sendPreviewSelection(previewId, note);
 }
@@ -324,7 +324,7 @@ function enterProject(projectId: string): Promise<boolean> {
 
 function activateProject(projectId: string, intent: "entry" | "context"): Promise<boolean> {
   return activateProjectContext(projectId, {
-    request: (id) => window.termina.projectActivate(id, intent),
+    request: (id) => window.selt.projectActivate(id, intent),
     prepareRenderer: ensureEditorModule,
     applyFolder: applyFolderOpened,
     hasProject: (id) => projectViews.has(id),
@@ -375,7 +375,7 @@ function setActiveProject(projectId: string | null): void {
     }
   }
   projectRail.setActive(activeProjectId);
-  topbarProjectName.textContent = view ? (pathBasename(view.cwd) || view.cwd) : "Termina";
+  topbarProjectName.textContent = view ? (pathBasename(view.cwd) || view.cwd) : "Selt";
   paintTopbarProjectMeta(view);
   void refreshTopbarBranch(view?.id ?? null);
   topbarProjectPill.title = view ? view.cwd : "No project open";
@@ -493,7 +493,7 @@ function refreshMine(projectId: string | null = activeProjectId): void {
   const requestedGeneration = activeProjectGeneration;
   const editor = ensureProjectEditor(view);
   editor.clearMine();
-  void window.termina.getMineFiles(owner).then((paths) => {
+  void window.selt.getMineFiles(owner).then((paths) => {
     if (
       requestToken !== mineRequestToken ||
       requestedGeneration !== activeProjectGeneration ||
@@ -566,7 +566,7 @@ function refreshTopbarBranch(projectId = activeProjectId): void {
   if (!view) return;
   const seq = ++branchReqSeq;
   const root = view.workspace.root;
-  void window.termina.projectBranch(view.id).then((branch) => {
+  void window.selt.projectBranch(view.id).then((branch) => {
     branchByRoot.set(root, branch);
     if (seq !== branchReqSeq || activeProjectId !== view.id) return;
     paintTopbarProjectMeta(projectViews.get(view.id));
@@ -675,7 +675,7 @@ const activityTabs = new ActivityTabs({
 });
 const checksPanel = createChecksPanel({
   element: document.getElementById("checks-panel")!,
-  getVerifyReport: (id, generation) => window.termina.getVerifyReport(id, generation),
+  getVerifyReport: (id, generation) => window.selt.getVerifyReport(id, generation),
   getContext: () => {
     const pane = activeId ? panes.get(activeId) : undefined;
     return pane && activeProjectId && pane.projectId === activeProjectId && pane.type === "agent" && !pane.error && pane.cwd ? {
@@ -721,7 +721,7 @@ const attentionViewEl = document.getElementById("attention-view")!;
 const attentionView = createAttentionView({
   element: attentionViewEl,
   heading: document.getElementById("attention-heading")!,
-  bridge: window.termina,
+  bridge: window.selt,
   onOverview: (overview) => { projectRail.setOverview(overview); quickOpen.setWorkOverview(overview); },
   onNavigate: async (projectId, action, isCurrent) => {
     if (!isCurrent() || !await activateProject(projectId, action ? "context" : "entry") || !isCurrent()) return false;
@@ -810,7 +810,7 @@ document.addEventListener("keydown", onAttentionKeyDown, true);
 // A clicked native attention notification resolves in main and asks this
 // document to reveal the same target the Attention view would navigate to.
 let workRevealSeq = 0;
-window.termina.onWorkReveal(({ folder, action }) => {
+window.selt.onWorkReveal(({ folder, action }) => {
   const seq = ++workRevealSeq;
   const isCurrent = (): boolean => seq === workRevealSeq;
   void (async () => {
@@ -881,7 +881,7 @@ function hydrateWorldlines(projectId: string | null): void {
   worldlineHydrationTombstones = tombstones;
   const effects = worldlineProjectEffects();
   beginWorldlineHydration(projectId, panes.values(), effects);
-  void window.termina.getWorldlines(projectId).then((list) => {
+  void window.selt.getWorldlines(projectId).then((list) => {
     if (epoch !== worldlineHydrationEpoch) return;
     const evidence = new Map<string, import("../shared/types").EvidenceSummary>();
     const summaries = list.map((summary) => {
@@ -1052,7 +1052,7 @@ function applyTerminalGeneration(pane: Pane, generation: number): void {
 }
 
 function signalTerminalHydrated(pane: Pane): void {
-  if (!pane.error && pane.generation > 0) window.termina.readyTerminal(pane.instanceId, pane.generation);
+  if (!pane.error && pane.generation > 0) window.selt.readyTerminal(pane.instanceId, pane.generation);
 }
 
 function createPaneShell(instanceId: string): Pane {
@@ -1089,12 +1089,12 @@ function createPaneShell(instanceId: string): Pane {
     container,
     // Per-keystroke fire-and-forget: failures stay silent (a toast per keystroke
     // would spam), but the rejection must still be caught, never unhandled.
-    (data) => void window.termina.writeTerminal(instanceId, data).catch(() => undefined),
-    (cols, rows) => void window.termina.resizeTerminal(instanceId, cols, rows).catch(() => undefined),
-    (text) => void window.termina.writeClipboard(text).catch(() => undefined),
-    () => window.termina.pasteTerminal(instanceId),
+    (data) => void window.selt.writeTerminal(instanceId, data).catch(() => undefined),
+    (cols, rows) => void window.selt.resizeTerminal(instanceId, cols, rows).catch(() => undefined),
+    (text) => void window.selt.writeClipboard(text).catch(() => undefined),
+    () => window.selt.pasteTerminal(instanceId),
     (message) => toast(message, "error"),
-    (files) => window.termina.dropTerminalFiles(instanceId, files),
+    (files) => window.selt.dropTerminalFiles(instanceId, files),
     {
       theme: prefs.current.theme,
       fontSize: prefs.current.terminalFontSize,
@@ -1271,7 +1271,7 @@ function activatePane(instanceId: string): Promise<boolean> {
   removeSplash();
   activeId = instanceId;
   const generation = pane.generation;
-  const selected = window.termina.selectTerminal(instanceId, generation).then(async (result) => {
+  const selected = window.selt.selectTerminal(instanceId, generation).then(async (result) => {
     if (!result.ok) return false;
     await ensureEditorModule();
     if (activeId !== instanceId || panes.get(instanceId) !== pane || pane.generation !== generation) return false;
@@ -1330,7 +1330,7 @@ function loadRuns(pane: Pane): void {
     updateForkRunButton(pane);
     return;
   }
-  void window.termina.getRuns(pane.instanceId).then((runs) => {
+  void window.selt.getRuns(pane.instanceId).then((runs) => {
     const p = panes.get(pane.instanceId);
     if (!p) return;
     p.runs = runs;
@@ -1415,7 +1415,7 @@ function refreshCandidateTestCommand(pane: Pane): void {
     hydrationEpoch: () => worldlineHydrationEpoch,
     isActivePane: (instanceId) => activeId === instanceId,
     paneById: (instanceId) => panes.get(instanceId),
-    detectTest: (instanceId) => window.termina.detectTest(instanceId),
+    detectTest: (instanceId) => window.selt.detectTest(instanceId),
     onChanged: (current) => {
       if (activeId === current.instanceId) renderStatus(current);
     },
@@ -1473,7 +1473,7 @@ async function closePane(instanceId: string): Promise<TerminalCloseResult> {
   pendingTerminalCloses.add(pane);
   const wasActive = activeId === instanceId;
   try {
-    const result = await window.termina.closeTerminal(instanceId, terminalGeneration);
+    const result = await window.selt.closeTerminal(instanceId, terminalGeneration);
     if (!result?.ok) {
       if (result?.error) toast(`could not close the terminal: ${result.error}`, "warning");
       return result;
@@ -1634,7 +1634,7 @@ async function refreshTestCommand(projectId: string | null = activeProjectId): P
   if (!requestedProjectId || !detectPane) return;
   const requestEpoch = ++detectPane.candidateTestEpoch;
   try {
-    const t = await window.termina.detectTest(detectPane.instanceId);
+    const t = await window.selt.detectTest(detectPane.instanceId);
     if (
       detectPane.candidateTestEpoch !== requestEpoch
       || requestedGeneration !== activeProjectGeneration
@@ -1703,7 +1703,7 @@ function renderVerify(pane: Pane): void {
   ].filter(Boolean).join("\n");
 }
 
-/** Show the Git handoff after a green Verify or an Accept. Termina never writes Git. */
+/** Show the Git handoff after a green Verify or an Accept. Selt never writes Git. */
 function renderHandoff(pane: Pane): void {
   const accepted = pane.modified.some((f) => pane.accepted.has(f.path));
   const show = pane.verify.state === "pass" || accepted;
@@ -1734,7 +1734,7 @@ function setCommitDraftBusy(busy: boolean): void {
 
 async function copyCommitMessage(message: string): Promise<boolean> {
   try {
-    const res = await window.termina.writeClipboard(message);
+    const res = await window.selt.writeClipboard(message);
     if (res.ok) {
       toast("Copied commit message", "info");
       return true;
@@ -1761,7 +1761,7 @@ async function suggestAndOpenCommitModal(terminalId: string): Promise<void> {
   setCommitDraftBusy(true);
   let res;
   try {
-    res = await window.termina.reviewSuggestCommit({ kind: "terminal", terminalId: pane.instanceId });
+    res = await window.selt.reviewSuggestCommit({ kind: "terminal", terminalId: pane.instanceId });
   } catch (err) {
     toast(`could not draft a commit message: ${(err as Error).message}`, "warning");
     return;
@@ -1782,7 +1782,7 @@ async function suggestAndOpenCommitModal(terminalId: string): Promise<void> {
   }
   if (!pane.runs) {
     try {
-      pane.runs = await window.termina.getRuns(pane.instanceId);
+      pane.runs = await window.selt.getRuns(pane.instanceId);
     } catch {
       pane.runs = [];
     }
@@ -1804,7 +1804,7 @@ async function suggestWorldlineCommitModal(comparisonId: string, label: "A" | "B
   setCommitDraftBusy(true);
   let res;
   try {
-    res = await window.termina.reviewSuggestCommit({ kind: "worldline", comparisonId, label });
+    res = await window.selt.reviewSuggestCommit({ kind: "worldline", comparisonId, label });
   } catch (err) {
     toast(`could not draft a commit message: ${(err as Error).message}`, "warning");
     return;
@@ -1835,7 +1835,7 @@ async function pasteCommitCommandToTerminal(projectId: string | null, cmd: strin
     activatePane(existing.instanceId);
   } else {
     try {
-      const res = await window.termina.createTerminal({ type: "shell", projectId: targetProject ?? undefined });
+      const res = await window.selt.createTerminal({ type: "shell", projectId: targetProject ?? undefined });
       if (!res.ok || !res.id) {
         toast(res.error ?? "could not open a shell", "warning");
         return false;
@@ -1850,7 +1850,7 @@ async function pasteCommitCommandToTerminal(projectId: string | null, cmd: strin
   if (!shellId) return false;
   try {
     // No trailing newline: the user reviews and runs the command themselves.
-    await window.termina.writeTerminal(shellId, cmd);
+    await window.selt.writeTerminal(shellId, cmd);
     toast("Pasted git commit command into terminal", "info");
     return true;
   } catch (err) {
@@ -1869,7 +1869,7 @@ async function focusProjectShell(): Promise<void> {
     return;
   }
   try {
-    const res = await window.termina.createTerminal({ type: "shell", projectId: projectId ?? undefined });
+    const res = await window.selt.createTerminal({ type: "shell", projectId: projectId ?? undefined });
     if (!res.ok) toast(res.error ?? "could not open a shell", "warning");
     else if (res.id && panes.has(res.id)) activatePane(res.id);
   } catch (err) {
@@ -1928,7 +1928,7 @@ async function openFileSmartInner(
     // A successful open is the recency signal, whatever path led here.
     const root = canonicalizePath(view.cwd);
     const rel = abs.startsWith(`${root}/`) ? abs.slice(root.length + 1) : null;
-    if (rel) void window.termina.recordRecentFile(owner.projectId, rel).catch(() => undefined);
+    if (rel) void window.selt.recordRecentFile(owner.projectId, rel).catch(() => undefined);
   } catch (err) {
     toast(`could not open ${pathBasename(abs)}: ${(err as Error).message}`, "error");
   }
@@ -1941,7 +1941,7 @@ async function createExternalTerminal(cli: ExternalCli): Promise<{ ok: boolean; 
   const projectGeneration = activeProjectGeneration;
   if (!projectId) return { ok: false, error: "Open a project first." };
   try {
-    const result = await window.termina.createTerminal({ type: "shell", cli, projectId });
+    const result = await window.selt.createTerminal({ type: "shell", cli, projectId });
     if (result.ok && result.id && activeProjectId === projectId && activeProjectGeneration === projectGeneration) {
       activatePaneWhenReady(result.id);
     }
@@ -1959,7 +1959,7 @@ async function createProjectTerminal(type: "agent" | "shell", shell?: string): P
   const fromTerminalId = type === "agent" && source?.projectId === projectId && !source.error && !source.exited
     ? source.instanceId : undefined;
   try {
-    const result = await window.termina.createTerminal({
+    const result = await window.selt.createTerminal({
       type, projectId,
       ...(shell ? { shell } : {}), ...(fromTerminalId ? { fromTerminalId } : {}),
     });
@@ -1986,7 +1986,7 @@ const terminalMenu = createTerminalMenu({
   onError: (message) => toast(message, "warning"),
 });
 window.addEventListener("unload", () => terminalMenu.dispose(), { once: true });
-window.termina.onProjectClosed(({ projectId, activationGeneration }) => {
+window.selt.onProjectClosed(({ projectId, activationGeneration }) => {
   if (Number.isSafeInteger(activationGeneration) && activationGeneration > latestProjectActivationGeneration) {
     latestProjectActivationGeneration = activationGeneration;
   }
@@ -1998,21 +1998,21 @@ window.termina.onProjectClosed(({ projectId, activationGeneration }) => {
   }
 });
 btnNewProject.addEventListener("click", () => {
-  void window.termina.projectOpen().catch((err) => {
+  void window.selt.projectOpen().catch((err) => {
     toast(`could not open a project: ${(err as Error).message}`, "warning");
   });
 });
 document.getElementById("right-pane")!.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement) || !target.closest(".empty-open-folder")) return;
-  void window.termina.projectOpen().catch((err) => {
+  void window.selt.projectOpen().catch((err) => {
     toast(`could not open a project: ${(err as Error).message}`, "warning");
   });
 });
 // Double-click on the empty bar area opens a new project tab.
 projectTabsEl.addEventListener("dblclick", (e) => {
   if ((e.target as HTMLElement).closest(".project-tab, #btn-new-project")) return;
-  void window.termina.projectOpen().catch((err) => {
+  void window.selt.projectOpen().catch((err) => {
     toast(`could not open a project: ${(err as Error).message}`, "warning");
   });
 });
@@ -2022,7 +2022,7 @@ btnOpenShell.addEventListener("click", () => void focusProjectShell());
 btnVerify.addEventListener("click", () => {
   const id = activeId;
   if (!id) return;
-  void window.termina.runVerify(id).then((res) => {
+  void window.selt.runVerify(id).then((res) => {
     if (!res.ok) toast(res.error ?? "verify failed to start", "warning");
   }).catch((err) => toast(`verify failed to start: ${(err as Error).message}`, "warning"));
 });
@@ -2030,7 +2030,7 @@ verifyBadge.addEventListener("click", () => {
   const pane = activeId ? panes.get(activeId) : undefined;
   // The badge already shows the verdict summary; a click only cancels a run.
   if (!pane || pane.verify.state !== "running") return;
-  void window.termina.cancelVerify(pane.instanceId).then((res) => {
+  void window.selt.cancelVerify(pane.instanceId).then((res) => {
     if (!res.ok) toast(res.error ?? "verify could not be cancelled", "warning");
   }).catch((err) => toast(`verify could not be cancelled: ${(err as Error).message}`, "warning"));
 });
@@ -2222,13 +2222,13 @@ function runClipboardCommand(command: "copy" | "cut" | "paste"): void {
     if (command === "copy" || command === "cut") {
       // A terminal has no cuttable text: cutting copies the selection.
       if (pane.view.copySelection()) return;
-      if (command === "copy") void window.termina.writeTerminal(pane.instanceId, "\x03").catch(() => undefined);
+      if (command === "copy") void window.selt.writeTerminal(pane.instanceId, "\x03").catch(() => undefined);
       return;
     }
     void pane.view.pasteClipboard();
     return;
   }
-  void window.termina.editClipboard(command).catch(() => toast("could not access the clipboard", "warning"));
+  void window.selt.editClipboard(command).catch(() => toast("could not access the clipboard", "warning"));
 }
 
 const commands = new CommandDispatcher();
@@ -2270,7 +2270,7 @@ commands.register("toggle-thinking", () => {
     return;
   }
   const next = !prefs.committed.showThinking;
-  void window.termina.updatePreferences({ patch: { showThinking: next }, activateShortcuts: false }).then((saved) => {
+  void window.selt.updatePreferences({ patch: { showThinking: next }, activateShortcuts: false }).then((saved) => {
     prefs.apply({ next: saved, persist: false, activateShortcuts: false });
   }).catch(() => toast("Could not save settings", "error"));
 });
@@ -2408,7 +2408,7 @@ function syncTerminalFocusScope(): void {
   const focused = isCoreTerminalFocused();
   if (focused === lastReportedTerminalFocus) return;
   lastReportedTerminalFocus = focused;
-  void window.termina.setTerminalFocus(focused).catch(() => undefined);
+  void window.selt.setTerminalFocus(focused).catch(() => undefined);
 }
 document.addEventListener("focusin", syncTerminalFocusScope);
 document.addEventListener("focusout", syncTerminalFocusScope);
@@ -2568,7 +2568,7 @@ window.addEventListener("unload", () => {
   topbarSplitObserver.disconnect();
 }, { once: true });
 
-window.termina.onMenuCommand((cmd) => {
+window.selt.onMenuCommand((cmd) => {
   commands.execute(cmd.command);
 });
 
@@ -2598,7 +2598,7 @@ attachTabReorder(termTabsList, {
   onCommit: () => {
     if (!activeProjectId) return;
     const ids = orderedProjectPanes().map((pane) => pane.instanceId);
-    void window.termina.reorderTerminals(activeProjectId, ids).catch((err) => {
+    void window.selt.reorderTerminals(activeProjectId, ids).catch((err) => {
       toast(`could not save terminal tab order: ${(err as Error).message}`, "warning");
     });
   },
@@ -2617,7 +2617,7 @@ function renderAcceptedPtyRecords(
   for (const record of records) {
     if (record.kind === "data") {
       pane.view.write(record.data, () => {
-        window.termina.acknowledgePtyData({
+        window.selt.acknowledgePtyData({
           id,
           generation,
           windowGeneration,
@@ -2631,7 +2631,7 @@ function renderAcceptedPtyRecords(
     // The TUI is gone: un-scope the menu so Ctrl+P / Ctrl+R run their bound commands again while this pane stays focused.
     syncTerminalFocusScope();
     pane.view.write("\r\n\x1b[90m[agent exited]\x1b[0m\r\n", () => {
-      window.termina.acknowledgePtyData({
+      window.selt.acknowledgePtyData({
         id,
         generation,
         windowGeneration,
@@ -2642,7 +2642,7 @@ function renderAcceptedPtyRecords(
   }
 }
 
-window.termina.onPtyModes(({ id, generation, bracketedPasteMode, modifierReporting, applicationCursor }) => {
+window.selt.onPtyModes(({ id, generation, bracketedPasteMode, modifierReporting, applicationCursor }) => {
   const pane = panes.get(id);
   if (!pane || pane.error || pane.generation !== generation) return;
   pane.view.setBracketedPasteMode(bracketedPasteMode);
@@ -2663,18 +2663,18 @@ function handleSequencedPtyEvent(
   const result = pane.ptySequenceLedger.accept({ ...entry, sequence });
   if (result.kind === "duplicate") {
     // A replay/marker in one document is already rendered; acknowledge without re-rendering.
-    window.termina.acknowledgePtyData({ id, generation, windowGeneration, rendererGeneration, sequence });
+    window.selt.acknowledgePtyData({ id, generation, windowGeneration, rendererGeneration, sequence });
     return;
   }
   if (result.kind !== "accepted") return;
   renderAcceptedPtyRecords(pane, result.records, id, generation, windowGeneration, rendererGeneration);
 }
 
-window.termina.onPtyData(({ id, generation, windowGeneration, rendererGeneration, sequence, data }) => {
+window.selt.onPtyData(({ id, generation, windowGeneration, rendererGeneration, sequence, data }) => {
   handleSequencedPtyEvent(id, generation, windowGeneration, rendererGeneration, sequence, { kind: "data", data });
 });
 
-window.termina.onPtyExit(({ id, generation, windowGeneration, rendererGeneration, sequence, code }) => {
+window.selt.onPtyExit(({ id, generation, windowGeneration, rendererGeneration, sequence, code }) => {
   handleSequencedPtyEvent(id, generation, windowGeneration, rendererGeneration, sequence, { kind: "exit", code }, true);
 });
 
@@ -2693,23 +2693,23 @@ function updateEditorLock(): void {
   activeEditor().setLocked(locked);
 }
 
-window.termina.onFlushRequest(({ requestId, writerId, projectId, workspaceId }) => {
+window.selt.onFlushRequest(({ requestId, writerId, projectId, workspaceId }) => {
   const view = projectViews.get(projectId);
   if (!view || view.workspaceId !== workspaceId) {
-    void window.termina.reportFlush(requestId, { ok: false, failed: ["project editor is unavailable"] }).catch(() => undefined);
+    void window.selt.reportFlush(requestId, { ok: false, failed: ["project editor is unavailable"] }).catch(() => undefined);
     return;
   }
   if (!view.editorMgr) {
-    void window.termina.reportFlush(requestId, { ok: true, failed: [] }).catch(() => undefined);
+    void window.selt.reportFlush(requestId, { ok: true, failed: [] }).catch(() => undefined);
     return;
   }
   // Main awaits this report: a flush throw reports failure instead of withholding it.
   void view.editorMgr.flushAll(writerId).then(
     (result) => {
-      void window.termina.reportFlush(requestId, result).catch(() => undefined);
+      void window.selt.reportFlush(requestId, result).catch(() => undefined);
     },
     () => {
-      void window.termina.reportFlush(requestId, { ok: false, failed: ["could not save editor changes"] }).catch(() => undefined);
+      void window.selt.reportFlush(requestId, { ok: false, failed: ["could not save editor changes"] }).catch(() => undefined);
     },
   );
 });
@@ -2761,20 +2761,20 @@ async function confirmUnsavedEditors(projectId: string | null): Promise<UnsavedC
     : { ok: true };
 }
 
-window.termina.onEditorRecoveryRefresh(({ projectId, error }) => {
+window.selt.onEditorRecoveryRefresh(({ projectId, error }) => {
   const editors = editorsForUnsavedConfirm(projectId);
   toast(`Close cancelled: ${error}. Rechecking unsaved recovery copies.`, "error");
   void Promise.all(editors.map((editor) => editor.reprotectDrafts()));
 });
 
-window.termina.onUnsavedConfirm(({ requestId, projectId }) => {
+window.selt.onUnsavedConfirm(({ requestId, projectId }) => {
   // Main awaits this report: a confirm throw reports failure instead of withholding it.
   void confirmUnsavedEditors(projectId).then(
     (result) => {
-      void window.termina.reportUnsavedConfirm(requestId, result).catch(() => undefined);
+      void window.selt.reportUnsavedConfirm(requestId, result).catch(() => undefined);
     },
     () => {
-      void window.termina.reportUnsavedConfirm(requestId, { ok: false, error: "could not confirm unsaved changes" }).catch(() => undefined);
+      void window.selt.reportUnsavedConfirm(requestId, { ok: false, error: "could not confirm unsaved changes" }).catch(() => undefined);
     },
   );
 });
@@ -2796,38 +2796,38 @@ function appUpdateButtonLabel(
 ): { text: string; title: string } {
   switch (state.status) {
     case "available":
-      return { text: "↑", title: `Termina ${state.version} is available (downloading…)` };
+      return { text: "↑", title: `Selt ${state.version} is available (downloading…)` };
     case "downloading":
-      return { text: `${state.percent}%`, title: `Downloading Termina ${state.version} (${state.percent}%)` };
+      return { text: `${state.percent}%`, title: `Downloading Selt ${state.version} (${state.percent}%)` };
     case "ready":
-      return { text: "↑", title: `Restart to install Termina ${state.version}` };
+      return { text: "↑", title: `Restart to install Selt ${state.version}` };
     case "error":
       return { text: "!", title: `Could not check for updates: ${state.message}` };
   }
 }
 
 btnAppUpdate.addEventListener("click", () => {
-  void window.termina.getUpdateState().then((state) => {
+  void window.selt.getUpdateState().then((state) => {
     if (state.status === "error") {
-      void window.termina.checkUpdate().catch(() => undefined);
+      void window.selt.checkUpdate().catch(() => undefined);
       return;
     }
     if (state.status === "ready") {
-      void window.termina.installUpdate().then((res) => {
+      void window.selt.installUpdate().then((res) => {
         if (!res.ok) toast(res.error ?? "could not install the update", "warning");
       }).catch((err) => toast(`could not install the update: ${(err as Error).message}`, "warning"));
       return;
     }
     if (state.status === "downloading" || state.status === "available") {
-      toast(`Downloading Termina ${state.version}…`, "info");
+      toast(`Downloading Selt ${state.version}…`, "info");
       return;
     }
   }).catch(() => undefined);
 });
-window.termina.onUpdateState(applyAppUpdateState);
-void window.termina.getUpdateState().then(applyAppUpdateState).catch(() => undefined);
+window.selt.onUpdateState(applyAppUpdateState);
+void window.selt.getUpdateState().then(applyAppUpdateState).catch(() => undefined);
 
-window.termina.onBusy(({ instanceId, busy }) => {
+window.selt.onBusy(({ instanceId, busy }) => {
   handleWorldlineBusy(
     { instanceId, busy },
     {
@@ -2841,7 +2841,7 @@ window.termina.onBusy(({ instanceId, busy }) => {
   if (!busy) refreshTopbarBranch();
 });
 
-window.termina.onAgentStatus(({ terminalId, model, thinkingLevel, usage }) => {
+window.selt.onAgentStatus(({ terminalId, model, thinkingLevel, usage }) => {
   const pane = panes.get(terminalId);
   if (!pane) return;
   pane.model = model;
@@ -2850,7 +2850,7 @@ window.termina.onAgentStatus(({ terminalId, model, thinkingLevel, usage }) => {
   if (activeId === terminalId) renderStatus(pane);
 });
 
-window.termina.onVerifyState(({ terminalId, verify }) => {
+window.selt.onVerifyState(({ terminalId, verify }) => {
   const pane = panes.get(terminalId);
   if (!pane) return;
   pane.verify = verify;
@@ -2866,7 +2866,7 @@ window.termina.onVerifyState(({ terminalId, verify }) => {
   if (activeId === terminalId) renderStatus(pane);
 });
 
-window.termina.onToolTarget((p) => {
+window.selt.onToolTarget((p) => {
   const view = projectViews.get(p.projectId);
   if (!view || view.workspace.id !== p.workspaceId) return;
   if (!prefs.current.autoOpenAgentFiles) return;
@@ -2902,7 +2902,7 @@ function fetchLargeChange(path: string, owner: ProjectWorkspaceRef, editor: Edit
   const at = lastChangePush.get(key)?.at;
   const epoch = ++changeEpochSeq;
   largeChangeEpoch.set(key, epoch);
-  void window.termina.openFile(path, owner).then((res) => {
+  void window.selt.openFile(path, owner).then((res) => {
     if (largeChangeEpoch.get(key) !== epoch) return;
     largeChangeEpoch.delete(key);
     const latest = lastChangePush.get(key);
@@ -2924,7 +2924,7 @@ function fetchLargeChange(path: string, owner: ProjectWorkspaceRef, editor: Edit
   });
 }
 
-window.termina.onFileChanged((p) => {
+window.selt.onFileChanged((p) => {
   const view = projectViews.get(p.projectId);
   if (!view) return;
   const owner: ProjectWorkspaceRef = { projectId: p.projectId, workspaceId: p.workspaceId };
@@ -2949,7 +2949,7 @@ window.termina.onFileChanged((p) => {
   if (reviewView?.isVisible && reviewView.matchesPath(p.path) && reviewView.matchesOwner(owner)) void reviewView.refreshCurrent(p.content);
 });
 
-window.termina.onFileDeleted((p) => {
+window.selt.onFileDeleted((p) => {
   const view = projectViews.get(p.projectId);
   if (!view) return;
   const owner: ProjectWorkspaceRef = { projectId: p.projectId, workspaceId: p.workspaceId };
@@ -2962,8 +2962,8 @@ window.termina.onFileDeleted((p) => {
   explorer.handleDiskChange(p.path);
 });
 
-// A CLI `termina open` (main resolved the project/workspace and path).
-window.termina.onEditorOpenFile((payload) => {
+// A CLI `selt open` (main resolved the project/workspace and path).
+window.selt.onEditorOpenFile((payload) => {
   void (async () => {
     // Wait for any deferred folder:opened apply queued behind the editor chunk
     // before resolving the newly opened project view.
@@ -3028,7 +3028,7 @@ function openWebPreview(rawUrl: string): void {
     return;
   }
   const owner: ProjectWorkspaceRef = { projectId: view.id, workspaceId: view.workspace.id };
-  void window.termina.previewOpen(owner, normalized.url).then((result) => {
+  void window.selt.previewOpen(owner, normalized.url).then((result) => {
     if (!result.ok) {
       toast(result.error, "warning");
       return;
@@ -3046,20 +3046,20 @@ async function sendPreviewSelection(previewId: string, note: string): Promise<We
     return { ok: false, attachedImage: false, error: "Select an active terminal first" };
   }
   try {
-    return await window.termina.previewSendSelection(previewId, terminalId, note || undefined);
+    return await window.selt.previewSendSelection(previewId, terminalId, note || undefined);
   } catch (error) {
     return { ok: false, attachedImage: false, error: (error as Error).message };
   }
 }
 
-window.termina.onPreviewState((state) => {
+window.selt.onPreviewState((state) => {
   previewStates.set(state.previewId, state);
   previewProjects.set(state.previewId, state.projectId);
   projectViews.get(state.projectId)?.editorMgr?.updateWebPreviewState(state);
 });
 
-// A CLI `termina preview` opened a main-side preview: show its tab.
-window.termina.onPreviewOpenTab((payload) => {
+// A CLI `selt preview` opened a main-side preview: show its tab.
+window.selt.onPreviewOpenTab((payload) => {
   void (async () => {
     await ensureEditorModule();
     const view = projectViews.get(payload.projectId);
@@ -3069,12 +3069,12 @@ window.termina.onPreviewOpenTab((payload) => {
   })();
 });
 
-window.termina.onPreviewPicked((picked) => {
+window.selt.onPreviewPicked((picked) => {
   const projectId = previewProjects.get(picked.previewId);
   if (projectId) projectViews.get(projectId)?.editorMgr?.showWebPreviewPicked(picked);
 });
 
-window.termina.onFolderOpened((e) => {
+window.selt.onFolderOpened((e) => {
   if (!editorModule) {
     // Boot race: the editor chunk hasn't resolved yet, and activation builds
     // the project editor. Defer until it has — the generation guard inside
@@ -3126,7 +3126,7 @@ function applyFolderOpened(e: FolderOpenedPayload): void {
   appliedProjectFolder = e;
 }
 
-window.termina.onLoginHint((e) => {
+window.selt.onLoginHint((e) => {
   for (const view of projectViews.values()) {
     view.needsLogin = e.needsLogin === true;
     view.editorMgr?.setProjectOpen(true, e.needsLogin);
@@ -3136,7 +3136,7 @@ window.termina.onLoginHint((e) => {
 
 // ---------------------------------------------------------- worldlines ----
 
-window.termina.onWorldlineRunsChanged(({ terminalId }) => {
+window.selt.onWorldlineRunsChanged(({ terminalId }) => {
   const pane = panes.get(terminalId);
   if (!pane) return;
   pane.runs = null;
@@ -3144,11 +3144,11 @@ window.termina.onWorldlineRunsChanged(({ terminalId }) => {
 });
 
 // A promotion opens its primary terminal: bring it to the front.
-window.termina.onPromotionOpened(({ terminalId }) => {
+window.selt.onPromotionOpened(({ terminalId }) => {
   activatePaneWhenReady(terminalId);
 });
 
-window.termina.onWorldlineUpdate((event) => {
+window.selt.onWorldlineUpdate((event) => {
   if (!worldlineEventBelongsToProject(activeProjectId, event)) return;
   const { summary } = event;
   worldlinesView.upsert(summary);
@@ -3161,16 +3161,16 @@ window.termina.onWorldlineUpdate((event) => {
   updateEditorLock();
 });
 
-window.termina.onWorldlineRemoved((event) => {
+window.selt.onWorldlineRemoved((event) => {
   applyWorldlineRemoval(activeProjectId, event, panes.values(), worldlineProjectEffects());
 });
 
-window.termina.onEvidenceUpdate((event) => {
+window.selt.onEvidenceUpdate((event) => {
   if (!worldlineEventBelongsToProject(activeProjectId, event)) return;
   worldlinesView.upsertEvidence(event.summary);
 });
 
-window.termina.onInstances((list: InstanceSummary[]) => {
+window.selt.onInstances((list: InstanceSummary[]) => {
   // Fence a queued roster push for a generation that is already closing.
   // A higher generation is a new life of the same id.
   const incoming = list;
@@ -3216,7 +3216,7 @@ window.termina.onInstances((list: InstanceSummary[]) => {
       if (projectId && !projectViews.has(projectId) && summary.cwd) {
         // The project view is created lazily; projectList resolves it. The next
         // sync retries when this one fails, so the rejection stays silent.
-        void window.termina.projectList().then((list) => {
+        void window.selt.projectList().then((list) => {
           const project = list.find((p) => p.id === projectId);
           if (project && !projectViews.has(project.id)) createProjectView(project);
         }).catch(() => undefined);
@@ -3267,7 +3267,7 @@ async function boot(attempt = 0): Promise<void> {
 
   try {
     // Build the project tab bar; the active project owns the initial view.
-    const projects = await window.termina.projectList();
+    const projects = await window.selt.projectList();
     for (const project of projects) {
       if (Number.isSafeInteger(project.activationGeneration)) {
         latestProjectActivationGeneration = Math.max(latestProjectActivationGeneration, project.activationGeneration);
@@ -3283,7 +3283,7 @@ async function boot(attempt = 0): Promise<void> {
       explorer.setProject(bootView.id, bootView.workspace.root, bootView.workspace.id, bootView.workspace.id !== bootView.workspaceId);
     }
 
-    const instances = await window.termina.getInstances();
+    const instances = await window.selt.getInstances();
     // Zero terminals is valid: the user may have closed the project's last
     // tab before quitting. Keep the project UI usable so they can add one.
     for (const inst of instances) {
@@ -3309,7 +3309,7 @@ async function boot(attempt = 0): Promise<void> {
       if (pane) signalTerminalHydrated(pane);
     }
     if (instances.length === 0) {
-      window.termina.readyTerminal("renderer", 1);
+      window.selt.readyTerminal("renderer", 1);
     }
     removeSplash();
     // Keep the project that was active before quit (from projectList.active),

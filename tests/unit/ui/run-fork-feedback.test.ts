@@ -24,7 +24,7 @@ function harness() {
   };
   const forkRun = vi.fn((_runId: string) => enqueue());
   const challengeRun = vi.fn((_runId: string, _profile: string) => enqueue());
-  vi.stubGlobal("window", { termina: { forkRun, challengeRun } });
+  vi.stubGlobal("window", { selt: { forkRun, challengeRun } });
   const pendingRenders: boolean[] = [];
   const feedback = createRunForkFeedback({
     getActivePane: () => active,

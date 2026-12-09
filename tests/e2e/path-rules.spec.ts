@@ -88,8 +88,8 @@ test.describe("Path-scoped rules through the real agent", () => {
       });
     });
     for (const [key, value] of Object.entries({
-      TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", TERMINA_CORE_APPROVE: "all",
-      TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`, OPENAI_API_KEY: "synthetic-path-rules-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
+      SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", SELT_CORE_APPROVE: "all",
+      SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`, OPENAI_API_KEY: "synthetic-path-rules-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
     })) { previous.set(key, process.env[key]); process.env[key] = value; }
   });
 
@@ -106,11 +106,11 @@ test.describe("Path-scoped rules through the real agent", () => {
 
   test("attaches only matching canonical rules with a shared cap and an unchanged system prefix", async ({ page, projectRoot, runRoot }) => {
     await expect(page.locator("#splash")).toBeHidden();
-    const owner = (await page.evaluate(() => window.termina.getInstances())).find(instance => instance.type === "agent")!;
+    const owner = (await page.evaluate(() => window.selt.getInstances())).find(instance => instance.type === "agent")!;
     const events = join(runRoot, "events", `${owner.id}.jsonl`);
     const records = () => existsSync(events) ? readFileSync(events, "utf8").split("\n").map(parseSidecarRecord).filter(record => record !== null) : [];
     await expect.poll(() => records().some(record => record.t === "session_ready")).toBe(true);
-    await page.evaluate(id => window.termina.writeTerminal(id, "Inspect the files, make the requested edits and verify them.\r"), owner.id);
+    await page.evaluate(id => window.selt.writeTerminal(id, "Inspect the files, make the requested edits and verify them.\r"), owner.id);
     await expect.poll(() => records().some(record => record.t === "agent_settled"), { timeout: 30_000 }).toBe(true);
     expect(requests).toHaveLength(calls.length + 1);
     for (const request of requests) {

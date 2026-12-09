@@ -21,10 +21,10 @@ export const MAX_RETAINED_SESSION_BYTES = 4 * 1024 * 1024 * 1024;
 
 export const MAX_RETAINED_SESSION_BUNDLE_BYTES = 64 * 1024 * 1024;
 
-export const RETAINED_SESSION_ROOT_MARKER = ".termina-retained-session-root";
+export const RETAINED_SESSION_ROOT_MARKER = ".selt-retained-session-root";
 
 /** Atomic per-root usage ledger. The file itself is never counted as evidence. */
-export const RETAINED_SESSION_USAGE_LEDGER = ".termina-retained-session-usage.json";
+export const RETAINED_SESSION_USAGE_LEDGER = ".selt-retained-session-usage.json";
 
 
 export const SESSION_PART = /^part-([0-9]{6})\.jsonl$/;
@@ -37,7 +37,7 @@ export const RETAINED_STAGING = /^t-[0-9a-f]{32}$/;
 
 export const RETAINED_STAGING_OWNER_BYTES = 512;
 
-export const RETAINED_CLAIM = /^\.termina-retained-claim-([A-Za-z0-9][A-Za-z0-9._-]{0,127})\.json$/;
+export const RETAINED_CLAIM = /^\.selt-retained-claim-([A-Za-z0-9][A-Za-z0-9._-]{0,127})\.json$/;
 
 export const RETAINED_CLAIM_BYTES = 4096;
 
@@ -55,7 +55,7 @@ export const MAX_RETAINED_SCAN_WORK_BYTES = 128 * 1024 * 1024;
 
 export const RETAINED_USAGE_LEDGER_VERSION = 1;
 
-export const RETAINED_USAGE_LEDGER_TEMP = /^\.termina-retained-session-usage\.json\.tmp-[A-Za-z0-9-]+$/;
+export const RETAINED_USAGE_LEDGER_TEMP = /^\.selt-retained-session-usage\.json\.tmp-[A-Za-z0-9-]+$/;
 
 /** Bound serialized admission closures while a retention operation is slow. */
 export const RETENTION_QUEUE_HIGH_WATER = 128;

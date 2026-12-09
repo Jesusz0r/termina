@@ -2,9 +2,9 @@
 
 > **Status:** proposed design — audited against the v0.1.74 codebase. Not yet implemented.
 
-This document specifies six workspace capabilities for Termina, grounded in the canonical owners, security boundaries, and single-owner invariants of `AGENTS.md`:
-- Main process (`electron/main.ts`) owns orchestration and IPC; the renderer (`src/`) communicates only through `window.termina` (`electron/preload.ts`).
-- `core/` (`termina-core`, `git2`) owns all Git and snapshot operations; application TypeScript never spawns the `git` CLI (`scripts/no-git-cli.sh`).
+This document specifies six workspace capabilities for Selt, grounded in the canonical owners, security boundaries, and single-owner invariants of `AGENTS.md`:
+- Main process (`electron/main.ts`) owns orchestration and IPC; the renderer (`src/`) communicates only through `window.selt` (`electron/preload.ts`).
+- `core/` (`selt-core`, `git2`) owns all Git and snapshot operations; application TypeScript never spawns the `git` CLI (`scripts/no-git-cli.sh`).
 - Terminals stay the source of truth; sidecars, write leases, and the `core/` protocol are never exposed in UI or public CLI surfaces.
 
 ## Phased delivery order
@@ -12,12 +12,12 @@ This document specifies six workspace capabilities for Termina, grounded in the 
 | Phase | Features | Rationale | Technical risk |
 | :--- | :--- | :--- | :--- |
 | **Phase 1** | **6A** Native Attention Notifications · **2** Worldlines APFS CoW Dependency Reuse · **3** Per-Hunk Change Review & Diff-Driven Commit Messages | Reuses existing owners (`electron/agent-activity.ts`, `core/src/copy.rs`, `electron/review-revert.ts`, `agent-core/main.ts` `completeText`) and eliminates daily latency and review friction first. | Low–Medium |
-| **Phase 2** | **1** Live Web Preview & Visual Inspector · **5** Termina CLI Subcommands | `termina preview <url>` in Feature 5 plugs directly into Feature 1 once `electron/web-preview.ts` exists. | Medium–High |
+| **Phase 2** | **1** Live Web Preview & Visual Inspector · **5** Selt CLI Subcommands | `selt preview <url>` in Feature 5 plugs directly into Feature 1 once `electron/web-preview.ts` exists. | Medium–High |
 | **Phase 3** | **4** Direct GitHub Issues / PRs Intake · **6B** Lightweight Remote Companion | Introduces external network/pairing boundaries and builds on Feature 6A transitions and the Plan Board. | Medium–High |
 
 ## Locked decisions
 
-1. **Live Web Preview triggers (Feature 1):** Preview tabs open only on explicit user demand (UI button, shortcut, `termina preview <url>`, or Cmd/Ctrl-clicking a `localhost` link in a terminal via `src/terminal-links.ts` and a new `onOpenWeb` seam on `src/pty-view.ts`). Never auto-open tabs by scanning PTY output.
+1. **Live Web Preview triggers (Feature 1):** Preview tabs open only on explicit user demand (UI button, shortcut, `selt preview <url>`, or Cmd/Ctrl-clicking a `localhost` link in a terminal via `src/terminal-links.ts` and a new `onOpenWeb` seam on `src/pty-view.ts`). Never auto-open tabs by scanning PTY output.
 2. **Worldlines CoW `target/` scope (Feature 2):** Include Rust `target/` (and 1–2 level monorepo `node_modules`) in dependency reuse **only** when APFS `clonefileat` is available and the directory is verified `.gitignore`d via `core/`. The non-CoW byte-copy fallback stays strictly on `RUNTIME_ALLOWLIST` (`node_modules`, `.venv`, `venv`).
 3. **Commit message model selection (Feature 3):** Draft commit messages using the authenticated provider's fast summary model (`DEFAULT_MODELS[provider].summary` in `agent-core/auth/resolve.ts`, wired through a minimal headless `--complete` mode in `agent-core/main.ts`), falling back to the active route when no summary model applies. `electron/` never makes direct LLM HTTP calls or imports `agent-core/auth*`.
 4. **Remote Companion network posture (Feature 6B):** 100% opt-in (`companionEnabled: false` by default), zero cloud relay, bound to `127.0.0.1` by default (compatible with `tailscale serve`) with optional local Tailscale interface binding (`100.64.0.0/10`), and in-memory revocable sessions in v1.
@@ -46,7 +46,7 @@ Per `docs/plans/computer-use.md`, this tab is strictly **human-operated** and ne
 
 ### IPC & inspector messaging contracts (`area:action`)
 
-- Renderer -> Main (`window.termina`):
+- Renderer -> Main (`window.selt`):
   - `preview:open` `(owner: ProjectWorkspaceRef, url: string) -> { ok: true; previewId: string; url: string } | { ok: false; error: string }`
   - `preview:set-bounds` `(previewId: string, bounds: { x: number; y: number; width: number; height: number; visible: boolean }) -> void` (multiplied in main/renderer with `getZoomFactor()`)
   - `preview:navigate` `(previewId: string, url: string)` / `preview:reload` `(previewId: string)` / `preview:close` `(previewId: string)`
@@ -63,9 +63,9 @@ Per `docs/plans/computer-use.md`, this tab is strictly **human-operated** and ne
 ### Security, isolation & occlusion invariants
 
 - **BrowserWindow compatibility:** Main remains `BrowserWindow` (`electron/main.ts`); attach `WebContentsView` to `win.contentView` (Electron `^37.2.0`). Do not refactor `this.win` to `BaseWindow`.
-- **Isolated ephemeral session:** Use `session.fromPartition("termina-preview:" + projectId)` (in-memory, non-persistent). Register deny-all `setPermissionRequestHandler` / `setPermissionCheckHandler` and `setWindowOpenHandler` on that partition so preview pages never inherit default-session clipboard permissions (`electron/window-chrome.ts`) or `termina-media:` workspace file access (`electron/main.ts`).
-- **Iframe prohibition:** Do not embed `http://localhost` inside an `<iframe>` in `src/index.html`; `renderer-sandbox.test.ts` and `will-frame-navigate` enforce `frame-src termina-media:`.
-- **Origin & navigation allowlist:** Restrict preview navigation (`will-navigate`, `will-frame-navigate`, redirects) to `http(s)://localhost:*`, `http(s)://127.0.0.1:*`, `http(s)://[::1]:*`, and `http(s)://*.localhost:*`. Block `file:` and `termina-media:`.
+- **Isolated ephemeral session:** Use `session.fromPartition("selt-preview:" + projectId)` (in-memory, non-persistent). Register deny-all `setPermissionRequestHandler` / `setPermissionCheckHandler` and `setWindowOpenHandler` on that partition so preview pages never inherit default-session clipboard permissions (`electron/window-chrome.ts`) or `selt-media:` workspace file access (`electron/main.ts`).
+- **Iframe prohibition:** Do not embed `http://localhost` inside an `<iframe>` in `src/index.html`; `renderer-sandbox.test.ts` and `will-frame-navigate` enforce `frame-src selt-media:`.
+- **Origin & navigation allowlist:** Restrict preview navigation (`will-navigate`, `will-frame-navigate`, redirects) to `http(s)://localhost:*`, `http(s)://127.0.0.1:*`, `http(s)://[::1]:*`, and `http(s)://*.localhost:*`. Block `file:` and `selt-media:`.
 - **Native overlay occlusion coordinator (`suspendPreview(reason)`):** Because a native `WebContentsView` composites above all HTML DOM and steals pointer events, implement a central suspension counter wired to:
   1. `#modal-root` via `MutationObserver` (covering Confirm/Unsaved modals in `src/components/modals.ts`, Quick Open / Command Palette in `src/quick-open.ts`, Session Search in `src/session-search.ts`, Settings in `src/settings.ts`, and `#splash` in `src/index.html`).
   2. `ReviewView.onShown` / `onHidden` (`src/review.ts`, since `#right-pane.review-open` hides `.project-editor` via CSS `display: none` alone).
@@ -115,7 +115,7 @@ Five concrete codebase constraints must be handled for APFS CoW reuse to work sa
    - Record cloned relative paths (`clonedRuntimePaths: string[]`) in the comparison manifest (`electron/worldlines/comparison-manifest.ts`) and share them with `ignoredWrites` in `electron/worldlines/manager.ts` and watcher ignore filters (guarding `op_capture_incremental`).
 3. **Logical-byte budget & quarantine teardown fix:**
    - Exclude `clonedRuntimePaths` from `MAX_CANDIDATE_BYTES` (`1 GiB`) / `MAX_TEMPLATE_BYTES` (`2 GiB`) code-tree size admission when `mode === "clonefile"` (keep an explicit disk-free check via `freeDiskBytes()`).
-   - During clean comparison teardown/discard (`removeOwnedDir` in `electron/worldlines/manager.ts`), unlink verified `clonedRuntimePaths` inside `template/`, `A/`, and `B/` before invoking `boundPromotionRemoveTree` into `.termina-promotion-quarantine-*`. Code edits remain fully governed by the quarantine integrity boundary without tripping the `250_000` entry cap on dependency caches.
+   - During clean comparison teardown/discard (`removeOwnedDir` in `electron/worldlines/manager.ts`), unlink verified `clonedRuntimePaths` inside `template/`, `A/`, and `B/` before invoking `boundPromotionRemoveTree` into `.selt-promotion-quarantine-*`. Code edits remain fully governed by the quarantine integrity boundary without tripping the `250_000` entry cap on dependency caches.
    - Document in `docs/reference/WORLDLINES.md` that out-of-tree absolute symlinks (e.g., `npm link` into `HOME` or `primaryRoot`) still fail with `EPERM` inside `electron/sandbox.ts`, preserving isolation.
 
 ### Verification
@@ -184,7 +184,7 @@ Five concrete codebase constraints must be handled for APFS CoW reuse to work sa
    - Strips `\x00-\x1f` / ANSI / OSC sequences and bounds extracted payload (`<= 16 KiB` total, `<= 15` comments/review threads).
 3. **IPC & UI entry points (`shared/commands.ts`, `src/index.html`, `src/main/activity-pane.ts`):**
    - Register a renderer command in `shared/commands.ts` (*"Import from GitHub Issue / PR…"*, visible in `Cmd+K`) plus a header button in `#plan-panel .panel-header` (kept accessible even when `plan.length === 0`). Both open a dedicated async intake modal rather than blocking `QuickOpen` synchronous filtering.
-   - IPC (`window.termina`):
+   - IPC (`window.selt`):
      - `github:fetch` `(projectId: string, refOrUrl: string)` -> `{ ok: true; bundle: GithubIntakeBundle } | { ok: false; error: string; needsAuth?: boolean }`
      - `github:send-to-terminal` `(terminalId: string, bundleId: string, instruction?: string)`
      - `github:import-to-plan` `(terminalId: string, bundleId: string, selectedIndices: number[])`
@@ -201,14 +201,14 @@ Five concrete codebase constraints must be handled for APFS CoW reuse to work sa
 
 ---
 
-## 5. Termina CLI Subcommands
+## 5. Selt CLI Subcommands
 
 ### Problem & current audit findings
 
-- `bin/termina` is a fire-and-forget launcher calling `open -a` / `second-instance`, with no stdout/exit-code channel.
-- `parseTargetCwdFromArgv` (`electron/cli-install.ts`) and `open-file` (`electron/main.ts`) flatten every file path via `dirname(file)`, so `termina open /repo/src/app.ts:42` would erroneously open `/repo/src` as a separate project instead of opening `src/app.ts:42` in `/repo`.
+- `bin/selt` is a fire-and-forget launcher calling `open -a` / `second-instance`, with no stdout/exit-code channel.
+- `parseTargetCwdFromArgv` (`electron/cli-install.ts`) and `open-file` (`electron/main.ts`) flatten every file path via `dirname(file)`, so `selt open /repo/src/app.ts:42` would erroneously open `/repo/src` as a separate project instead of opening `src/app.ts:42` in `/repo`.
 - `runVerify(ownerId)` is fire-and-forget and `workOverview` / `verifyReport` (`electron/main/work-summary.ts`, `electron/main.ts`) filter results to `type === "agent"`.
-- `prepareBin()` (`scripts/prepare-resources.ts`) currently stages only `bin/termina`.
+- `prepareBin()` (`scripts/prepare-resources.ts`) currently stages only `bin/selt`.
 
 ### Design & canonical changes
 
@@ -217,21 +217,21 @@ Five concrete codebase constraints must be handled for APFS CoW reuse to work sa
    - Listens on a mode `0o600` Unix domain socket in `userDataDir` (`cli-control-<pid>.sock`, using a `0o700` `tmpdir` fallback if path length exceeds 100 bytes), and atomically writes `cli-control.json` (`0o600` via `durableAtomicWrite`) containing `{ pid, socketPath, token }`, unlinked on `dispose()`.
    - Line-delimited JSON request/response (`MAX_CLI_MESSAGE_BYTES = 64 KiB`, read timeout).
 2. **Strict environment & sandbox separation (`electron/main.ts`, `electron/terminal-runtime.ts`, `electron/sandbox.ts`):**
-   - Inject `TERMINA_CLI_SOCK`, `TERMINA_CLI_TOKEN`, and `TERMINA_TERMINAL_GENERATION` **only** into primary `agent` and `shell` PTY environments (`TERMINA_TERMINAL_ID` is already set).
+   - Inject `SELT_CLI_SOCK`, `SELT_CLI_TOKEN`, and `SELT_TERMINAL_GENERATION` **only** into primary `agent` and `shell` PTY environments (`SELT_TERMINAL_ID` is already set).
    - **Never** inject CLI socket/token variables into Worldline candidate sandboxes or `verifyEnv()`; `buildSandboxProfile()` (`electron/sandbox.ts`) also already blocks candidate reads/writes on `userDataDir`.
-3. **Fast CLI binary packaging (`bin/termina`, `scripts/bundle-defs.ts`, `scripts/build.ts`, `scripts/prepare-resources.ts`):**
-   - Bundle a small CLI client `resources/bin/termina-cli.mjs` via `scripts/bundle-defs.ts` + `scripts/build.ts` and stage it alongside `bin/termina` in `prepareBin()`.
-   - When `bin/termina` receives a subcommand (`open | verify | preview | attention`), execute `resources/bin/termina-cli.mjs` using Termina's bundled `node` (`<resources>/node/bin/node`, falling back to `node` on `PATH` in dev) for sub-50 ms latency and real `stdout`/`stderr`/exit codes. Existing positional `termina [path]` launch behavior stays intact.
+3. **Fast CLI binary packaging (`bin/selt`, `scripts/bundle-defs.ts`, `scripts/build.ts`, `scripts/prepare-resources.ts`):**
+   - Bundle a small CLI client `resources/bin/selt-cli.mjs` via `scripts/bundle-defs.ts` + `scripts/build.ts` and stage it alongside `bin/selt` in `prepareBin()`.
+   - When `bin/selt` receives a subcommand (`open | verify | preview | attention`), execute `resources/bin/selt-cli.mjs` using Selt's bundled `node` (`<resources>/node/bin/node`, falling back to `node` on `PATH` in dev) for sub-50 ms latency and real `stdout`/`stderr`/exit codes. Existing positional `selt [path]` launch behavior stays intact.
 4. **Subcommand contracts:**
-   - `termina open <file[:line[:col]]> [--no-focus]`: checks literal path existence before parsing trailing `:line[:col]`, matches the longest open project `canonicalRoot` containing the file (or opens the project root if unopened), focuses unless `--no-focus`, and sends a new main->renderer push IPC `editor:open-file` (`{ projectId, workspaceId, path, line, column }`) routed to `openFileSmart()` (`src/main.ts`, `EditorManager.openFile()` in `src/editor.ts`).
-   - `termina verify [--wait] [--json]`: resolves target terminal/project (`TERMINA_TERMINAL_ID` -> `cwd` project prefix -> `activeProjectId`), selects an `agent` terminal in that project (failing clearly if none exists so `verifyReport` / `workOverview` stay valid), and when `--wait` is passed awaits a completion listener wired into `runVerify()` returning real exit codes (`0` pass, `1` fail, `2` timeout/cancelled/error).
-   - `termina preview <url>`: forwards to `electron/web-preview.ts` enforcing the same localhost origin allowlist.
-   - `termina attention [--json]`: awaits `this.initialRestorePromise` (matching `work:overview` in `electron/main.ts`) and returns `this.workOverview()`.
+   - `selt open <file[:line[:col]]> [--no-focus]`: checks literal path existence before parsing trailing `:line[:col]`, matches the longest open project `canonicalRoot` containing the file (or opens the project root if unopened), focuses unless `--no-focus`, and sends a new main->renderer push IPC `editor:open-file` (`{ projectId, workspaceId, path, line, column }`) routed to `openFileSmart()` (`src/main.ts`, `EditorManager.openFile()` in `src/editor.ts`).
+   - `selt verify [--wait] [--json]`: resolves target terminal/project (`SELT_TERMINAL_ID` -> `cwd` project prefix -> `activeProjectId`), selects an `agent` terminal in that project (failing clearly if none exists so `verifyReport` / `workOverview` stay valid), and when `--wait` is passed awaits a completion listener wired into `runVerify()` returning real exit codes (`0` pass, `1` fail, `2` timeout/cancelled/error).
+   - `selt preview <url>`: forwards to `electron/web-preview.ts` enforcing the same localhost origin allowlist.
+   - `selt attention [--json]`: awaits `this.initialRestorePromise` (matching `work:overview` in `electron/main.ts`) and returns `this.workOverview()`.
 
 ### Verification
 
 - Unit tests (`tests/unit/electron/cli-server.test.ts`): invalid token rejection, 64 KiB cap, clean teardown, `file:line:col` parsing (including files containing `:`), longest-prefix project matching, localhost validation on `preview`, real exit codes on `verify --wait`.
-- Extend `tests/unit/scripts/prepare-bin.test.ts` to verify `termina-cli.mjs` staging alongside `bin/termina`.
+- Extend `tests/unit/scripts/prepare-bin.test.ts` to verify `selt-cli.mjs` staging alongside `bin/selt`.
 
 ---
 
@@ -245,7 +245,7 @@ Five concrete codebase constraints must be handled for APFS CoW reuse to work sa
   2. `setVerifyState()` for `pass` / `fail` / `timeout`.
   3. Dispatch completion (`settle` / exit) when `notifyOnTaskDone` is enabled.
 - **Anti-spam & E2E suppression:**
-  - Suppress OS `Notification` when `win.isFocused()` (if `notifyOnlyWhenUnfocused` is true) or when `TERMINA_E2E_HIDDEN` / `NODE_ENV === "test"` is set.
+  - Suppress OS `Notification` when `win.isFocused()` (if `notifyOnlyWhenUnfocused` is true) or when `SELT_E2E_HIDDEN` / `NODE_ENV === "test"` is set.
   - Deduplicate by `intervention.requestId` and enforce a 15 s cooldown per `(terminalId, reason)`.
   - Clicking the notification calls `this.focusWindow()` first, then triggers the same target resolution as `inspectWorkAttention(id)`.
 - **Flat preferences (`shared/preferences.ts`, `electron/preferences.ts`, `src/settings.ts`):** Because `normalizeUserPreferencePatch()` validates patches without merging existing state and `commitPreferencePatch()` uses a shallow spread, add **flat** keys to `AppPreferences` and `USER_PATCH_KEYS` rather than nested objects:
@@ -260,7 +260,7 @@ Five concrete codebase constraints must be handled for APFS CoW reuse to work sa
 1. **Programmatic intervention resolution (never PTY stdin):** Today `ApprovalPicker` (`agent-core/main/approval.ts`) resolves only via TUI stdin (`isApprovalAnswer` in `agent-core/subagents/permission.ts`), different prompts require different `/approve` verbs (`/approve once`, `/approve desktop-input`, `/approve browser-origin`, `/approve protected`, `/approve deny`), `AgentIntervention` (`shared/types.ts`) omits prompt text and choices, and injecting `/approve ...` into PTY stdin suffers draft concatenation and TOCTOU races.
    - **Fix:** Extend sidecar `intervention_requested` (`agent-core/main/approval.ts`, `electron/sidecar/parse.ts`, `shared/types.ts`) with `{ promptSummary: string; choices: Array<{ id: string; label: string; command: string }>; resolvableRemotely: boolean }`. Add a `requestId`-bound control message from `main` -> `agent-core` observed by `ApprovalPicker` alongside TUI stdin; if `requestId` is stale or no longer active, fail closed (`409 Conflict`).
    - External CLIs (`electron/external-cli/activity.ts`) report `resolvableRemotely: false` (read-only in Companion).
-   - **Lease boundary preserved:** Keep `TerminalRuntime.admitMutation()` unchanged (`rendererAttached && !windowClosing`). Remote Companion approves/interacts while the desktop Termina app window stays open (even unfocused/minimized); if the desktop window is closed, Companion rejects remote approval and tells the user to reopen the desktop window.
+   - **Lease boundary preserved:** Keep `TerminalRuntime.admitMutation()` unchanged (`rendererAttached && !windowClosing`). Remote Companion approves/interacts while the desktop Selt app window stays open (even unfocused/minimized); if the desktop window is closed, Companion rejects remote approval and tells the user to reopen the desktop window.
 2. **Structured terminal summary (no raw VT100 ring buffer):** `PtyEgressScheduler` (`electron/pty-egress.ts`) discards ACKed chunks and `agent-core/tui/app.ts` emits full-screen ANSI cursor redraws. `GET /api/terminals/:id/summary` instead projects structured sidecar/timeline entries (recent tool calls, prompts, errors, verify state, active intervention, modified file list) without exposing sidecar paths, leases, or raw PTY redraw garbage.
 
 #### Server, auth & surface

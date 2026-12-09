@@ -589,7 +589,7 @@ pub(crate) fn op_capture(req: &Value) -> Result<Value, String> {
         &store,
         tree,
         &parent_commits,
-        "termina source state",
+        "selt source state",
     )?;
     object_transaction.flush(&store)?;
     pause_at_hook(req, "pauseBeforeStateRef")?;
@@ -818,7 +818,7 @@ pub(crate) fn op_capture_incremental(req: &Value) -> Result<Value, String> {
         &store,
         tree,
         &[parent_commit_obj],
-        "termina source state",
+        "selt source state",
     )?;
     object_transaction.flush(&store)?;
     pause_at_hook(req, "pauseBeforeStateRef")?;

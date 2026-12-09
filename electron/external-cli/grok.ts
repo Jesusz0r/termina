@@ -21,7 +21,7 @@ export function grokHome(env: NodeJS.ProcessEnv = process.env, home = homedir())
 export async function installGrokHooks(grokHomeDir: string, command: string): Promise<void> {
   const dir = join(grokHomeDir, "hooks");
   await mkdir(dir, { recursive: true });
-  await writeJson(join(dir, "termina.json"), hookConfig(EVENTS, command, 5));
+  await writeJson(join(dir, "selt.json"), hookConfig(EVENTS, command, 5));
 }
 
 export async function prepareGrok(command: string, roots: CliRoots): Promise<PreparedCli> {

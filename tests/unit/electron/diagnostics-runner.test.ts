@@ -28,7 +28,7 @@ describe("diagnostics context publication", () => {
     vi.clearAllMocks();
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
-    root = await mkdtemp(join(tmpdir(), "termina-diagnostics-runner-"));
+    root = await mkdtemp(join(tmpdir(), "selt-diagnostics-runner-"));
     await mkdir(join(root, "node_modules", ".bin"), { recursive: true });
     await writeFile(join(root, "tsconfig.json"), "{}");
     await writeFile(join(root, "node_modules", ".bin", "tsc"), "fixture");

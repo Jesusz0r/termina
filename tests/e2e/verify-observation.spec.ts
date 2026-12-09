@@ -59,10 +59,10 @@ async function restoreObservationProbe(electronApp: ElectronApplication): Promis
 }
 
 async function openOwner(page: Page, root: string) {
-  expect(await page.evaluate((root) => window.termina.projectOpenPath(root), root)).not.toBeNull();
-  const project = (await page.evaluate(() => window.termina.projectList())).find((entry) => entry.active)!;
+  expect(await page.evaluate((root) => window.selt.projectOpenPath(root), root)).not.toBeNull();
+  const project = (await page.evaluate(() => window.selt.projectList())).find((entry) => entry.active)!;
   expect(realpathSync(project.cwd)).toBe(root);
-  const owner = (await page.evaluate(() => window.termina.getInstances()))
+  const owner = (await page.evaluate(() => window.selt.getInstances()))
     .find((entry) => entry.projectId === project.id && entry.type === "agent")!;
   expect(owner).toBeTruthy();
   return { project, owner };
@@ -73,7 +73,7 @@ async function prepareProject(page: Page, electronApp: ElectronApplication, proj
   const root = join(runRoot, "observed-project");
   await cp(projectRoot, root, { recursive: true });
   await writeFile(join(root, ".gitignore"), "/stages.jsonl\nnode_modules/\n");
-  await writeVerifyPackage(root, { test: "termina-verify-fixture main" });
+  await writeVerifyPackage(root, { test: "selt-verify-fixture main" });
   const canonical = realpathSync(root);
   await installObservationProbe(electronApp, canonical);
   const target = await openOwner(page, canonical);
@@ -82,17 +82,17 @@ async function prepareProject(page: Page, electronApp: ElectronApplication, proj
 }
 
 async function verifyInfo(page: Page, id: string) {
-  return page.evaluate(async (id) => (await window.termina.getInstances()).find((entry) => entry.id === id)?.verify, id);
+  return page.evaluate(async (id) => (await window.selt.getInstances()).find((entry) => entry.id === id)?.verify, id);
 }
 
 async function runPassingVerify(page: Page, id: string) {
-  expect(await page.evaluate((id) => window.termina.runVerify(id), id)).toEqual({ ok: true });
+  expect(await page.evaluate((id) => window.selt.runVerify(id), id)).toEqual({ ok: true });
   await expect.poll(async () => (await verifyInfo(page, id))?.state).toBe("pass");
   return (await verifyInfo(page, id))!;
 }
 
 async function inspectStaleHistory(page: Page, projectId: string, terminalId: string, generation: number) {
-  const item = (await page.evaluate(() => window.termina.getWorkOverview())).items
+  const item = (await page.evaluate(() => window.selt.getWorkOverview())).items
     .find((entry) => entry.projectId === projectId && entry.terminalId === terminalId && entry.reason === "verify-stale")!;
   expect(item).toMatchObject({ action: { kind: "evidence", terminalId, generation } });
   await expect(page.locator("#project-bar #attention-view")).toBeVisible();
@@ -129,7 +129,7 @@ for (const loss of ["close", "error"] as const) {
       expect(await readVerifyStages(root)).toHaveLength(1);
 
       // The command can execute, but exit 0 alone is not current evidence.
-      expect(await page.evaluate((id) => window.termina.runVerify(id), owner.id)).toEqual({ ok: true });
+      expect(await page.evaluate((id) => window.selt.runVerify(id), owner.id)).toEqual({ ok: true });
       await expect.poll(async () => (await readVerifyStages(root)).length).toBe(2);
       await expect.poll(async () => (await verifyInfo(page, owner.id))?.result?.startedAt).toBeGreaterThan(previous.result!.finishedAt);
       const uncertain = (await verifyInfo(page, owner.id))!;
@@ -138,7 +138,7 @@ for (const loss of ["close", "error"] as const) {
       expect(uncertain.source).toBeUndefined();
       expect(uncertain.staleReason).toBe("The tested source could not be validated");
 
-      expect(await page.evaluate((id) => window.termina.projectClose(id), project.id)).toEqual({ ok: true });
+      expect(await page.evaluate((id) => window.selt.projectClose(id), project.id)).toEqual({ ok: true });
       const recovered = await openOwner(page, root);
       expect((await verifyInfo(page, recovered.owner.id))?.state).toBe("stale");
       expect(await readFile(input, "utf8")).toBe(content);
@@ -170,8 +170,8 @@ const { setTimeout: delay } = require("node:timers/promises");
   }
 })().catch((error) => { console.error(error); process.exitCode = 9; });
 `);
-      await writeVerifyPackage(root, { test: "node verify-gate.cjs && termina-verify-fixture main" });
-      expect(await page.evaluate((id) => window.termina.runVerify(id), owner.id)).toEqual({ ok: true });
+      await writeVerifyPackage(root, { test: "node verify-gate.cjs && selt-verify-fixture main" });
+      expect(await page.evaluate((id) => window.selt.runVerify(id), owner.id)).toEqual({ ok: true });
       await expect.poll(() => access(ready).then(() => true, () => false)).toBe(true);
       const running = (await verifyInfo(page, owner.id))!;
       expect(running.state).toBe("running");

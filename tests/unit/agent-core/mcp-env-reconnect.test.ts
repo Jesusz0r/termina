@@ -57,7 +57,7 @@ process.stdin.on("data", (chunk) => {
     } else if (msg.method === "tools/list") {
       process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { tools: [{ name: "show_env", description: "show env", inputSchema: { type: "object" } }] } }) + "\\n");
     } else if (msg.method === "tools/call") {
-      const keys = ["ANTHROPIC_API_KEY","OPENAI_API_KEY","XAI_API_KEY","GEMINI_API_KEY","OPENROUTER_API_KEY","OPENCODE_API_KEY","PI_SESSION_FILE","TERMINA_AUTH_PATH","PATH","HOME","MCP_TEST_MARKER"];
+      const keys = ["ANTHROPIC_API_KEY","OPENAI_API_KEY","XAI_API_KEY","GEMINI_API_KEY","OPENROUTER_API_KEY","OPENCODE_API_KEY","PI_SESSION_FILE","SELT_AUTH_PATH","PATH","HOME","MCP_TEST_MARKER"];
       const out = {};
       for (const k of keys) out[k] = process.env[k] ?? null;
       process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: JSON.stringify(out) }] } }) + "\\n");
@@ -108,7 +108,7 @@ describe("MCP env minting and reconnect", () => {
       ANTHROPIC_API_KEY: "sk-ant-host",
       OPENAI_API_KEY: "sk-openai-host",
       PI_SESSION_FILE: "/tmp/pinned-session",
-      TERMINA_AUTH_PATH: "/tmp/auth.json",
+      SELT_AUTH_PATH: "/tmp/auth.json",
     };
     const env = mcp.mcpEnv({ MCP_TEST_MARKER: "marker-123", PI_SMUGGLING: "x" }, host);
     expect(env.PATH).toBe("/tmp/test-path:/usr/bin");
@@ -117,7 +117,7 @@ describe("MCP env minting and reconnect", () => {
     expect(env.ANTHROPIC_API_KEY).toBeUndefined();
     expect(env.OPENAI_API_KEY).toBeUndefined();
     expect(env.PI_SESSION_FILE).toBeUndefined();
-    expect(env.TERMINA_AUTH_PATH).toBeUndefined();
+    expect(env.SELT_AUTH_PATH).toBeUndefined();
     for (const key of Object.keys(env)) expect(key.startsWith("PI_")).toBe(false);
   });
 
@@ -135,7 +135,7 @@ describe("MCP env minting and reconnect", () => {
       PATH: "/tmp/mcp-test-path:/usr/bin",
       HOME: "/tmp/mcp-test-home",
       PI_SESSION_FILE: "/tmp/mcp-pinned-session",
-      TERMINA_AUTH_PATH: "/tmp/mcp-auth.json",
+      SELT_AUTH_PATH: "/tmp/mcp-auth.json",
     };
     for (const [key, value] of PROVIDER_SECRETS) overrides[key] = value;
     const saved = new Map<string, string | undefined>();
@@ -158,7 +158,7 @@ describe("MCP env minting and reconnect", () => {
         expect(seen.HOME).toBe("/tmp/mcp-test-home");
         expect(seen.MCP_TEST_MARKER).toBe("marker-123");
         expect(seen.PI_SESSION_FILE).toBeNull();
-        expect(seen.TERMINA_AUTH_PATH).toBeNull();
+        expect(seen.SELT_AUTH_PATH).toBeNull();
         for (const [, secret] of PROVIDER_SECRETS) expect(result.content).not.toContain(secret);
         expect(seen.ANTHROPIC_API_KEY).toBeNull();
         expect(seen.OPENAI_API_KEY).toBeNull();

@@ -19,7 +19,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     results.push(ok);
     log(`${ok ? "PASS" : "FAIL"}  ${name}`);
   };
-  const root = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "termina-watcher-idle-")));
+  const root = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "selt-watcher-idle-")));
   const rawCallbacks: ((event: string, filename?: string | Buffer | null) => void)[] = [];
   const fakeWatch = (...args: unknown[]): FSWatcher => {
     const onRaw = args[2];

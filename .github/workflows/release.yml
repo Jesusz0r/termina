@@ -42,11 +42,11 @@ jobs:
       # The canonical gate checks types before building and testing artifacts.
       - run: pnpm run test:release
       - name: Archive the tested Linux build
-        run: tar -czf "${RUNNER_TEMP}/termina-tested-linux.tar.gz" dist-electron dist-renderer core/target/release/termina-core
+        run: tar -czf "${RUNNER_TEMP}/selt-tested-linux.tar.gz" dist-electron dist-renderer core/target/release/selt-core
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: termina-tested-linux-${{ github.sha }}
-          path: ${{ runner.temp }}/termina-tested-linux.tar.gz
+          name: selt-tested-linux-${{ github.sha }}
+          path: ${{ runner.temp }}/selt-tested-linux.tar.gz
           if-no-files-found: error
           overwrite: true
           retention-days: 30
@@ -61,10 +61,10 @@ jobs:
         include:
           - os: macos-15
             artifact: mac-arm64
-            core-asset: termina-core-darwin-arm64
+            core-asset: selt-core-darwin-arm64
           - os: ubuntu-22.04
             artifact: linux-x64
-            core-asset: termina-core-linux-x64
+            core-asset: selt-core-linux-x64
     runs-on: ${{ matrix.os }}
     env:
       # The Vite renderer build needs more than the default runner heap.
@@ -100,14 +100,14 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: matrix.os == 'ubuntu-22.04'
         with:
-          name: termina-tested-linux-${{ github.sha }}
-          path: ${{ runner.temp }}/termina-tested-linux
+          name: selt-tested-linux-${{ github.sha }}
+          path: ${{ runner.temp }}/selt-tested-linux
       - name: Restore the tested Linux build
         if: matrix.os == 'ubuntu-22.04'
         run: |
-          tar -xzf "${RUNNER_TEMP}/termina-tested-linux/termina-tested-linux.tar.gz"
-          test -x core/target/release/termina-core
-          test -x dist-electron/termina-core
+          tar -xzf "${RUNNER_TEMP}/selt-tested-linux/selt-tested-linux.tar.gz"
+          test -x core/target/release/selt-core
+          test -x dist-electron/selt-core
           test -s dist-renderer/index.html
       - name: Build macOS artifacts
         if: matrix.os == 'macos-15'
@@ -131,11 +131,11 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       - name: Stage raw core binary
         run: |
-          cp "core/target/release/termina-core" "release/${{ matrix.core-asset }}"
+          cp "core/target/release/selt-core" "release/${{ matrix.core-asset }}"
           test -s "release/${{ matrix.core-asset }}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: termina-release-${{ matrix.artifact }}
+          name: selt-release-${{ matrix.artifact }}
           if-no-files-found: error
           overwrite: true
           path: |
@@ -144,7 +144,7 @@ jobs:
             release/*.AppImage
             release/*.blockmap
             release/latest*.yml
-            release/termina-core-*
+            release/selt-core-*
 
   publish:
     needs: build
@@ -154,11 +154,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: termina-release-mac-arm64
+          name: selt-release-mac-arm64
           path: release-input/mac-arm64
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: termina-release-linux-x64
+          name: selt-release-linux-x64
           path: release-input/linux-x64
       - name: Validate complete release asset set
         shell: bash
@@ -181,10 +181,10 @@ jobs:
           require_nonempty "$mac" "*.zip" "macOS ZIP"
           require_nonempty "$mac" "latest-mac.yml" "macOS update metadata"
           require_nonempty "$mac" "*.blockmap" "macOS update blockmap"
-          require_nonempty "$mac" "termina-core-darwin-arm64" "macOS raw core"
+          require_nonempty "$mac" "selt-core-darwin-arm64" "macOS raw core"
           require_nonempty "$linux" "*.AppImage" "Linux AppImage"
           require_nonempty "$linux" "latest-linux.yml" "Linux update metadata"
-          require_nonempty "$linux" "termina-core-linux-x64" "Linux raw core"
+          require_nonempty "$linux" "selt-core-linux-x64" "Linux raw core"
 
           duplicate_names="$(find "$mac" "$linux" -maxdepth 1 -type f -printf '%f\n' | sort | uniq -d)"
           if [ -n "$duplicate_names" ]; then

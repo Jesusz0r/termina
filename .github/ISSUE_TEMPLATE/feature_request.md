@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest an idea for Termina
+about: Suggest an idea for Selt
 title: ""
 labels: enhancement
 assignees: ""
@@ -12,7 +12,7 @@ What you are trying to do and why the current app makes it hard.
 
 **The proposal**
 
-What you would like Termina to do.
+What you would like Selt to do.
 
 **How it fits**
 

@@ -20,7 +20,7 @@ afterEach(async () => {
 
 describe("spike teardown helper (#135)", () => {
   it("settles tracked children before removing tracked roots", async () => {
-    const root = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "termina-teardown-test-")));
+    const root = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "selt-teardown-test-")));
     mkdirSync(join(root, "nested"), { recursive: true });
     const child = trackSpikeChild(spawn("sleep", ["30"], { stdio: "ignore" }));
 
@@ -39,7 +39,7 @@ describe("spike teardown helper (#135)", () => {
   });
 
   it("tolerates already-exited children and double disposal", async () => {
-    const root = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "termina-teardown-test-")));
+    const root = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "selt-teardown-test-")));
     const child = trackSpikeChild(spawn("true", [], { stdio: "ignore" }));
     await new Promise<void>((resolveClose) => child.once("close", () => resolveClose()));
     await disposeSpikeResources();
@@ -56,7 +56,7 @@ describe("spike teardown wiring (#135)", () => {
   
   it("removes the fixture root when a spike fails without a core binary", () => {
     const before = new Set(readdirSync(tmpdir()));
-    const env: NodeJS.ProcessEnv = { ...process.env, TERMINA_CORE_BIN: join(tmpdir(), "termina-no-such-core-binary") };
+    const env: NodeJS.ProcessEnv = { ...process.env, SELT_CORE_BIN: join(tmpdir(), "selt-no-such-core-binary") };
     const result = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/spike.ts", "--", "tree-delta"], {
       cwd: repo,
       encoding: "utf8",
@@ -83,7 +83,7 @@ describe("spike teardown wiring (#135)", () => {
     const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
     expect(result.status, `expected the gitignore spike to pass:\n${output}`).toBe(0);
     const leaked = readdirSync(tmpdir()).filter(
-      (name) => !before.has(name) && (name.startsWith("termina-gitignore-") || name.startsWith("termina-spike-")),
+      (name) => !before.has(name) && (name.startsWith("selt-gitignore-") || name.startsWith("selt-spike-")),
     );
     expect(leaked).toEqual([]);
   }, 180_000);

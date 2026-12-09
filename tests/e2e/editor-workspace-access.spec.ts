@@ -37,8 +37,8 @@ async function saveActive(page: Page): Promise<void> {
 
 test("a second agent shares the project editor and can save it", async ({ page, projectRoot, runRoot }) => {
   await expect(page.locator("#splash")).toBeHidden();
-  const [project] = await page.evaluate(() => window.termina.projectList());
-  const [primaryTerminal] = await page.evaluate(() => window.termina.getInstances());
+  const [project] = await page.evaluate(() => window.selt.projectList());
+  const [primaryTerminal] = await page.evaluate(() => window.selt.getInstances());
   expect(project).toBeTruthy();
   expect(primaryTerminal).toBeTruthy();
   await waitReady(join(runRoot, "events"), primaryTerminal!.id);
@@ -48,12 +48,12 @@ test("a second agent shares the project editor and can save it", async ({ page, 
   await page.locator("#explorer-tree .explorer-row.file").filter({ hasText: "greeting.ts" }).dblclick();
   await expect.poll(() => editorState(page)).toEqual({ readOnly: false, content: sourceBytes });
 
-  const created = await page.evaluate((projectId) => window.termina.createTerminal({ type: "agent", projectId }), project!.id);
+  const created = await page.evaluate((projectId) => window.selt.createTerminal({ type: "agent", projectId }), project!.id);
   expect(created).toMatchObject({ ok: true });
   await waitReady(join(runRoot, "events"), created.id!);
-  const terminal = (await page.evaluate(() => window.termina.getInstances())).find((item) => item.id === created.id)!;
+  const terminal = (await page.evaluate(() => window.selt.getInstances())).find((item) => item.id === created.id)!;
   expect(await realpath(terminal.cwd)).toBe(await realpath(projectRoot));
-  const selected = await page.evaluate(({ id, generation }) => window.termina.selectTerminal(id, generation), terminal);
+  const selected = await page.evaluate(({ id, generation }) => window.selt.selectTerminal(id, generation), terminal);
   expect(selected).toMatchObject({ ok: true });
   await expect.poll(() => editorState(page)).toEqual({ readOnly: false, content: sourceBytes });
 

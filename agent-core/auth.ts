@@ -1,7 +1,7 @@
 /**
  * Agent-core provider credentials.
  *
- * Own file: ~/.termina/agent/auth.json. This engine does not read or write
+ * Own file: ~/.selt/agent/auth.json. This engine does not read or write
  * another product's credential store.
  *
  * Login shapes match the providers' public authentication flows

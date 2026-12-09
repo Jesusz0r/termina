@@ -17,7 +17,7 @@ function rows(path: string): Row[] {
 // authentication, and the only child process all belong to this fixture.
 describe("main cache continuity", () => {
   it("retains snapshots across tools, missing usage, settlement and model switches, but not resume or clear", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-cache-continuity-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-cache-continuity-"));
     const project = join(root, "project"), home = join(root, "home"), events = join(root, "events");
     for (const directory of [project, home, events]) mkdirSync(directory, { recursive: true });
     writeFileSync(join(project, "file.txt"), "fixture source\n");
@@ -59,13 +59,13 @@ describe("main cache continuity", () => {
     `;
     const env: NodeJS.ProcessEnv = { ...process.env };
     for (const key of Object.keys(env)) {
-      if (/^(TERMINA_|PI_|OPENAI_|ANTHROPIC_|XAI_|GEMINI_|GOOGLE_|OPENROUTER_|OPENCODE_)/.test(key)) delete env[key];
+      if (/^(SELT_|PI_|OPENAI_|ANTHROPIC_|XAI_|GEMINI_|GOOGLE_|OPENROUTER_|OPENCODE_)/.test(key)) delete env[key];
     }
     Object.assign(env, {
-      HOME: home, TERMINA_AUTH_PATH: join(home, "auth.json"), TERMINA_CORE_TEST: "1",
-      TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", TERMINA_CORE_EFFORT: "off",
-      OPENAI_API_KEY: "fixture-only", TERMINA_CORE_APPROVE: "all", TERMINA_EVENTS_DIR: events,
-      TERMINA_TERMINAL_ID: terminal, TERMINA_CORE_SESSION_ID: session, TERMINA_CORE_SESSION_FILE: sessionFile,
+      HOME: home, SELT_AUTH_PATH: join(home, "auth.json"), SELT_CORE_TEST: "1",
+      SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", SELT_CORE_EFFORT: "off",
+      OPENAI_API_KEY: "fixture-only", SELT_CORE_APPROVE: "all", SELT_EVENTS_DIR: events,
+      SELT_TERMINAL_ID: terminal, SELT_CORE_SESSION_ID: session, SELT_CORE_SESSION_FILE: sessionFile,
     });
     const child = spawn(process.execPath, ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", script], {
       cwd: project, env, stdio: ["pipe", "pipe", "pipe"],

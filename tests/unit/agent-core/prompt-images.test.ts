@@ -7,7 +7,7 @@ import { createPromptImagePreparer } from "../../../agent-core/main/prompt-image
 
 const roots: string[] = [];
 async function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "termina-prompt-images-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-prompt-images-"));
   roots.push(root);
   const bytes = Buffer.from("image fixture bytes");
   const appended = await appendPendingImages(root, "term-1", [{ id: "first", mediaType: "image/png", bytes }]);

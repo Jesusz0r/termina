@@ -1,16 +1,16 @@
-# Termina User Guide
+# Selt User Guide
 
 > **Status:** current product reference. Advisory. This guide describes
 > the product. It does not govern implementation or CI.
 
-Termina is mission control for your coding agent: watch every edit live,
+Selt is mission control for your coding agent: watch every edit live,
 verify in one click, fork any moment, and merge only the winner — your Git
 repo stays untouched.
 
-The left side runs Termina's in-house coding agent, in a terminal. The
+The left side runs Selt's in-house coding agent, in a terminal. The
 right side is a Monaco (VS Code) editor that watches the agent work live.
 
-Everything runs locally. The terminal stays the source of truth: Termina
+Everything runs locally. The terminal stays the source of truth: Selt
 records byte-exact source states in an app-owned snapshot store and never
 writes your Git repository.
 
@@ -48,7 +48,7 @@ writes your Git repository.
 ### Install
 
 Download the signed `.dmg` (macOS Apple Silicon) or `.AppImage` (Linux x64)
-from the [releases page](https://github.com/Jesusz0r/termina/releases). The
+from the [releases page](https://github.com/Jesusz0r/selt/releases). The
 bundle ships everything: the app, the Rust snapshot core, the in-house
 agent, and its own node runtime. Nothing else to install.
 
@@ -144,7 +144,7 @@ focus to its tab. `Escape` in the terminal remains terminal input.
 ### Terminals
 
 Click `＋` (**New terminal**) next to the terminal tabs, or press
-`Cmd/Ctrl+T`, to choose what to open: **Agent** (Termina's in-house agent), an
+`Cmd/Ctrl+T`, to choose what to open: **Agent** (Selt's in-house agent), an
 original agent TUI when its program is on `PATH` (**Codex**, **Claude**,
 **Grok**, **Gemini** via `agy`, or **Muse**), or a detected shell (`zsh`, `bash`, …).
 Nothing starts until you pick a row. The new agent reuses the active agent's
@@ -153,7 +153,7 @@ the existing admission policy: when a live terminal overlaps the project
 source, another agent opens in a separate sandboxed work area. Creation does
 not submit a prompt or apply changes.
 
-Each external CLI keeps its own login and conversation. Termina does not fork
+Each external CLI keeps its own login and conversation. Selt does not fork
 or promote that session. External CLI tabs reopen with your project on the next
 launch; Claude, Codex, Grok, and Gemini resume the conversation their own hooks
 reported, and Muse starts a new one. Activity (working, waiting for permission,
@@ -193,7 +193,7 @@ selecting one starts a turn that reads that skill and follows it. A skill with a
 `paths` field in its front matter is a path-scoped rule: its body is attached
 to the agent's file reads and edits of matching project files. The optional
 [notes skill](../examples/skills/notes/SKILL.md) saves working notes under
-`.termina-notes/` and reads them back only when asked; notes are not verified
+`.selt-notes/` and reads them back only when asked; notes are not verified
 work. Ctrl+J inserts
 a newline; Enter submits. Paste keeps newlines. `/help` lists keys.
 `/doctor` reports how many skills were omitted from the frozen index, whether
@@ -242,17 +242,17 @@ Save / Discard / Cancel gate; a later cancellation does not delete their recover
 copies.
 
 Closing the window keeps the app and its terminal sessions alive on every
-platform. Open Termina again to reconnect to the same sessions. Model responses
+platform. Open Selt again to reconnect to the same sessions. Model responses
 and reads can continue with the window closed. A new core-agent action that
 could write waits for you to reconnect and choose **Approve once** in its
 terminal, even if that terminal uses automatic approval. The window hides at
-once; an action already running finishes before it closes, and opening Termina
+once; an action already running finishes before it closes, and opening Selt
 in the meantime brings the same window back. Quitting the app stops the agents.
 
 ### MCP servers (core)
 
 A core tab can call MCP tools listed in the user-owned
-`~/.termina/agent/mcp.json`. Project files cannot start MCP processes.
+`~/.selt/agent/mcp.json`. Project files cannot start MCP processes.
 
 Use the Claude/Cursor `mcpServers` shape with `command`, `args`, and
 `env` for local servers, or a `url` with `type: "http"` / `"sse"`
@@ -306,7 +306,7 @@ stays with the terminal while keyboard focus is in it.
 
 ### Handing off to Git
 
-Termina never writes your Git repository — no staging, no commits, no refs.
+Selt never writes your Git repository — no staging, no commits, no refs.
 After a green Verify or after you Accept changes, the status bar shows two
 handoff actions:
 
@@ -322,7 +322,7 @@ The **Verify** button in the status bar runs your tests in a background
 process and feeds the result back to the agent on its next turn. The agent
 sees the failure output and can fix it without you relaying anything.
 
-Termina detects the test command automatically from `package.json` scripts,
+Selt detects the test command automatically from `package.json` scripts,
 pytest, cargo, or go. The button's tooltip shows the detected command.
 
 States you will see:
@@ -465,7 +465,7 @@ with a running count. This is the record of what happened, in order.
 The recorder label next to the count tells you the recording health:
 
 - *(empty)* — recording normally.
-- **indexing** — Termina is indexing the source before moments can fork.
+- **indexing** — Selt is indexing the source before moments can fork.
 - **paused** — moment forking is paused; no Git recording is happening.
 - **degraded** — some moments could not be captured.
 - **budget** — the retained-blob budget is full, so old unpinned moments are
@@ -512,7 +512,7 @@ to the agent's tools, not manual editor changes or clicking Dispatch.
   listed too. A task may also name `@model provider/id`; Inherit still wins
   if you choose it.
 - **Schedule a task** with a trailing `@every 30m` / `@every 2h` / `@at 09:30`
-  marker: while its terminal stays open and idle, Termina dispatches it to a
+  marker: while its terminal stays open and idle, Selt dispatches it to a
   worker on cadence through the same briefing, settle-note, and auto-verify
   loop. Intervals below 5 minutes are ignored. Scheduled workers inherit
   this tab's model unless the task has `@model`.
@@ -529,7 +529,7 @@ Workers receive a mailbox briefing with their task, and settle notes flow back
 to siblings so they stay aware of each other's results. A completed worker
 attempt retains its successful paths, but the task waits for Verify. When
 the owner is idle and no sibling worker is still running,
-Termina automatically runs Verify once (when the project has a detectable test
+Selt automatically runs Verify once (when the project has a detectable test
 command) and reports the verdict to your next turn — cancellable like any
 verify run. Shared-file tasks use the owner's check; independent tasks use
 their own candidate's check. For shared-file attempts, retained paths allow
@@ -615,7 +615,7 @@ task under one fixed constraint:
 | Simpler implementation | Produce the smallest direct implementation. |
 | Performance-first | Improve measured performance without breaking correctness. |
 
-Ranking never asks a model for opinions. Termina measures deterministic
+Ranking never asks a model for opinions. Selt measures deterministic
 evidence (tests, dependency counts, API manifests, footprint, benchmark
 samples) and labels the result an **evidence winner** — a measurement, not a
 claim that one implementation is objectively better. Equal or noisy
@@ -642,7 +642,7 @@ as you type; click × or press `Escape` to clear.
 
 ### Unsaved draft recovery
 
-Termina writes asynchronous recovery copies of editable text to its private
+Selt writes asynchronous recovery copies of editable text to its private
 application-data directory, not to your project files. Hover the unsaved dot
 to see whether the latest copy is saved, pending, or unavailable. A failed
 copy also shows a warning; do not rely on recovery while that warning persists.
@@ -689,7 +689,7 @@ current Mine set before merging.
 
 ## 11. Settings
 
-Open with `Cmd/Ctrl+,` or **Termina → Settings**. It opens on **General**.
+Open with `Cmd/Ctrl+,` or **Selt → Settings**. It opens on **General**.
 Settings has three sections: **General**, **Appearance**, and **Keyboard**.
 
 **General**
@@ -764,7 +764,7 @@ the previous one searchable.
 - **Local first.** Sessions, snapshots, preferences, and events live on your
   machine. The only network traffic is your chosen model provider (and the
   update check in packaged builds).
-- **Your Git is read-only to Termina.** Snapshots live in an app-owned store
+- **Your Git is read-only to Selt.** Snapshots live in an app-owned store
   outside your repository. Promotion writes files, never Git history.
 - **Renderer isolation.** The editor UI never talks to the agent directly; it
   renders state the main process pushes.

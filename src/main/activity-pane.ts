@@ -128,7 +128,7 @@ export function createActivityPane<TPane extends ActivityPaneState>(
   }
 
   function dispatchTask(pane: TPane, task: PlanTask): void {
-    void window.termina.dispatchRun(pane.instanceId, task.text, selectedDispatchModel(pane, task)).then((res) => {
+    void window.selt.dispatchRun(pane.instanceId, task.text, selectedDispatchModel(pane, task)).then((res) => {
       if (!res.ok) toast(res.error ?? "dispatch failed", "warning");
     }).catch((err) => toast(`dispatch failed: ${(err as Error).message}`, "warning"));
   }
@@ -138,7 +138,7 @@ export function createActivityPane<TPane extends ActivityPaneState>(
     if (!pane.planLoaded) {
       pane.planLoaded = true;
       const versionAtStart = pane.planVersion;
-      void window.termina.getPlan(pane.instanceId).then((tasks) => {
+      void window.selt.getPlan(pane.instanceId).then((tasks) => {
         const p = bindings.getPaneById(pane.instanceId);
         if (!p) return;
         if (p.planVersion !== versionAtStart) return; // a push won the race
@@ -358,11 +358,11 @@ export function createActivityPane<TPane extends ActivityPaneState>(
     // Ask first: Clear sits next to Accept all, and there is no undo.
     void showConfirm(
       "Clear review list?",
-      "Your files remain changed on disk, but Termina will stop tracking them in this run.",
+      "Your files remain changed on disk, but Selt will stop tracking them in this run.",
     ).then((r) => {
       if (!r.confirmed) return;
       // Main owns the list: clear it there or the next push resurrects it.
-      void window.termina.clearModified(pane.instanceId).then((res) => {
+      void window.selt.clearModified(pane.instanceId).then((res) => {
         if (!res.ok) toast(res.error ?? "could not clear the list", "warning");
       }).catch((err) => toast(`could not clear the list: ${(err as Error).message}`, "warning"));
     });
@@ -401,7 +401,7 @@ export function createActivityPane<TPane extends ActivityPaneState>(
     if (!pane) return;
     const pending = pane.plan.filter((task) => task.state !== "done" && !task.workerId && task.paths.length > 0);
     if (pending.length === 0) {
-      void window.termina.dispatchRun(pane.instanceId).then((res) => {
+      void window.selt.dispatchRun(pane.instanceId).then((res) => {
         if (!res.ok) toast(res.error ?? "dispatch failed", "warning");
       }).catch((err) => toast(`dispatch failed: ${(err as Error).message}`, "warning"));
       return;
@@ -409,7 +409,7 @@ export function createActivityPane<TPane extends ActivityPaneState>(
     void (async () => {
       for (const task of pending) {
         try {
-          const res = await window.termina.dispatchRun(pane.instanceId, task.text, selectedDispatchModel(pane, task));
+          const res = await window.selt.dispatchRun(pane.instanceId, task.text, selectedDispatchModel(pane, task));
           if (!res.ok) {
             const err = res.error ?? "dispatch failed";
             if (err.includes("already dispatched") || err.includes("overlaps")) continue;
@@ -434,7 +434,7 @@ export function createActivityPane<TPane extends ActivityPaneState>(
   elements.btnPlanGithub?.addEventListener("click", onImportGithub);
 
   const unsubs = [
-    window.termina.onPlanUpdate(({ instanceId, tasks }) => {
+    window.selt.onPlanUpdate(({ instanceId, tasks }) => {
       const pane = bindings.getPaneById(instanceId);
       if (!pane) return;
       pane.planVersion++;
@@ -443,7 +443,7 @@ export function createActivityPane<TPane extends ActivityPaneState>(
       pane.planLoadAttempts = 0;
       if (bindings.getActivePaneId() === instanceId) renderPlan(pane);
     }),
-    window.termina.onModifiedList((p) => {
+    window.selt.onModifiedList((p) => {
       const pane = bindings.getPaneById(p.instanceId);
       if (!pane) return;
       pane.modified = p.files;

@@ -91,7 +91,7 @@ export interface TerminalRuntimeHost {
 }
 
 export interface TerminalRuntimeOptions extends PtyEgressSchedulerOptions {
-  /** Primary sidecar root. `TERMINA_EVENTS_DIR` stays configurable at the caller. */
+  /** Primary sidecar root. `SELT_EVENTS_DIR` stays configurable at the caller. */
   eventsDir?: string;
   /** Present when this runtime persists the terminal roster file. */
   rosterHost?: TerminalRosterHost;
@@ -341,7 +341,7 @@ export class TerminalRuntime {
       opts.shellName,
       opts.cmd,
       opts.args,
-      opts.type === "agent" ? { ...opts.env, TERMINA_HOST_PID: String(process.pid) } : opts.env,
+      opts.type === "agent" ? { ...opts.env, SELT_HOST_PID: String(process.pid) } : opts.env,
       opts.cols ?? 80,
       opts.rows ?? 24,
       opts.beforeSpawn,

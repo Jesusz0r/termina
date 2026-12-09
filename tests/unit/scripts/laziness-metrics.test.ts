@@ -45,7 +45,7 @@ function settled(overrides: Record<string, unknown> = {}): Record<string, unknow
 }
 
 function writeCorpus(records: Array<Record<string, unknown> | string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "termina-laziness-"));
+  const dir = mkdtempSync(join(tmpdir(), "selt-laziness-"));
   fixtures.push(dir);
   records.forEach((record, index) => {
     writeFileSync(join(dir, `turn-${index}.json`), typeof record === "string" ? record : JSON.stringify(record));
@@ -112,7 +112,7 @@ describe("laziness metrics (#125)", () => {
   });
 
   it("rejects an unreadable trace directory", async () => {
-    await expect(readLaziness(join(tmpdir(), "termina-no-such-trace-dir"), DEFAULT_LAZINESS_OPTIONS)).rejects.toThrow(
+    await expect(readLaziness(join(tmpdir(), "selt-no-such-trace-dir"), DEFAULT_LAZINESS_OPTIONS)).rejects.toThrow(
       /cannot read trace directory/,
     );
   });

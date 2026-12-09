@@ -10,7 +10,7 @@ import { resolveBundledBinary } from "../../../agent-core/main/bundled-bin.ts";
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function fixture() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "termina-rg-resolve-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "selt-rg-resolve-")));
   roots.push(root);
   const resources = join(root, "Resources");
   const project = join(root, "project");

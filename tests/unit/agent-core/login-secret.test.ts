@@ -11,19 +11,19 @@ describe("login secret contract (refs #212)", () => {
   let login: typeof import("../../../agent-core/auth/login.ts");
 
   beforeAll(async () => {
-    process.env.TERMINA_CORE_TEST = "1";
-    root = mkdtempSync(join(tmpdir(), "termina-login-secret-"));
-    process.env.TERMINA_AUTH_PATH = join(root, "auth.json");
+    process.env.SELT_CORE_TEST = "1";
+    root = mkdtempSync(join(tmpdir(), "selt-login-secret-"));
+    process.env.SELT_AUTH_PATH = join(root, "auth.json");
     login = await import("../../../agent-core/auth/login.ts");
   });
 
   afterAll(() => {
-    delete process.env.TERMINA_AUTH_PATH;
+    delete process.env.SELT_AUTH_PATH;
     rmSync(root, { recursive: true, force: true });
   });
 
   beforeEach(() => {
-    process.env.TERMINA_AUTH_PATH = join(root, "auth.json");
+    process.env.SELT_AUTH_PATH = join(root, "auth.json");
   });
 
   function captureWait(answer = ""): { opts: Array<LoginInputOpts | undefined>; io: { write: () => void; waitForCode: (opts?: LoginInputOpts) => Promise<string> } } {

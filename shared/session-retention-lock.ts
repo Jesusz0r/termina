@@ -28,7 +28,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { syncDirectory } from "./fsync.ts";
 import { errorCode } from "./guards.ts";
 
-export const RETAINED_SESSION_ADMISSION_LOCK = ".termina-retained-session-admission.lock";
+export const RETAINED_SESSION_ADMISSION_LOCK = ".selt-retained-session-admission.lock";
 
 const MAX_LOCK_BYTES = 1024;
 const LOCK_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;

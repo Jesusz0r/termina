@@ -38,15 +38,15 @@ let finished = false;
 function finish() {
   if (finished) return;
   finished = true;
-  const event = process.env.TERMINA_HOOK_EVENT || "";
-  const named = process.env.TERMINA_EXTERNAL_CLI || "";
+  const event = process.env.SELT_HOOK_EVENT || "";
+  const named = process.env.SELT_EXTERNAL_CLI || "";
   const gemini = named === "gemini" || (!named && event);
   const body = gemini && (event === "PreToolUse" || event === "Stop") ? '{"decision":"allow"}\\n' : "{}\\n";
   process.stdout.write(body, () => process.exit(0));
 }
 
 function stampEvent(text) {
-  const hint = process.env.TERMINA_HOOK_EVENT || "";
+  const hint = process.env.SELT_HOOK_EVENT || "";
   if (!hint) return text;
   const at = text.indexOf("{");
   if (at < 0 || text.slice(0, at).trim() !== "") return text;
@@ -56,17 +56,17 @@ function stampEvent(text) {
 }
 
 function hookCli() {
-  const named = process.env.TERMINA_EXTERNAL_CLI || "";
+  const named = process.env.SELT_EXTERNAL_CLI || "";
   if (named) return named;
   // Installed agy hooks set only the event. That prefix is agy's.
-  return process.env.TERMINA_HOOK_EVENT ? "gemini" : "";
+  return process.env.SELT_HOOK_EVENT ? "gemini" : "";
 }
 
 try {
-  const socketPath = process.env.TERMINA_EXTERNAL_HOOK_SOCKET ?? "";
-  const token = process.env.TERMINA_EXTERNAL_HOOK_TOKEN ?? "";
-  const terminalId = process.env.TERMINA_TERMINAL_ID ?? "";
-  const generation = Number(process.env.TERMINA_TERMINAL_GENERATION);
+  const socketPath = process.env.SELT_EXTERNAL_HOOK_SOCKET ?? "";
+  const token = process.env.SELT_EXTERNAL_HOOK_TOKEN ?? "";
+  const terminalId = process.env.SELT_TERMINAL_ID ?? "";
+  const generation = Number(process.env.SELT_TERMINAL_GENERATION);
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
   const input = Buffer.from(stampEvent(Buffer.concat(chunks).toString("utf8")));

@@ -18,7 +18,7 @@ vi.mock("node:child_process", async (importOriginal) => {
 const roots: string[] = [];
 
 async function fixture(name: string, content: string) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "termina-bound-private-copy-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "selt-bound-private-copy-")));
   roots.push(root);
   const sourceDir = join(root, "source");
   const destinationDir = join(root, "destination");

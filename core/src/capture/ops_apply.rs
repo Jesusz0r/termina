@@ -52,7 +52,7 @@ fn commit_index_if_changed(repo: &Repository, message: &str) -> Result<Option<Oi
         None => None,
     };
     let parent_refs: Vec<&git2::Commit> = parent.iter().collect();
-    let signature = Signature::now("termina", "dev@termina.local").map_err(|e| e.to_string())?;
+    let signature = Signature::now("selt", "dev@selt.local").map_err(|e| e.to_string())?;
     let tree_obj = repo.find_tree(tree).map_err(|e| e.to_string())?;
     let oid = repo
         .commit(
@@ -187,7 +187,7 @@ pub(crate) fn op_apply_state(req: &Value) -> Result<Value, String> {
             Repository::open_ext(Path::new("."), RepositoryOpenFlags::NO_SEARCH, None::<&str>)
                 .map_err(|error| format!("open apply-state repository failed: {error}"))?;
         stage_workdir(&candidate, &flat)?;
-        commit_index_if_changed(&candidate, "termina state")?;
+        commit_index_if_changed(&candidate, "selt state")?;
         promotion_bound_path_matches(&target_path, target_identity, "apply-state target")?;
         Ok(json!({}))
     })();
@@ -266,7 +266,7 @@ pub(crate) fn op_template(req: &Value) -> Result<Value, String> {
         )?;
 
         stage_workdir(&template, &state_entries(&store, &state_commit)?)?;
-        let commit = commit_index_if_changed(&template, "termina base")?
+        let commit = commit_index_if_changed(&template, "selt base")?
             .ok_or("template commit was not written")?;
 
         // Pull the store objects into a local pack, then drop the store
@@ -332,7 +332,7 @@ mod tests {
     fn unborn_repository_still_writes_a_root_commit() {
         let fixture = RepoFixture::new();
         stage_file(&fixture.repo, &fixture.path, "a.txt", b"hello\n");
-        let oid = commit_index_if_changed(&fixture.repo, "termina state")
+        let oid = commit_index_if_changed(&fixture.repo, "selt state")
             .expect("unborn HEAD must still commit")
             .expect("unborn commit writes an oid");
         let commit = fixture.repo.find_commit(oid).expect("find unborn commit");
@@ -343,7 +343,7 @@ mod tests {
     fn corrupt_head_is_not_treated_as_unborn() {
         let fixture = RepoFixture::new();
         stage_file(&fixture.repo, &fixture.path, "a.txt", b"hello\n");
-        commit_index_if_changed(&fixture.repo, "termina state")
+        commit_index_if_changed(&fixture.repo, "selt state")
             .expect("seed commit")
             .expect("seed oid");
         let blob = fixture.repo.blob(b"not a commit").expect("blob");
@@ -351,7 +351,7 @@ mod tests {
             .expect("point HEAD at a blob");
         let repo = Repository::open(&fixture.path).expect("reopen after HEAD rewrite");
         stage_file(&repo, &fixture.path, "a.txt", b"changed\n");
-        let err = commit_index_if_changed(&repo, "termina state")
+        let err = commit_index_if_changed(&repo, "selt state")
             .expect_err("corrupt HEAD must fail closed");
         assert!(
             err.contains("HEAD tree is unreadable") || err.contains("HEAD commit is unreadable"),

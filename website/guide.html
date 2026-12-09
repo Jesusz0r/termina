@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0b0d11">
-  <title>Termina — User Guide</title>
-  <meta name="description" content="Termina is mission control for your coding agent: watch every edit live, verify in one click, fork any moment, and merge only the winner — your Git repo stays untouched.">
+  <title>Selt — User Guide</title>
+  <meta name="description" content="Selt is mission control for your coding agent: watch every edit live, verify in one click, fork any moment, and merge only the winner — your Git repo stays untouched.">
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg?v=__VERSION__">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icon.png?v=__VERSION__">
   <link rel="shortcut icon" href="favicon.ico?v=__VERSION__">
@@ -18,8 +18,8 @@
   <header class="nav">
     <div class="container nav-inner">
       <a href="index.html" class="brand">
-        <img src="assets/icon.svg?v=__VERSION__" alt="Termina">
-        TERMINA
+        <img src="assets/icon.svg?v=__VERSION__" alt="Selt">
+        SELT
         <span class="ver">v__VERSION__</span>
       </a>
       <nav class="nav-links">
@@ -31,7 +31,7 @@
         <a href="guide.html" aria-current="page">Guide</a>
       </nav>
       <div class="nav-actions">
-        <a href="https://github.com/Jesusz0r/termina" target="_blank" class="btn btn-ghost btn-sm">GitHub</a>
+        <a href="https://github.com/Jesusz0r/selt" target="_blank" class="btn btn-ghost btn-sm">GitHub</a>
         <a href="index.html#install" class="btn btn-primary btn-sm">Download</a>
       </div>
     </div>
@@ -43,7 +43,7 @@
       <span class="eyebrow">User guide</span>
       <h1>Master the <span class="hl">cockpit.</span></h1>
       <p class="section-sub">
-        Termina is mission control for your coding agent: watch every edit live,
+        Selt is mission control for your coding agent: watch every edit live,
         verify in one click, fork any moment, and merge only the winner. This
         guide walks through everything the app can do — reviewed against the
         source, not the marketing.
@@ -78,7 +78,7 @@
     <section id="getting-started" class="guide-section">
       <h2>1 · Getting started</h2>
       <h3 id="install">Install</h3>
-      <p>Download the signed <code>.dmg</code> (macOS Apple Silicon) or <code>.AppImage</code> (Linux x64) from the <a class="link" href="https://github.com/Jesusz0r/termina/releases" target="_blank">releases page</a>. The bundle ships everything: the app, the Rust snapshot core, the in-house agent, and its own node runtime. Nothing else to install.</p>
+      <p>Download the signed <code>.dmg</code> (macOS Apple Silicon) or <code>.AppImage</code> (Linux x64) from the <a class="link" href="https://github.com/Jesusz0r/selt/releases" target="_blank">releases page</a>. The bundle ships everything: the app, the Rust snapshot core, the in-house agent, and its own node runtime. Nothing else to install.</p>
       <p>Packaged builds check GitHub Releases for updates and install them when you quit the app.</p>
       <h3 id="first-launch">First launch</h3>
       <p>A fresh install starts empty:</p>
@@ -126,13 +126,13 @@
     <section id="agent" class="guide-section">
       <h2>3 · Working with the agent</h2>
       <h3 id="terminals">Terminals</h3>
-      <p>Click <code>＋</code> (<b>New terminal</b>) next to the terminal tabs, or press <code>Cmd/Ctrl+T</code>, to choose what to open: <b>Agent</b> (Termina's in-house agent), an original agent TUI when its program is on <code>PATH</code> (<b>Codex</b>, <b>Claude</b>, <b>Grok</b>, <b>Gemini</b> via <code>agy</code>, or <b>Muse</b>), or a detected shell (<code>zsh</code>, <code>bash</code>, …). Nothing starts until you pick a row. The new agent reuses the active agent's model when available; isolated sessions also inherit its effort. Main retains the existing admission policy: when a live terminal overlaps the project source, another agent opens in a separate sandboxed work area. Creation does not submit a prompt or apply changes.</p>
-      <p>Each external CLI keeps its own login and conversation. Termina does not fork or promote that session. External CLI tabs reopen with your project on the next launch; Claude, Codex, Grok, and Gemini resume the conversation their own hooks reported, and Muse starts a new one. Activity (working, waiting for permission, or an unconfirmed stop) comes from an observational hook. A prompt alone does not count as started work, and a stop event does not mean the task succeeded. Grok has no documented permission hook, so a Grok approval may not show as waiting. File changes still come from the project watcher. The menu supports arrow keys, Home/End and Enter; Escape cancels and returns focus to <code>＋</code>. Shell tabs show the shell name as a badge. A refused creation shows the actual error and permits an explicit retry; it never falls back to a shell or shared-source agent.</p>
+      <p>Click <code>＋</code> (<b>New terminal</b>) next to the terminal tabs, or press <code>Cmd/Ctrl+T</code>, to choose what to open: <b>Agent</b> (Selt's in-house agent), an original agent TUI when its program is on <code>PATH</code> (<b>Codex</b>, <b>Claude</b>, <b>Grok</b>, <b>Gemini</b> via <code>agy</code>, or <b>Muse</b>), or a detected shell (<code>zsh</code>, <code>bash</code>, …). Nothing starts until you pick a row. The new agent reuses the active agent's model when available; isolated sessions also inherit its effort. Main retains the existing admission policy: when a live terminal overlaps the project source, another agent opens in a separate sandboxed work area. Creation does not submit a prompt or apply changes.</p>
+      <p>Each external CLI keeps its own login and conversation. Selt does not fork or promote that session. External CLI tabs reopen with your project on the next launch; Claude, Codex, Grok, and Gemini resume the conversation their own hooks reported, and Muse starts a new one. Activity (working, waiting for permission, or an unconfirmed stop) comes from an observational hook. A prompt alone does not count as started work, and a stop event does not mean the task succeeded. Grok has no documented permission hook, so a Grok approval may not show as waiting. File changes still come from the project watcher. The menu supports arrow keys, Home/End and Enter; Escape cancels and returns focus to <code>＋</code>. Shell tabs show the shell name as a badge. A refused creation shows the actual error and permits an explicit retry; it never falls back to a shell or shared-source agent.</p>
       <p>Opening a folder starts one <b>Agent (core)</b> tab. Agent terminal tabs carry idle / working / blocked status dots; the project rail shows separate factual work and attention counts.</p>
       <p>Cycle without the mouse: <code>Ctrl+Tab</code> / <code>Ctrl+Shift+Tab</code> move between terminal tabs, <code>Cmd/Ctrl+Shift+[</code> / <code>]</code> move between projects, and scrolling over a terminal tab strip cycles its tabs. The project rail scrolls vertically without changing the selected project.</p>
       <h3 id="talking-to-the-agent">Talking to the agent</h3>
       <p>A core tab is a full-screen TUI: <code>/login</code>, <code>/models</code>, <code>/clear</code>, <code>/compact</code>, <code>/resume</code>, <code>/effort</code>, <code>/skills</code>. Every turn starts with a bounded project snapshot (top of the tree first), so the agent is oriented without spending tool calls on discovery — file tools always see live state.</p>
-      <p>Type <code>@</code> to pick a project file; keep typing to filter. Tab completes, Enter inserts the path, Enter again submits. Esc closes the picker and keeps what you typed. Ctrl+R searches prompt history. Drag to select transcript text; Cmd/Ctrl+C copies. Reasoning starts at medium; <code>/effort</code> shows the levels available for the current model, and your last choice sticks: new tabs reopen on it (clamped to what each model supports). Type <code>/skills</code> to pick a discovered skill (<code>~/.agents/skills</code>, then <code>.agents/skills</code> in the project); selecting one starts a turn that reads that skill and follows it. A skill with a <code>paths</code> field in its front matter is a path-scoped rule: its body is attached to the agent's file reads and edits of matching project files. The optional <a class="link" href="https://github.com/Jesusz0r/termina/blob/main/docs/examples/skills/notes/SKILL.md" target="_blank">notes skill</a> saves working notes under <code>.termina-notes/</code> and reads them back only when asked; notes are not verified work. Ctrl+J inserts a newline; Enter submits. Paste keeps newlines. <code>/help</code> lists keys. <code>/doctor</code> reports how many skills were omitted from the frozen index, whether the skill scan was capped, whether user/project <code>AGENTS.md</code> was truncated, and the latest MCP connection failures by server name and error code. It reads the existing loader results without reconnecting or starting a model turn. It does not print instruction bodies, credentials, MCP environment values, or raw errors. Paste a screenshot (Cmd/Ctrl+V) to attach it to the next prompt — up to four images, about 4 MB each. The composer keeps that count above whatever you have already typed, and the status line shows it too. Drop files anywhere on the terminal: onto a tab for that terminal, anywhere else for the active one. Dropped images attach like pasted screenshots, and a non-image project file inserts <code>@path</code> in the composer. Files outside the project, or names the composer cannot tag (spaces, <code>@</code>), paste as a quoted path. Extra images past that cap paste as paths too.</p>
+      <p>Type <code>@</code> to pick a project file; keep typing to filter. Tab completes, Enter inserts the path, Enter again submits. Esc closes the picker and keeps what you typed. Ctrl+R searches prompt history. Drag to select transcript text; Cmd/Ctrl+C copies. Reasoning starts at medium; <code>/effort</code> shows the levels available for the current model, and your last choice sticks: new tabs reopen on it (clamped to what each model supports). Type <code>/skills</code> to pick a discovered skill (<code>~/.agents/skills</code>, then <code>.agents/skills</code> in the project); selecting one starts a turn that reads that skill and follows it. A skill with a <code>paths</code> field in its front matter is a path-scoped rule: its body is attached to the agent's file reads and edits of matching project files. The optional <a class="link" href="https://github.com/Jesusz0r/selt/blob/main/docs/examples/skills/notes/SKILL.md" target="_blank">notes skill</a> saves working notes under <code>.selt-notes/</code> and reads them back only when asked; notes are not verified work. Ctrl+J inserts a newline; Enter submits. Paste keeps newlines. <code>/help</code> lists keys. <code>/doctor</code> reports how many skills were omitted from the frozen index, whether the skill scan was capped, whether user/project <code>AGENTS.md</code> was truncated, and the latest MCP connection failures by server name and error code. It reads the existing loader results without reconnecting or starting a model turn. It does not print instruction bodies, credentials, MCP environment values, or raw errors. Paste a screenshot (Cmd/Ctrl+V) to attach it to the next prompt — up to four images, about 4 MB each. The composer keeps that count above whatever you have already typed, and the status line shows it too. Drop files anywhere on the terminal: onto a tab for that terminal, anywhere else for the active one. Dropped images attach like pasted screenshots, and a non-image project file inserts <code>@path</code> in the composer. Files outside the project, or names the composer cannot tag (spaces, <code>@</code>), paste as a quoted path. Extra images past that cap paste as paths too.</p>
       <p>Multi-line input:</p>
       <ul>
         <li><code>Shift+Enter</code>, <code>Ctrl+Enter</code>, or <code>Cmd+Enter</code> (macOS) inserts a newline.</li>
@@ -142,9 +142,9 @@
       <p><b>Interrupt is not close.</b> Ctrl+C targets the selected terminal's foreground work. It does not directly stop background child runs, separate dispatch workers, or a separate verification command. If the owner exits, its background child runs are terminated.</p>
       <p><b>Close is not detach.</b> Closing ends that terminal session, stops its background child runs, cancels its verification command, and removes its terminal-local Change Review state. Other terminal tabs, including separate dispatch workers, remain open. Running commands are interrupted or terminated; separately detached processes are not guaranteed to stop. Files already written are not reverted. Cancel leaves the terminal pane and work intact. If the target or affected work changes during confirmation, the close is rejected; review it and close again.</p>
       <p>Closing a project applies this warning to that project's terminals and candidate work, while other projects keep running. Quitting or restarting for an update applies it to all projects. Unsaved editor buffers have their separate Save / Discard / Cancel gate; a later cancellation does not delete their recovery copies.</p>
-      <p>Closing the window keeps the app and its terminal sessions alive on every platform. Open Termina again to reconnect to the same sessions. Model responses and reads can continue with the window closed. A new core-agent action that could write waits for you to reconnect and choose <b>Approve once</b> in its terminal, even if that terminal uses automatic approval. The window hides at once; an action already running finishes before it closes, and opening Termina in the meantime brings the same window back. Quitting the app stops the agents.</p>
+      <p>Closing the window keeps the app and its terminal sessions alive on every platform. Open Selt again to reconnect to the same sessions. Model responses and reads can continue with the window closed. A new core-agent action that could write waits for you to reconnect and choose <b>Approve once</b> in its terminal, even if that terminal uses automatic approval. The window hides at once; an action already running finishes before it closes, and opening Selt in the meantime brings the same window back. Quitting the app stops the agents.</p>
       <h3 id="mcp-servers-core">MCP servers (core)</h3>
-      <p>A core tab can call MCP tools listed in the user-owned <code>~/.termina/agent/mcp.json</code>. Project files cannot start MCP processes.</p>
+      <p>A core tab can call MCP tools listed in the user-owned <code>~/.selt/agent/mcp.json</code>. Project files cannot start MCP processes.</p>
       <p>Use the Claude/Cursor <code>mcpServers</code> shape with <code>command</code>, <code>args</code>, and <code>env</code> for local servers, or a <code>url</code> with <code>type: "http"</code> / <code>"sse"</code> (https only) for remote Streamable HTTP and SSE servers. The kernel starts those processes when the tab starts and keeps the tool list frozen until <code>/clear</code> or a new tab. MCP is a program you installed. It is not limited to the project jail.</p>
     </section>
 
@@ -178,7 +178,7 @@
       </ol>
       <p><code>Esc</code> and the <code>←</code> button both leave the diff and return to the editor. <code>Esc</code> stays with the terminal while keyboard focus is in it.</p>
       <h3 id="handing-off-to-git">Handing off to Git</h3>
-      <p>Termina never writes your Git repository — no staging, no commits, no refs. After a green Verify or after you Accept changes, the status bar shows two handoff actions:</p>
+      <p>Selt never writes your Git repository — no staging, no commits, no refs. After a green Verify or after you Accept changes, the status bar shows two handoff actions:</p>
       <ul>
         <li><b>Copy commit subject</b> — copies a commit subject derived from the last run's prompt.</li>
         <li><b>Open shell</b> — opens a shell in the project so you can commit yourself.</li>
@@ -189,7 +189,7 @@
     <section id="verify" class="guide-section">
       <h2>6 · Verify &amp; Iterate</h2>
       <p>The <b>Verify</b> button in the status bar runs your tests in a background process and feeds the result back to the agent on its next turn. The agent sees the failure output and can fix it without you relaying anything.</p>
-      <p>Termina detects the test command automatically from <code>package.json</code> scripts, pytest, cargo, or go. The button's tooltip shows the detected command.</p>
+      <p>Selt detects the test command automatically from <code>package.json</code> scripts, pytest, cargo, or go. The button's tooltip shows the detected command.</p>
       <p>States you will see:</p>
       <table>
         <thead><tr><th>Badge</th><th>Meaning</th></tr></thead>
@@ -235,7 +235,7 @@
       <p>The recorder label next to the count tells you the recording health:</p>
       <ul>
         <li><i>(empty)</i> — recording normally.</li>
-        <li><b>indexing</b> — Termina is indexing the source before moments can fork.</li>
+        <li><b>indexing</b> — Selt is indexing the source before moments can fork.</li>
         <li><b>paused</b> — moment forking is paused; no Git recording is happening.</li>
         <li><b>degraded</b> — some moments could not be captured.</li>
         <li><b>budget</b> — the retained-blob budget is full, so old unpinned moments are being evicted to make room.</li>
@@ -253,11 +253,11 @@
       <ul>
         <li><b>Click any pending task</b> to send it to a parallel worker — a separate agent that works on the same project simultaneously. The row updates with the worker; failures toast.</li>
         <li><b>Pick a worker model</b> on the row chip. The default is <b>Inherit</b> (this tab's current <code>/model</code>). Recent models and other live agent tabs are listed too. A task may also name <code>@model provider/id</code>; Inherit still wins if you choose it.</li>
-        <li><b>Schedule a task</b> with a trailing <code>@every 30m</code> / <code>@every 2h</code> / <code>@at 09:30</code> marker: while its terminal stays open and idle, Termina dispatches it to a worker on cadence through the same briefing, settle-note, and auto-verify loop. Intervals below 5 minutes are ignored. Scheduled workers inherit this tab's model unless the task has <code>@model</code>.</li>
+        <li><b>Schedule a task</b> with a trailing <code>@every 30m</code> / <code>@every 2h</code> / <code>@at 09:30</code> marker: while its terminal stays open and idle, Selt dispatches it to a worker on cadence through the same briefing, settle-note, and auto-verify loop. Intervals below 5 minutes are ignored. Scheduled workers inherit this tab's model unless the task has <code>@model</code>.</li>
         <li><b>⇉ Dispatch</b> sends the plan's tasks out, each with its row's model.</li>
-        <li><b>Review files</b> by adding <code>@review</code> to a task that names existing project files, for example <code>Review src/auth.ts src/session.ts @review</code>. Its worker can only read and search; it reports findings in its terminal and never edits, runs commands, or completes the task. The optional <a class="link" href="https://github.com/Jesusz0r/termina/blob/main/docs/examples/skills/review/SKILL.md" target="_blank">review skill</a> writes such tasks for you.</li>
+        <li><b>Review files</b> by adding <code>@review</code> to a task that names existing project files, for example <code>Review src/auth.ts src/session.ts @review</code>. Its worker can only read and search; it reports findings in its terminal and never edits, runs commands, or completes the task. The optional <a class="link" href="https://github.com/Jesusz0r/selt/blob/main/docs/examples/skills/review/SKILL.md" target="_blank">review skill</a> writes such tasks for you.</li>
       </ul>
-      <p>Dispatched tasks show their worker and claimed files on the board. Clicking a dispatched task jumps to that worker's terminal (tabs are named <code>dispatch</code>). Workers receive a mailbox briefing with their task, and settle notes flow back to siblings so they stay aware of each other's results. A completed worker attempt retains its successful paths, but the task waits for Verify. When the owner is idle and no sibling worker is still running, Termina automatically runs Verify once (when the project has a detectable test command) and reports the verdict to your next turn — cancellable like any verify run. Shared-file tasks use the owner's check; independent tasks use their own candidate's check. For shared-file attempts, retained paths allow a later check to complete the task after its worker closes. A failing verify — manual or automatic — re-runs automatically when your next run settles, up to 3 consecutive failed attempts; then it stops and asks for attention instead of burning more test runs. Timed-out suites never auto-retry: a hang would just burn three 10-minute runs.</p>
+      <p>Dispatched tasks show their worker and claimed files on the board. Clicking a dispatched task jumps to that worker's terminal (tabs are named <code>dispatch</code>). Workers receive a mailbox briefing with their task, and settle notes flow back to siblings so they stay aware of each other's results. A completed worker attempt retains its successful paths, but the task waits for Verify. When the owner is idle and no sibling worker is still running, Selt automatically runs Verify once (when the project has a detectable test command) and reports the verdict to your next turn — cancellable like any verify run. Shared-file tasks use the owner's check; independent tasks use their own candidate's check. For shared-file attempts, retained paths allow a later check to complete the task after its worker closes. A failing verify — manual or automatic — re-runs automatically when your next run settles, up to 3 consecutive failed attempts; then it stops and asks for attention instead of burning more test runs. Timed-out suites never auto-retry: a hang would just burn three 10-minute runs.</p>
     </section>
 
     <!-- ============ 9. WORLDLINES: FORK, COMPARE, PROMOTE ============ -->
@@ -290,7 +290,7 @@
         </tbody>
       </table>
       <p>Promotion merges source changes only — never commits, branches, or staging state. It refuses on conflicts before touching anything, journals every step so a crash recovers cleanly, and opens the merged result in Change Review plus a fresh terminal continuing the candidate's conversation.</p>
-      <p>Candidates are temporary. The project-close warning includes candidates with source changes or session activity. Confirmed closes and quitting Termina discard their normal work areas; recovery files may be retained when cleanup cannot safely finish. Export anything you need before closing.</p>
+      <p>Candidates are temporary. The project-close warning includes candidates with source changes or session activity. Confirmed closes and quitting Selt discard their normal work areas; recovery files may be retained when cleanup cannot safely finish. Export anything you need before closing.</p>
       <h3 id="challenge-mode">Challenge Mode</h3>
       <p>When candidate A has settled, the comparison header offers <b>Challenge</b>: it relaunches candidate B as an automatic challenger that replays the original task under one fixed constraint:</p>
       <table>
@@ -302,7 +302,7 @@
           <tr><td>Performance-first</td><td>Improve measured performance without breaking correctness.</td></tr>
         </tbody>
       </table>
-      <p>Ranking never asks a model for opinions. Termina measures deterministic evidence (tests, dependency counts, API manifests, footprint, benchmark samples) and labels the result an <b>evidence winner</b> — a measurement, not a claim that one implementation is objectively better. Equal or noisy measurements report a tie.</p>
+      <p>Ranking never asks a model for opinions. Selt measures deterministic evidence (tests, dependency counts, API manifests, footprint, benchmark samples) and labels the result an <b>evidence winner</b> — a measurement, not a claim that one implementation is objectively better. Equal or noisy measurements report a tie.</p>
     </section>
 
     <!-- ============ 10. EXPLORER, EDITOR, AND MINE MARKS ============ -->
@@ -317,7 +317,7 @@
         <li>Word wrap and minimap follow your Settings preferences.</li>
       </ul>
       <h3 id="unsaved-draft-recovery">Unsaved draft recovery</h3>
-      <p>Termina writes asynchronous recovery copies of editable text to its private application-data directory, not to your project files. Hover the unsaved dot to see whether the latest copy is saved, pending, or unavailable. A failed copy also shows a warning; do not rely on recovery while that warning persists.</p>
+      <p>Selt writes asynchronous recovery copies of editable text to its private application-data directory, not to your project files. Hover the unsaved dot to see whether the latest copy is saved, pending, or unavailable. A failed copy also shows a warning; do not rely on recovery while that warning persists.</p>
       <p>After a renderer reload or application restart, opening the owning project restores its available drafts as pinned, <b>unsaved</b> tabs. Candidate drafts can be recovered only while their original candidate workspace still exists; recovery does not recreate a discarded candidate. Recovered text is marked for review against the current file. If the file was deleted, saving requires the explicit restore confirmation. Recovery never applies text automatically.</p>
       <p>Recovery retains the last confirmed copy, not edits still pending when the process dies. It does not restore undo history, selections, or scroll position. There are at most 64 recovery copies, each limited to 2 MiB of UTF-8 text. Saving or explicitly discarding a buffer removes its copy; cancelling a close keeps it. Copies may contain sensitive text and remain in local application data until saved or discarded.</p>
       <h3 id="file-previews">File previews</h3>
@@ -331,7 +331,7 @@
     <!-- ============ 11. SETTINGS ============ -->
     <section id="settings" class="guide-section">
       <h2>11 · Settings</h2>
-      <p>Open with <code>Cmd/Ctrl+,</code> or <b>Termina → Settings</b>. It opens on <b>General</b>. Settings has three sections: <b>General</b>, <b>Appearance</b>, and <b>Keyboard</b>.</p>
+      <p>Open with <code>Cmd/Ctrl+,</code> or <b>Selt → Settings</b>. It opens on <b>General</b>. Settings has three sections: <b>General</b>, <b>Appearance</b>, and <b>Keyboard</b>.</p>
       <p><b>General</b></p>
       <table>
         <thead><tr><th>Setting</th><th>Options</th></tr></thead>
@@ -398,7 +398,7 @@
       <h2>13 · Privacy and safety model</h2>
       <ul>
         <li><b>Local first.</b> Sessions, snapshots, preferences, and events live on your machine. The only network traffic is your chosen model provider (and the update check in packaged builds).</li>
-        <li><b>Your Git is read-only to Termina.</b> Snapshots live in an app-owned store outside your repository. Promotion writes files, never Git history.</li>
+        <li><b>Your Git is read-only to Selt.</b> Snapshots live in an app-owned store outside your repository. Promotion writes files, never Git history.</li>
         <li><b>Renderer isolation.</b> The editor UI never talks to the agent directly; it renders state the main process pushes.</li>
         <li><b>Clean environments.</b> Host session variables are stripped before the agent starts, so a host session can never attach to a terminal.</li>
         <li><b>Primary terminals are unsandboxed.</b> Your main agent and shell tabs run with your normal user access, including network.</li>
@@ -420,20 +420,20 @@
     </section>
 
     <div class="guide-end">
-      <a href="index.html#install" class="btn btn-primary">↓ Download Termina — free</a>
-      <a href="https://github.com/Jesusz0r/termina/blob/main/docs/reference/USER-GUIDE.md" target="_blank" class="btn btn-ghost">this guide on GitHub ↗</a>
+      <a href="index.html#install" class="btn btn-primary">↓ Download Selt — free</a>
+      <a href="https://github.com/Jesusz0r/selt/blob/main/docs/reference/USER-GUIDE.md" target="_blank" class="btn btn-ghost">this guide on GitHub ↗</a>
     </div>
   </main>
 
   <!-- ============ FOOTER ============ -->
   <footer class="footer">
     <div class="container footer-inner">
-      <span>TERMINA © 2026 JESUS MENDOZA · MIT</span>
+      <span>SELT © 2026 JESUS MENDOZA · MIT</span>
       <div class="footer-links">
         <a href="index.html">HOME</a>
         <a href="guide.html">GUIDE</a>
-        <a href="https://github.com/Jesusz0r/termina" target="_blank">GITHUB</a>
-        <a href="https://github.com/Jesusz0r/termina/releases" target="_blank">RELEASES</a>
+        <a href="https://github.com/Jesusz0r/selt" target="_blank">GITHUB</a>
+        <a href="https://github.com/Jesusz0r/selt/releases" target="_blank">RELEASES</a>
       </div>
     </div>
   </footer>

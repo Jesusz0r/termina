@@ -11,7 +11,7 @@ import {
 } from "../../../electron/worldlines/uncertain-comparison.ts";
 
 async function setupWorlds(): Promise<{ root: string; worldsRoot: string }> {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "termina-uncertain-admission-")));
+  const root = await realpath(await mkdtemp(join(tmpdir(), "selt-uncertain-admission-")));
   const worldsRoot = join(root, "worlds");
   await ensureBoundDirectory(worldsRoot, "worlds root");
   return { root, worldsRoot };

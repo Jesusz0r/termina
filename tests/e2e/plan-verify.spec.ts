@@ -9,7 +9,7 @@ import { mockLifecycleDialogs } from "./lifecycle-dialog.ts";
 const test = base.extend({
   projectRoot: async ({ projectRoot }, use) => {
     writeFileSync(join(projectRoot, ".gitignore"), "node_modules/\nstages.jsonl\n/.verify-*\n");
-    await writeVerifyPackage(projectRoot, { test: "termina-verify-fixture main && node verify-check.cjs" });
+    await writeVerifyPackage(projectRoot, { test: "selt-verify-fixture main && node verify-check.cjs" });
     writeFileSync(join(projectRoot, ".verify-control"), "pass");
     writeFileSync(join(projectRoot, "verify-check.cjs"), `
       const fs = require("node:fs");
@@ -72,8 +72,8 @@ test.describe("Plan Board completion from real Verify", () => {
       });
     });
     for (const [key, value] of Object.entries({
-      TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", TERMINA_CORE_APPROVE: "all",
-      TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`, OPENAI_API_KEY: "synthetic-plan-verify-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
+      SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", SELT_CORE_APPROVE: "all",
+      SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`, OPENAI_API_KEY: "synthetic-plan-verify-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
     })) { previous.set(key, process.env[key]); process.env[key] = value; }
   });
   test.afterAll(async () => {
@@ -89,31 +89,31 @@ test.describe("Plan Board completion from real Verify", () => {
 
   test("requires a current observed pass and matching paths, retaining worker proof through closure", async ({ page, projectRoot, runRoot, electronApp }) => {
     await expect(page.locator("#splash")).toBeHidden();
-    const owner = (await page.evaluate(() => window.termina.getInstances())).find(instance => instance.type === "agent")!;
+    const owner = (await page.evaluate(() => window.selt.getInstances())).find(instance => instance.type === "agent")!;
     const sidecar = join(runRoot, "events", `${owner.id}.jsonl`);
     const events = () => existsSync(sidecar) ? readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord).filter(record => record !== null) : [];
-    const plan = () => page.evaluate(id => window.termina.getPlan(id), owner.id);
-    const verify = () => page.evaluate(async id => (await window.termina.getInstances()).find(instance => instance.id === id)!.verify, owner.id);
+    const plan = () => page.evaluate(id => window.selt.getPlan(id), owner.id);
+    const verify = () => page.evaluate(async id => (await window.selt.getInstances()).find(instance => instance.id === id)!.verify, owner.id);
     await expect.poll(() => events().some(record => record.t === "session_ready")).toBe(true);
-    await page.evaluate(id => window.termina.writeTerminal(id, "/plan Fix hello.txt and greeting.ts\r"), owner.id);
+    await page.evaluate(id => window.selt.writeTerminal(id, "/plan Fix hello.txt and greeting.ts\r"), owner.id);
     await expect.poll(() => events().filter(record => record.t === "agent_settled").length).toBe(1);
     expect((await plan()).map(task => task.state)).toEqual(["pending", "pending", "pending"]);
 
-    expect(await page.evaluate(id => window.termina.runVerify(id), owner.id)).toEqual({ ok: true });
+    expect(await page.evaluate(id => window.selt.runVerify(id), owner.id)).toEqual({ ok: true });
     await expect.poll(async () => (await verify())?.state).toBe("pass");
     expect((await plan()).map(task => task.state)).toEqual(["pending", "pending", "pending"]);
     phase = "implementation";
-    await page.evaluate(id => window.termina.writeTerminal(id, "Implement hello.txt and check its contents.\r"), owner.id);
+    await page.evaluate(id => window.selt.writeTerminal(id, "Implement hello.txt and check its contents.\r"), owner.id);
     await expect.poll(() => events().filter(record => record.t === "agent_settled").length, { timeout: 30_000 }).toBe(2);
     expect((await plan()).map(task => task.state)).toEqual(["active", "pending", "pending"]);
     await expect.poll(async () => (await verify())?.state).toBe("stale");
 
     writeFileSync(join(projectRoot, ".verify-control"), "fail");
-    expect(await page.evaluate(id => window.termina.runVerify(id), owner.id)).toEqual({ ok: true });
+    expect(await page.evaluate(id => window.selt.runVerify(id), owner.id)).toEqual({ ok: true });
     await expect.poll(async () => (await verify())?.state).toBe("fail");
     expect((await plan())[0]!.state).toBe("active");
     writeFileSync(join(projectRoot, ".verify-control"), "pass");
-    expect(await page.evaluate(id => window.termina.runVerify(id), owner.id)).toEqual({ ok: true });
+    expect(await page.evaluate(id => window.selt.runVerify(id), owner.id)).toEqual({ ok: true });
     await expect.poll(async () => (await verify())?.state).toBe("pass");
     expect((await plan()).map(task => task.state)).toEqual(["done", "pending", "pending"]);
     expect(calls).toBe(4);
@@ -122,21 +122,21 @@ test.describe("Plan Board completion from real Verify", () => {
 
     phase = "dispatch";
     writeFileSync(join(projectRoot, ".verify-control"), "hold");
-    expect(await page.evaluate(({ id, text }) => window.termina.dispatchRun(id, text), { id: owner.id, text: greetingTask })).toMatchObject({ ok: true });
+    expect(await page.evaluate(({ id, text }) => window.selt.dispatchRun(id, text), { id: owner.id, text: greetingTask })).toMatchObject({ ok: true });
     await expect.poll(() => existsSync(join(projectRoot, ".verify-started")), { timeout: 30_000 }).toBe(true);
     const attempt = (await plan())[1]!;
     expect(attempt).toMatchObject({ state: "pending", dispatchResult: { outcome: "completed", paths: ["greeting.ts"] } });
     expect((await verify())?.state).toBe("running");
-    const worker = (await page.evaluate(() => window.termina.getInstances())).find(instance => instance.id === attempt.dispatchResult!.workerId)!;
+    const worker = (await page.evaluate(() => window.selt.getInstances())).find(instance => instance.id === attempt.dispatchResult!.workerId)!;
     await mockLifecycleDialogs(electronApp, 0);
-    expect(await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), worker)).toEqual({ ok: true });
+    expect(await page.evaluate(({ id, generation }) => window.selt.closeTerminal(id, generation), worker)).toEqual({ ok: true });
     writeFileSync(join(projectRoot, "src", "index.ts"), "export const index = false;\n");
     writeFileSync(join(projectRoot, ".verify-release"), "release");
     await expect.poll(async () => (await verify())?.state).toBe("stale");
     expect((await plan())[1]!.state).toBe("pending");
 
     writeFileSync(join(projectRoot, ".verify-control"), "pass");
-    expect(await page.evaluate(id => window.termina.runVerify(id), owner.id)).toEqual({ ok: true });
+    expect(await page.evaluate(id => window.selt.runVerify(id), owner.id)).toEqual({ ok: true });
     await expect.poll(async () => (await verify())?.state).toBe("pass");
     expect((await plan()).map(task => task.state)).toEqual(["done", "done", "pending"]);
     expect(workerCalls).toBe(2);

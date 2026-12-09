@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const workspace = process.cwd();
-const scratch = await mkdtemp(join(tmpdir(), "termina-sandbox-gate-test-"));
+const scratch = await mkdtemp(join(tmpdir(), "selt-sandbox-gate-test-"));
 const fakeChild = resolve("scripts/sandbox-security-gate-test-child.ts");
 const wrappers = [
   { name: "live", path: resolve("scripts/sandbox-security-live-gate.ts") },
@@ -100,10 +100,10 @@ function spawnWrapper(wrapper, mode, tag) {
     env: {
       ...process.env,
       NODE_ENV: "test",
-      TERMINA_SANDBOX_GATE_TEST_CHILD: fakeChild,
-      TERMINA_SANDBOX_GATE_TEST_MARKER: marker,
-      TERMINA_SANDBOX_GATE_TEST_MODE: mode,
-      TERMINA_SANDBOX_GATE_TIMEOUT_MS: "5000",
+      SELT_SANDBOX_GATE_TEST_CHILD: fakeChild,
+      SELT_SANDBOX_GATE_TEST_MARKER: marker,
+      SELT_SANDBOX_GATE_TEST_MODE: mode,
+      SELT_SANDBOX_GATE_TIMEOUT_MS: "5000",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -117,13 +117,13 @@ function spawnRealWrapper(wrapper, tag) {
   const env = {
     ...process.env,
     NODE_ENV: "test",
-    TERMINA_SANDBOX_REQUIRE_LIVE: "1",
-    TERMINA_SANDBOX_RACER_MARKER: marker,
-    TERMINA_SANDBOX_TEST_HOLD_AFTER_RACER: "1",
-    TERMINA_SANDBOX_GATE_TIMEOUT_MS: "15000",
+    SELT_SANDBOX_REQUIRE_LIVE: "1",
+    SELT_SANDBOX_RACER_MARKER: marker,
+    SELT_SANDBOX_TEST_HOLD_AFTER_RACER: "1",
+    SELT_SANDBOX_GATE_TIMEOUT_MS: "15000",
   };
-  delete env.TERMINA_SANDBOX_GATE_TEST_CHILD;
-  delete env.TERMINA_SANDBOX_GATE_TEST_MODE;
+  delete env.SELT_SANDBOX_GATE_TEST_CHILD;
+  delete env.SELT_SANDBOX_GATE_TEST_MODE;
   const child = spawn(process.execPath, ["--experimental-strip-types", wrapper.path], {
     cwd: workspace,
     env,
@@ -139,12 +139,12 @@ function spawnInner(mode, tag) {
   const env = {
     ...process.env,
     NODE_ENV: "test",
-    TERMINA_SANDBOX_REQUIRE_LIVE: "1",
-    TERMINA_SANDBOX_RACER_MARKER: marker,
-    ...(mode === "hold" ? { TERMINA_SANDBOX_TEST_HOLD_AFTER_RACER: "1" } : {}),
-    ...(mode === "fail" ? { TERMINA_SANDBOX_TEST_FAIL_AFTER_RACER: "1" } : {}),
+    SELT_SANDBOX_REQUIRE_LIVE: "1",
+    SELT_SANDBOX_RACER_MARKER: marker,
+    ...(mode === "hold" ? { SELT_SANDBOX_TEST_HOLD_AFTER_RACER: "1" } : {}),
+    ...(mode === "fail" ? { SELT_SANDBOX_TEST_FAIL_AFTER_RACER: "1" } : {}),
   };
-  delete env.TERMINA_SANDBOX_GATE_WRAPPED;
+  delete env.SELT_SANDBOX_GATE_WRAPPED;
   const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", innerSandbox], {
     cwd: workspace,
     env,

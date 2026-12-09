@@ -3,7 +3,7 @@ import { test, expect } from "./fixtures.ts";
 test("retired inspector and interrupt APIs are absent from preload and main", async ({ page, electronApp }) => {
   await expect(page.locator("#splash")).toBeHidden();
   expect(await page.evaluate(() => {
-    const bridge = window.termina as unknown as Record<string, unknown>;
+    const bridge = window.selt as unknown as Record<string, unknown>;
     return ["getReviewFiles", "getReviewDiff", "interruptTerminal"].filter((name) => name in bridge);
   })).toEqual([]);
 
@@ -16,8 +16,8 @@ test("retired inspector and interrupt APIs are absent from preload and main", as
     };
   });
   expect(handlers).toEqual({ retired: [], baseline: true, revert: true });
-  const [terminal] = await page.evaluate(() => window.termina.getInstances());
+  const [terminal] = await page.evaluate(() => window.selt.getInstances());
   expect(terminal).toBeTruthy();
-  expect(await page.evaluate((id) => window.termina.reviewBaseline(id, "/not-a-modified-file"), terminal!.id))
+  expect(await page.evaluate((id) => window.selt.reviewBaseline(id, "/not-a-modified-file"), terminal!.id))
     .toEqual({ status: "modified", baseline: undefined });
 });

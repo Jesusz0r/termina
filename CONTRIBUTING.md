@@ -1,4 +1,4 @@
-# Contributing to Termina
+# Contributing to Selt
 
 Thanks for helping out. This guide covers setup and workflow.
 The text below is convention and advisory. It does not add CI gates.
@@ -17,16 +17,16 @@ pnpm run dev   # builds the Rust core + main + preload, starts Vite, launches El
 
 ## First run
 
-Termina runs its in-house agent. Run `/login` in the app's terminal and set
+Selt runs its in-house agent. Run `/login` in the app's terminal and set
 your default provider and model before testing anything model-driven.
-Termina uses the agent configuration in `~/.termina/agent`.
+Selt uses the agent configuration in `~/.selt/agent`.
 
 ## Project layout
 
 | Path | What lives there |
 |---|---|
 | `electron/` | the main process: terminals, workspaces, watchers, IPC, worldlines, evidence |
-| `core/` | `termina-core`, the Rust snapshot core — all Git operations |
+| `core/` | `selt-core`, the Rust snapshot core — all Git operations |
 | `src/` | the renderer: panes, Monaco editor, timeline, Change Review, explorer |
 | `shared/` | types shared between main, preload, and renderer |
 | `scripts/` | the launcher, build steps, and packaging helpers |
@@ -52,8 +52,8 @@ matrix is not in pull-request CI:
 
 - Each runner invocation owns a fresh root containing its fixtures,
   events, worlds, Electron user-data profiles, and a HOME with its own
-  `.termina/agent` tree. Concurrent runners do not share these paths, and the
-  host `~/.termina/agent` tree is not used or modified.
+  `.selt/agent` tree. Concurrent runners do not share these paths, and the
+  host `~/.selt/agent` tree is not used or modified.
 - Electron requests an OS-assigned loopback DevTools port. The runner
   reads `DevToolsActivePort` only from the profile it created, validates
   that port, and passes it to the active suite.
@@ -171,7 +171,7 @@ under `electron/worldline-git/`. When you add an op:
 2. Run `pnpm exec tsc --noEmit`, `pnpm run build`, the spike suites, and the
    e2e suites that touch your change.
 3. Convention: app-created snapshot commits use
-   `termina <dev@termina.local>` (`AGENTS.md`). Contributor commit
+   `selt <dev@selt.local>` (`AGENTS.md`). Contributor commit
    identity is not gated.
 4. Open a pull request; describe what changed and what you verified.
 

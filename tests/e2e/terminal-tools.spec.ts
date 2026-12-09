@@ -69,5 +69,5 @@ test("restored plan badges never open tools and a stored tab starts closed after
   await expect(plan).toHaveAttribute("tabindex", "0");
   await plan.focus(); await page.keyboard.press("Enter");
   await expect(page.locator("#plan-list")).toContainText(task.text);
-  expect(await page.evaluate((id) => window.termina.getPlan(id), owners[0]!)).toEqual([task]);
+  expect(await page.evaluate((id) => window.selt.getPlan(id), owners[0]!)).toEqual([task]);
 });

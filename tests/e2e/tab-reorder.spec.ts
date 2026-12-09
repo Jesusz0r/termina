@@ -9,7 +9,7 @@ for (const kind of ["project", "terminal"] as const) {
       for (const name of ["short", "longer-project-name"]) {
         const dir = join(runRoot, name);
         mkdirSync(dir);
-        await page.evaluate((path) => window.termina.projectOpenPath(path), dir);
+        await page.evaluate((path) => window.selt.projectOpenPath(path), dir);
       }
     } else {
       for (let count = 2; count <= 3; count++) {

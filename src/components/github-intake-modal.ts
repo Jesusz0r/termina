@@ -218,7 +218,7 @@ export function showGithubIntakeModal(opts: GithubIntakeModalOptions): void {
     fetching = true;
     refreshActions();
     try {
-      const res = await window.termina.githubFetch(opts.projectId, value);
+      const res = await window.selt.githubFetch(opts.projectId, value);
       if (closed) return;
       if (!res.ok) {
         showError(res.error, res.needsAuth === true);
@@ -241,7 +241,7 @@ export function showGithubIntakeModal(opts: GithubIntakeModalOptions): void {
     pending = true;
     refreshActions();
     try {
-      const res = await window.termina.githubSendToTerminal(
+      const res = await window.selt.githubSendToTerminal(
         opts.terminalId ?? "",
         current.bundleId,
         instruction.value.trim() || undefined,
@@ -270,7 +270,7 @@ export function showGithubIntakeModal(opts: GithubIntakeModalOptions): void {
     pending = true;
     refreshActions();
     try {
-      const res = await window.termina.githubImportToPlan(opts.terminalId ?? "", current.bundleId, indices);
+      const res = await window.selt.githubImportToPlan(opts.terminalId ?? "", current.bundleId, indices);
       if (closed) return;
       if (!res.ok) {
         showError(res.error);

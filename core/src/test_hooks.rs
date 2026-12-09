@@ -13,7 +13,7 @@ const PAUSE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Deterministic cross-process test seam. The core announces that it reached
 /// a publication boundary, then waits for the spike process to release it.
 pub(crate) fn pause_at_hook(req: &Value, name: &str) -> Result<(), String> {
-    if std::env::var_os("TERMINA_CORE_TEST").is_none() {
+    if std::env::var_os("SELT_CORE_TEST").is_none() {
         return Ok(());
     }
     let Some(hook) = req.pointer(&format!("/hooks/{name}")) else {
@@ -141,28 +141,28 @@ mod pause_at_hook_tests {
     use std::fs;
 
     /// Serializes the env-mutating tests below: Rust tests share one process,
-    /// so concurrent set/remove of TERMINA_CORE_TEST would flake them.
+    /// so concurrent set/remove of SELT_CORE_TEST would flake them.
     static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// Restores the process env on drop so a panic mid-test cannot leak
-    /// TERMINA_CORE_TEST into other tests.
+    /// SELT_CORE_TEST into other tests.
     struct EnvGuard {
         prior: Option<OsString>,
     }
 
     impl EnvGuard {
         fn set() -> Self {
-            let prior = std::env::var_os("TERMINA_CORE_TEST");
+            let prior = std::env::var_os("SELT_CORE_TEST");
             // SAFETY: ENV_LOCK serializes these tests against each other, and
             // no other test in this binary touches this variable.
-            unsafe { std::env::set_var("TERMINA_CORE_TEST", "1") };
+            unsafe { std::env::set_var("SELT_CORE_TEST", "1") };
             Self { prior }
         }
 
         fn cleared() -> Self {
-            let prior = std::env::var_os("TERMINA_CORE_TEST");
+            let prior = std::env::var_os("SELT_CORE_TEST");
             // SAFETY: see set().
-            unsafe { std::env::remove_var("TERMINA_CORE_TEST") };
+            unsafe { std::env::remove_var("SELT_CORE_TEST") };
             Self { prior }
         }
     }
@@ -172,9 +172,9 @@ mod pause_at_hook_tests {
             // SAFETY: see set().
             unsafe {
                 if let Some(value) = self.prior.take() {
-                    std::env::set_var("TERMINA_CORE_TEST", value);
+                    std::env::set_var("SELT_CORE_TEST", value);
                 } else {
-                    std::env::remove_var("TERMINA_CORE_TEST");
+                    std::env::remove_var("SELT_CORE_TEST");
                 }
             }
         }

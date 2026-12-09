@@ -1,4 +1,4 @@
-//! Shared integration-test helpers for termina-core.
+//! Shared integration-test helpers for selt-core.
 //!
 //! Owned temporary fixtures, a bounded core child speaking the JSON-lines
 //! protocol, and promotion identity/state builders. Every helper keeps
@@ -30,7 +30,7 @@ impl TempFixture {
     pub fn new(prefix: &str) -> Self {
         loop {
             let candidate = std::env::temp_dir().join(format!(
-                "termina-{}-{}-{}",
+                "selt-{}-{}-{}",
                 prefix,
                 std::process::id(),
                 SEQ.fetch_add(1, Ordering::Relaxed)
@@ -74,8 +74,8 @@ pub struct CoreProcess {
 
 impl CoreProcess {
     pub fn spawn(home: &Path, tmp: &Path) -> Self {
-        let bin = option_env!("CARGO_BIN_EXE_termina_core")
-            .or(option_env!("CARGO_BIN_EXE_termina-core"))
+        let bin = option_env!("CARGO_BIN_EXE_selt_core")
+            .or(option_env!("CARGO_BIN_EXE_selt-core"))
             .expect("core test binary path is missing")
             .to_string();
         let mut cmd = Command::new(bin);
@@ -89,8 +89,8 @@ impl CoreProcess {
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("LANG", "C")
             .env("LC_ALL", "C")
-            .env("TERMINA_CORE_TEST", "1");
-        let mut child = cmd.spawn().expect("spawn termina-core");
+            .env("SELT_CORE_TEST", "1");
+        let mut child = cmd.spawn().expect("spawn selt-core");
         let stdin = child.stdin.take().expect("core stdin");
         let stdout = child.stdout.take().expect("core stdout");
         let (tx, rx) = mpsc::channel();

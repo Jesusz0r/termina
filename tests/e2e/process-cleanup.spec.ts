@@ -15,10 +15,10 @@ test("ordinary fixture shutdown disposes PTYs before Electron will-quit", async 
     expect(await electronApp.evaluate(({ systemPreferences }) => systemPreferences.getUserDefault("ApplePersistenceIgnoreState", "boolean"))).toBe(true);
   }
   await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
-  const shell = await page.evaluate(() => window.termina.createTerminal({ type: "shell" }));
+  const shell = await page.evaluate(() => window.selt.createTerminal({ type: "shell" }));
   expect(shell.ok).toBe(true);
   const pidPath = join(projectRoot, "quit-shell.pid");
-  await page.evaluate(({ id, path }) => window.termina.writeTerminal(id, `echo $$ > '${path}'; exec sleep 60\r`), { id: shell.id!, path: pidPath });
+  await page.evaluate(({ id, path }) => window.selt.writeTerminal(id, `echo $$ > '${path}'; exec sleep 60\r`), { id: shell.id!, path: pidPath });
   await expect.poll(() => existsSync(pidPath)).toBe(true);
   const pid = Number(readFileSync(pidPath, "utf8").trim());
   expect(pid).toBeGreaterThan(0);
@@ -41,7 +41,7 @@ test("forced Electron shutdown reaps its surviving children and is idempotent", 
   const pid = await electronApp.evaluate(({ app }) => {
     const { spawn } = process.getBuiltinModule("child_process");
     // Make app.close() hit the fixture's forced-exit path. This extra child is
-    // intentionally outside Termina's terminal registry but owned by this app.
+    // intentionally outside Selt's terminal registry but owned by this app.
     app.on("before-quit", (event) => event.preventDefault());
     const child = spawn(process.execPath, ["-e", 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);'], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },

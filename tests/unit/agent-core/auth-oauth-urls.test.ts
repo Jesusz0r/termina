@@ -7,9 +7,9 @@ const TOKEN_OAUTH_IDS = ["openai-codex", "openrouter", "xai"] as const;
 
 describe("OAuth URL helpers (#369)", () => {
   afterEach(() => {
-    delete process.env.TERMINA_TEST_AUTHORIZE_URL;
-    delete process.env.TERMINA_TEST_TOKEN_URL;
-    delete process.env.TERMINA_TEST_DEVICE_URL;
+    delete process.env.SELT_TEST_AUTHORIZE_URL;
+    delete process.env.SELT_TEST_TOKEN_URL;
+    delete process.env.SELT_TEST_DEVICE_URL;
   });
 
   it("authorizeUrl switches on the browser OAuth ids and throws for the rest", () => {

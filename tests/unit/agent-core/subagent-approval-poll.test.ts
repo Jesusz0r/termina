@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-process.env.TERMINA_CORE_TEST = "1";
+process.env.SELT_CORE_TEST = "1";
 
 import { writeSubagentApprovalRequest } from "../../../agent-core/subagents.ts";
 import { isApprovalAnswer } from "../../../agent-core/subagents.ts";
@@ -106,14 +106,14 @@ describe("parent mid-stream approval polling", () => {
         cwd: dir,
         env: {
           ...process.env,
-          TERMINA_CORE_TEST: "1",
-          TERMINA_CORE_PROVIDER: "anthropic",
-          TERMINA_CORE_MODEL: "claude-sonnet-4-5",
+          SELT_CORE_TEST: "1",
+          SELT_CORE_PROVIDER: "anthropic",
+          SELT_CORE_MODEL: "claude-sonnet-4-5",
           ANTHROPIC_API_KEY: "subagent-poll-test-key",
-          TERMINA_EVENTS_DIR: dir,
-          TERMINA_TERMINAL_ID: terminalId,
-          TERMINA_CORE_SESSION_ID: sessionId,
-          TERMINA_CORE_SESSION_FILE: sessionFile,
+          SELT_EVENTS_DIR: dir,
+          SELT_TERMINAL_ID: terminalId,
+          SELT_CORE_SESSION_ID: sessionId,
+          SELT_CORE_SESSION_FILE: sessionFile,
         },
         stdio: ["ignore", "pipe", "pipe"],
       },

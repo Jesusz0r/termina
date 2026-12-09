@@ -81,7 +81,7 @@ test.describe("agent activity roster and timeline (issue #291)", () => {
     const activeTab = page.locator(".terminal-tab.active");
     const tabIndex = await activeTab.evaluate((tab) => [...tab.parentElement!.children].indexOf(tab));
     const readIntervention = () => page.evaluate(async (id) => {
-      const overview = await window.termina.getWorkOverview();
+      const overview = await window.selt.getWorkOverview();
       return overview.projects.flatMap((project) => project.terminals).find((terminal) => terminal.terminalId === id)?.activity?.intervention;
     }, instanceId);
     const intervention = { requestId: "approval-e2e-1", kind: "permission", since: Date.now() - 60_000 };
@@ -177,7 +177,7 @@ test.describe("agent activity roster and timeline (issue #291)", () => {
     const other = join(runRoot, "other-project");
     mkdirSync(other, { recursive: true });
     writeFileSync(join(other, "readme.txt"), "other\n");
-    await page.evaluate((dir) => window.termina.projectOpenPath(dir), other);
+    await page.evaluate((dir) => window.selt.projectOpenPath(dir), other);
     const otherTab = page.locator(".project-tab").filter({ hasText: "other-project" });
     await expect(otherTab).toHaveClass(/active/, { timeout: 15_000 });
 
@@ -195,10 +195,10 @@ test.describe("agent activity roster and timeline (issue #291)", () => {
   test("project entry opens the oldest permission, explicit tabs override it, and resolved permissions restore recency", async ({ page, runRoot }) => {
     await expect(page.locator("#splash")).toBeHidden();
     const firstId = await activeInstanceId(page);
-    const first = await page.evaluate(async (id) => (await window.termina.getInstances()).find((instance) => instance.id === id)!, firstId);
+    const first = await page.evaluate(async (id) => (await window.selt.getInstances()).find((instance) => instance.id === id)!, firstId);
     expect(first.type).toBe("agent");
     const projectId = first.projectId!;
-    const created = await page.evaluate((projectId) => window.termina.createTerminal({ type: "agent", projectId }), projectId);
+    const created = await page.evaluate((projectId) => window.selt.createTerminal({ type: "agent", projectId }), projectId);
     expect(created.ok).toBe(true); const secondId = created.id!;
     const sidecarFiles = new Map([
       [firstId, join(runRoot, "events", `${firstId}.jsonl`)],
@@ -213,7 +213,7 @@ test.describe("agent activity roster and timeline (issue #291)", () => {
     };
     await clickTab(firstId);
     await page.locator(".term-pane.active .xterm-helper-textarea").focus();
-    const requests = () => page.evaluate(async (projectId) => (await window.termina.getWorkOverview()).projects
+    const requests = () => page.evaluate(async (projectId) => (await window.selt.getWorkOverview()).projects
       .find((project) => project.projectId === projectId)!.terminals.map((terminal) => terminal.activity?.intervention?.requestId ?? null), projectId);
     const since = Date.now() - 60_000;
     for (const [id, requestId, age] of [[firstId, "entry-recent", since + 30_000], [secondId, "entry-oldest", since]] as const) {
@@ -237,11 +237,11 @@ test.describe("agent activity roster and timeline (issue #291)", () => {
     }
     await expect.poll(requests).toEqual([null, null]);
     const other = join(runRoot, "entry-other-project"); mkdirSync(other, { recursive: true });
-    await page.evaluate((dir) => window.termina.projectOpenPath(dir), other);
+    await page.evaluate((dir) => window.selt.projectOpenPath(dir), other);
     await expect(page.locator(".project-tab.active")).toContainText("entry-other-project");
     await page.locator(`#project-tabs .project-tab[data-project-id="${projectId}"] .project-select`).click();
     await expect.poll(selected).toBe(firstId);
-    expect(await page.evaluate(async (projectId) => (await window.termina.getInstances())
+    expect(await page.evaluate(async (projectId) => (await window.selt.getInstances())
       .filter((instance) => instance.projectId === projectId).map((instance) => instance.id), projectId)).toEqual([firstId, secondId]);
   });
 });

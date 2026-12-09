@@ -34,7 +34,7 @@ function seed(worlds: string, primaryRoot: string, name: string, rel: string): s
 }
 
 export default async function run(log: (message: string) => void): Promise<void> {
-  const root = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "termina-promotion-lock-")));
+  const root = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "selt-promotion-lock-")));
   try {
     const worlds = join(root, "worlds");
     const primary = join(root, "primary");
@@ -95,7 +95,7 @@ export default async function run(log: (message: string) => void): Promise<void>
 
     const leftoversDir = join(worlds, "promotion-journal", "leftovers");
     const canonicalPrimary = realpathSync(primary);
-    const rollbackTemp = join(canonicalPrimary, ".termina-promotion-leftover.tmp");
+    const rollbackTemp = join(canonicalPrimary, ".selt-promotion-leftover.tmp");
     const installDir = join(root, "installed");
     const installedSession = join(installDir, "promoted.jsonl");
     const installedSessionTemp = join(installDir, ".promoted.jsonl.tmp");
@@ -236,7 +236,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     const rollbackParent = statSync(canonicalPrimary);
     for (const replacement of ["file", "symlink", "directory", "delete-recreate"]) {
       const rollbackDir = join(worlds, "promotion-journal", `rollback-${replacement}`);
-      const temp = join(canonicalPrimary, `.termina-promotion-${replacement}.tmp`);
+      const temp = join(canonicalPrimary, `.selt-promotion-${replacement}.tmp`);
       mkdirSync(rollbackDir, { recursive: true });
       writeFileSync(temp, "app temp\n");
       const original = lstatSync(temp);
@@ -263,15 +263,15 @@ export default async function run(log: (message: string) => void): Promise<void>
     }
     await worldlines.recoverPromotionJournals(worlds, recoveryContext);
     for (const replacement of ["file", "symlink", "directory", "delete-recreate"]) {
-      const temp = join(canonicalPrimary, `.termina-promotion-${replacement}.tmp`);
+      const temp = join(canonicalPrimary, `.selt-promotion-${replacement}.tmp`);
       if (!existsSync(temp) || !existsSync(join(worlds, "promotion-journal", `rollback-${replacement}`))) throw new Error(`recovery removed a ${replacement} rollback-temp replacement`);
     }
     log("PASS recovery retains file, symlink, directory, and delete/recreate rollback-temp replacements");
 
     const plannedOccupiedDir = join(worlds, "promotion-journal", "planned-occupied");
     const plannedMissingDir = join(worlds, "promotion-journal", "planned-missing");
-    const plannedOccupied = join(canonicalPrimary, ".termina-promotion-planned-occupied.tmp");
-    const plannedMissing = join(canonicalPrimary, ".termina-promotion-planned-missing.tmp");
+    const plannedOccupied = join(canonicalPrimary, ".selt-promotion-planned-occupied.tmp");
+    const plannedMissing = join(canonicalPrimary, ".selt-promotion-planned-missing.tmp");
     writeFileSync(plannedOccupied, "foreign\n");
     for (const [dir, path, rel] of [[plannedOccupiedDir, plannedOccupied, "occupied.txt"], [plannedMissingDir, plannedMissing, "missing.txt"]]) {
       mkdirSync(dir, { recursive: true });
@@ -291,7 +291,7 @@ export default async function run(log: (message: string) => void): Promise<void>
     mkdirSync(validSessionRoot, { recursive: true, mode: 0o700 });
     const validInstalled = join(validSessionRoot, "2026-08-30T12-00-00-000Z_00000000-0000-4000-8000-000000000001.jsonl");
     const validTemp = join(validSessionRoot, `.${join(validInstalled).split("/").pop()}.tmp`);
-    const validRollback = join(canonicalPrimary, ".termina-promotion-valid.tmp");
+    const validRollback = join(canonicalPrimary, ".selt-promotion-valid.tmp");
     mkdirSync(validDir, { recursive: true });
     writeFileSync(validInstalled, "installed\n");
     writeFileSync(validTemp, "temp\n");

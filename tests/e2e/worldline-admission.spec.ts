@@ -60,24 +60,24 @@ function records(path: string) {
 
 async function sourceMoment(page: Page, runRoot: string, projectId?: string): Promise<{ ownerId: string; projectId: string; moment: TimelineEvent }> {
   await expect(page.locator("#splash")).toBeHidden();
-  const owner = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.type === "agent" && (!projectId || instance.projectId === projectId))!;
+  const owner = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.type === "agent" && (!projectId || instance.projectId === projectId))!;
   const path = join(runRoot, "events", `${owner.id}.jsonl`);
   await expect.poll(() => records(path).some((record) => record.t === "session_ready" && record.ok === true), { timeout: 30_000 }).toBe(true);
-  const settledCount = (await page.evaluate((id) => window.termina.getRuns(id), owner.id)).filter((run) => run.settledStateId !== null).length;
-  await page.evaluate((id) => window.termina.writeTerminal(id, "worldline-source-e2e\r"), owner.id);
-  await expect.poll(async () => (await page.evaluate((id) => window.termina.getRuns(id), owner.id)).filter((run) => run.settledStateId !== null).length, { timeout: 30_000 }).toBeGreaterThan(settledCount);
-  await expect.poll(async () => (await page.evaluate((id) => window.termina.getTimeline(id), owner.id)).filter((event) => event.t === "agent_settled" && event.stateId && event.entryId && !event.evicted).length, { timeout: 30_000 }).toBeGreaterThan(settledCount);
-  const timeline = await page.evaluate((id) => window.termina.getTimeline(id), owner.id);
+  const settledCount = (await page.evaluate((id) => window.selt.getRuns(id), owner.id)).filter((run) => run.settledStateId !== null).length;
+  await page.evaluate((id) => window.selt.writeTerminal(id, "worldline-source-e2e\r"), owner.id);
+  await expect.poll(async () => (await page.evaluate((id) => window.selt.getRuns(id), owner.id)).filter((run) => run.settledStateId !== null).length, { timeout: 30_000 }).toBeGreaterThan(settledCount);
+  await expect.poll(async () => (await page.evaluate((id) => window.selt.getTimeline(id), owner.id)).filter((event) => event.t === "agent_settled" && event.stateId && event.entryId && !event.evicted).length, { timeout: 30_000 }).toBeGreaterThan(settledCount);
+  const timeline = await page.evaluate((id) => window.selt.getTimeline(id), owner.id);
   const moment = timeline.filter((event) => event.t === "agent_settled" && event.stateId && event.entryId && !event.evicted).at(-1)!;
-  const run = (await page.evaluate((id) => window.termina.getRuns(id), owner.id)).at(-1)!;
+  const run = (await page.evaluate((id) => window.selt.getRuns(id), owner.id)).at(-1)!;
   expect(moment.ts).toBeLessThanOrEqual(run.settledAt!);
   return { ownerId: owner.id, projectId: owner.projectId!, moment };
 }
 
 async function fork(page: Page, ownerId: string, projectId: string, moment: TimelineEvent): Promise<WorldlineSummary> {
-  const result = await page.evaluate(({ ownerId, seq }) => window.termina.forkPoint(ownerId, seq), { ownerId, seq: moment.seq });
+  const result = await page.evaluate(({ ownerId, seq }) => window.selt.forkPoint(ownerId, seq), { ownerId, seq: moment.seq });
   expect(result).toMatchObject({ ok: true });
-  const candidates = await page.evaluate((id) => window.termina.getWorldlines(id), projectId);
+  const candidates = await page.evaluate((id) => window.selt.getWorldlines(id), projectId);
   const candidate = candidates.find((item) => item.comparisonId === result.comparisonId)!;
   expect(candidate).toMatchObject({ role: "moment", state: "ready", error: null });
   expect(candidate.terminalId).toBeTruthy();
@@ -167,8 +167,8 @@ test.describe("Candidate admission through the real sandbox", () => {
       });
     });
     const env = {
-      TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol",
-      TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
+      SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol",
+      SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
       OPENAI_API_KEY: "synthetic-loopback-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
     };
     for (const [key, value] of Object.entries(env)) { previous.set(key, process.env[key]); process.env[key] = value; }
@@ -186,40 +186,40 @@ test.describe("Candidate admission through the real sandbox", () => {
 
   test("a second terminal opens on the same project and survives reopen", async ({ page, projectRoot, electronApp }) => {
     await expect(page.locator("#splash")).toBeHidden();
-    const owner = (await page.evaluate(() => window.termina.getInstances())).find((i) => i.type === "agent")!;
-    const created = await page.evaluate((id) => window.termina.createTerminal({ projectId: id }), owner.projectId!);
+    const owner = (await page.evaluate(() => window.selt.getInstances())).find((i) => i.type === "agent")!;
+    const created = await page.evaluate((id) => window.selt.createTerminal({ projectId: id }), owner.projectId!);
     expect(created.ok, created.error).toBe(true);
-    const second = (await page.evaluate(() => window.termina.getInstances())).find((i) => i.id === created.id)!;
+    const second = (await page.evaluate(() => window.selt.getInstances())).find((i) => i.id === created.id)!;
     expect(realpathSync(second.cwd)).toBe(realpathSync(projectRoot));
-    expect(await page.evaluate((id) => window.termina.getWorldlines(id), owner.projectId!)).toEqual([]);
+    expect(await page.evaluate((id) => window.selt.getWorldlines(id), owner.projectId!)).toEqual([]);
     writeFileSync(join(projectRoot, "before-first-prompt.txt"), "saved before a prompt\n");
     await mockLifecycleDialogs(electronApp, 0);
-    expect((await page.evaluate((id) => window.termina.projectClose(id), owner.projectId!)).ok).toBe(true);
-    await page.evaluate((path) => window.termina.projectOpenPath(path), projectRoot);
-    const reopened = (await page.evaluate(() => window.termina.projectList())).find((p) => p.active)!;
-    await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((items) => items.filter((i) => i.type === "agent").length))).toBe(2);
-    const restored = await page.evaluate(() => window.termina.getInstances());
+    expect((await page.evaluate((id) => window.selt.projectClose(id), owner.projectId!)).ok).toBe(true);
+    await page.evaluate((path) => window.selt.projectOpenPath(path), projectRoot);
+    const reopened = (await page.evaluate(() => window.selt.projectList())).find((p) => p.active)!;
+    await expect.poll(() => page.evaluate(() => window.selt.getInstances().then((items) => items.filter((i) => i.type === "agent").length))).toBe(2);
+    const restored = await page.evaluate(() => window.selt.getInstances());
     for (const inst of restored.filter((i) => i.type === "agent")) expect(realpathSync(inst.cwd)).toBe(realpathSync(projectRoot));
-    expect(await page.evaluate((id) => window.termina.getWorldlines(id), reopened.id)).toEqual([]);
+    expect(await page.evaluate((id) => window.selt.getWorldlines(id), reopened.id)).toEqual([]);
     expect(readFileSync(join(projectRoot, "before-first-prompt.txt"), "utf8")).toBe("saved before a prompt\n");
   });
 
   test("new terminals run on the same project and survive reopen", async ({ page, runRoot, projectRoot, electronApp }) => {
     await expect(page.locator("#splash")).toBeHidden();
-    const owner = (await page.evaluate(() => window.termina.getInstances())).find((i) => i.type === "agent")!;
+    const owner = (await page.evaluate(() => window.selt.getInstances())).find((i) => i.type === "agent")!;
     await expect.poll(() => records(join(runRoot, "events", `${owner.id}.jsonl`)).some((r) => r.t === "session_ready" && r.ok)).toBe(true);
-    expect(await page.evaluate((id) => window.termina.getRuns(id), owner.id)).toEqual([]);
+    expect(await page.evaluate((id) => window.selt.getRuns(id), owner.id)).toEqual([]);
     const created = await page.evaluate(async (projectId) => Promise.all([
-      window.termina.createTerminal({ projectId }), window.termina.createTerminal({ projectId }),
+      window.selt.createTerminal({ projectId }), window.selt.createTerminal({ projectId }),
     ]), owner.projectId!);
     expect(created.every((r) => r.ok && r.id)).toBe(true);
     const ids = [owner.id, ...created.map((result) => result.id!)];
-    const instances = await page.evaluate(() => window.termina.getInstances());
+    const instances = await page.evaluate(() => window.selt.getInstances());
     for (const id of ids) {
       const inst = instances.find((item) => item.id === id)!;
       expect(realpathSync(inst.cwd)).toBe(realpathSync(projectRoot));
     }
-    expect(await page.evaluate((id) => window.termina.getWorldlines(id), owner.projectId!)).toEqual([]);
+    expect(await page.evaluate((id) => window.selt.getWorldlines(id), owner.projectId!)).toEqual([]);
     for (const id of created.map((result) => result.id!)) {
       await expect.poll(() => records(join(runRoot, "events", `${id}.jsonl`)).some((r) => r.t === "session_ready" && r.ok)).toBe(true);
     }
@@ -236,37 +236,37 @@ test.describe("Candidate admission through the real sandbox", () => {
         return box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
       })).toBe(true);
     }
-    await page.evaluate((id) => window.termina.writeTerminal(id, "keep-primary-working-e2e\r"), owner.id);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "keep-primary-working-e2e\r"), owner.id);
     await expect.poll(() => primaryResponse !== null).toBe(true);
     for (const id of created.map((result) => result.id!)) {
-      await page.evaluate((id) => window.termina.writeTerminal(id, "shared-project-run\r"), id);
+      await page.evaluate((id) => window.selt.writeTerminal(id, "shared-project-run\r"), id);
     }
     for (const id of created.map((result) => result.id!)) {
       await expect.poll(() => records(join(runRoot, "events", `${id}.jsonl`)).some((r) => r.t === "agent_start")).toBe(true);
     }
-    expect((await page.evaluate(() => window.termina.getInstances())).find((i) => i.id === owner.id)?.busy).toBe(true);
+    expect((await page.evaluate(() => window.selt.getInstances())).find((i) => i.id === owner.id)?.busy).toBe(true);
     writeFileSync(join(projectRoot, "shared-marker.txt"), "kept\n");
     complete(primaryResponse!, "Primary run complete.");
     primaryResponse = null;
-    await expect.poll(async () => (await page.evaluate(() => window.termina.getInstances())).filter((i) => i.busy).length).toBe(0);
-    await page.evaluate((id) => window.termina.writeTerminal(id, "/clear\r"), owner.id);
+    await expect.poll(async () => (await page.evaluate(() => window.selt.getInstances())).filter((i) => i.busy).length).toBe(0);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "/clear\r"), owner.id);
     expect(readFileSync(join(projectRoot, "shared-marker.txt"), "utf8")).toBe("kept\n");
     await mockLifecycleDialogs(electronApp, 0);
-    const closed = await page.evaluate((id) => window.termina.projectClose(id), owner.projectId!);
+    const closed = await page.evaluate((id) => window.selt.projectClose(id), owner.projectId!);
     expect(closed.ok, JSON.stringify({ closed, dialogs: await lifecycleDialogs(electronApp) })).toBe(true);
     expect(JSON.stringify(await lifecycleDialogs(electronApp))).not.toContain("Their work areas and activity will be discarded");
-    await page.evaluate((path) => window.termina.projectOpenPath(path), projectRoot);
-    const reopened = (await page.evaluate(() => window.termina.projectList())).find((p) => p.active)!;
-    await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((items) => items.filter((i) => i.type === "agent").length))).toBe(3);
-    const restored = await page.evaluate(() => window.termina.getInstances());
+    await page.evaluate((path) => window.selt.projectOpenPath(path), projectRoot);
+    const reopened = (await page.evaluate(() => window.selt.projectList())).find((p) => p.active)!;
+    await expect.poll(() => page.evaluate(() => window.selt.getInstances().then((items) => items.filter((i) => i.type === "agent").length))).toBe(3);
+    const restored = await page.evaluate(() => window.selt.getInstances());
     for (const inst of restored.filter((i) => i.type === "agent")) expect(realpathSync(inst.cwd)).toBe(realpathSync(projectRoot));
-    expect(await page.evaluate((id) => window.termina.getWorldlines(id), reopened.id)).toEqual([]);
+    expect(await page.evaluate((id) => window.selt.getWorldlines(id), reopened.id)).toEqual([]);
     expect(readFileSync(join(projectRoot, "shared-marker.txt"), "utf8")).toBe("kept\n");
   });
 
   test("confirms both result-based candidates before reporting successful admission", async ({ page, runRoot }) => {
     const { ownerId, projectId } = await sourceMoment(page, runRoot);
-    const run = (await page.evaluate((id) => window.termina.getRuns(id), ownerId)).at(-1)!;
+    const run = (await page.evaluate((id) => window.selt.getRuns(id), ownerId)).at(-1)!;
     expect(run.replayable).toBe(true);
     expect(run.promptParentEntryId).toBe("0");
     await page.locator("#activity-tab-timeline").click();
@@ -282,17 +282,17 @@ test.describe("Candidate admission through the real sandbox", () => {
       const cards = page.locator("#worldline-list .candidate-card");
       await expect(cards).toHaveCount(2);
       await expect(cards.locator(".cand-state")).toHaveText(["creating", "creating"]);
-      const pending = await page.evaluate((id) => window.termina.getWorldlines(id), projectId);
+      const pending = await page.evaluate((id) => window.selt.getWorldlines(id), projectId);
       expect(pending).toHaveLength(2);
       expect(pending.every((candidate) => candidate.state === "creating")).toBe(true);
     } finally {
       releaseModels();
     }
-    await expect.poll(async () => (await page.evaluate((id) => window.termina.getWorldlines(id), projectId)).filter((candidate) => candidate.state === "ready").length).toBe(2);
+    await expect.poll(async () => (await page.evaluate((id) => window.selt.getWorldlines(id), projectId)).filter((candidate) => candidate.state === "ready").length).toBe(2);
     await expect(control).toHaveText("Fork Run");
     await expect(control).toBeEnabled();
     await expect(control).toHaveAttribute("aria-busy", "false");
-    const candidates = await page.evaluate((id) => window.termina.getWorldlines(id), projectId);
+    const candidates = await page.evaluate((id) => window.selt.getWorldlines(id), projectId);
     expect(candidates).toHaveLength(2);
     expect(candidates.map((item) => item.state)).toEqual(["ready", "ready"]);
     expect(candidates[0]!.root).not.toBe(candidates[1]!.root);
@@ -304,20 +304,20 @@ test.describe("Candidate admission through the real sandbox", () => {
     const replaySidecar = join(dirname(replay.root), "B-support", "events", `${replay.terminalId}.jsonl`);
     // A text-only fork prefills an editable task, never automatically starts it.
     expect(records(replaySidecar).some((record) => record.t === "agent_start")).toBe(false);
-    await page.evaluate((id) => window.termina.writeTerminal(id, "\r"), replay.terminalId!);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "\r"), replay.terminalId!);
     await expect.poll(() => records(replaySidecar).some((record) => record.t === "checkpoint_result" && record.ok === true)).toBe(true);
   });
 
   test("runs and checkpoints candidate-only work while the primary stays working, without promotion", async ({ page, runRoot, projectRoot }) => {
     const { ownerId, projectId, moment } = await sourceMoment(page, runRoot);
     const original = readFileSync(join(projectRoot, "greeting.ts"), "utf8");
-    await page.evaluate((id) => window.termina.writeTerminal(id, "keep-primary-working-e2e\r"), ownerId);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "keep-primary-working-e2e\r"), ownerId);
     await expect.poll(() => primaryResponse !== null).toBe(true);
     const candidate = await fork(page, ownerId, projectId, moment);
-    const summary = await page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), projectId);
+    const summary = await page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), projectId);
     const work = summary!.terminals.find((terminal) => terminal.terminalId === candidate.terminalId)!;
     expect(work.workArea).toMatchObject({ kind: "candidate", root: candidate.root, comparisonId: candidate.comparisonId });
-    await page.evaluate((id) => window.termina.writeTerminal(id, "candidate-simple-write-e2e\r"), candidate.terminalId!);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "candidate-simple-write-e2e\r"), candidate.terminalId!);
     const file = join(candidate.root, "candidate-only.txt");
     await expect.poll(() => existsSync(file) && readFileSync(file, "utf8")).toBe("independent candidate\n");
     const sidecar = join(dirname(candidate.root), "A-support", "events", `${candidate.terminalId}.jsonl`);
@@ -325,10 +325,10 @@ test.describe("Candidate admission through the real sandbox", () => {
     expect(records(sidecar).some((record) => record.t === "agent_start")).toBe(true);
     expect(existsSync(join(projectRoot, "candidate-only.txt"))).toBe(false);
     expect(readFileSync(join(projectRoot, "greeting.ts"), "utf8")).toBe(original);
-    const instances = await page.evaluate(() => window.termina.getInstances());
+    const instances = await page.evaluate(() => window.selt.getInstances());
     expect(instances.find((instance) => instance.id === ownerId)?.busy).toBe(true);
     expect(instances.find((instance) => instance.id === candidate.terminalId)?.workspaceId).not.toBe(instances.find((instance) => instance.id === ownerId)?.workspaceId);
-    const candidates = await page.evaluate((id) => window.termina.getWorldlines(id), projectId);
+    const candidates = await page.evaluate((id) => window.selt.getWorldlines(id), projectId);
     expect(candidates.find((item) => item.comparisonId === candidate.comparisonId)?.state).not.toBe("promoted");
   });
 
@@ -338,18 +338,18 @@ test.describe("Candidate admission through the real sandbox", () => {
     const root = join(runRoot, "other-project", basename(projectRoot));
     mkdirSync(dirname(root), { recursive: true });
     execFileSync("git", ["clone", "-q", "--no-hardlinks", projectRoot, root]);
-    await page.evaluate((root) => window.termina.projectOpenPath(root), root);
-    const project = (await page.evaluate(() => window.termina.projectList())).find((entry) => entry.active)!;
+    await page.evaluate((root) => window.selt.projectOpenPath(root), root);
+    const project = (await page.evaluate(() => window.selt.projectList())).find((entry) => entry.active)!;
     const second = await sourceMoment(page, runRoot, project.id);
     const candidate = await fork(page, second.ownerId, second.projectId, second.moment);
     expect(candidate.root).not.toBe(original.root);
     expect(candidate.comparisonId).not.toBe(original.comparisonId);
     expect(existsSync(original.root)).toBe(true);
-    const retained = await page.evaluate((id) => window.termina.getWorldlines(id), first.projectId);
+    const retained = await page.evaluate((id) => window.selt.getWorldlines(id), first.projectId);
     expect(retained).toHaveLength(1);
     expect(retained[0]).toMatchObject({ state: "ready", terminalId: original.terminalId, root: original.root });
-    expect((await page.evaluate(() => window.termina.getInstances())).some((instance) => instance.id === original.terminalId)).toBe(true);
-    expect(await page.evaluate(({ comparisonId, label }) => window.termina.openWorldlineTerminal(comparisonId, label), original)).toMatchObject({ ok: true, terminalId: original.terminalId });
+    expect((await page.evaluate(() => window.selt.getInstances())).some((instance) => instance.id === original.terminalId)).toBe(true);
+    expect(await page.evaluate(({ comparisonId, label }) => window.selt.openWorldlineTerminal(comparisonId, label), original)).toMatchObject({ ok: true, terminalId: original.terminalId });
   });
 
   for (const sustainedWork of [false, true]) {
@@ -366,12 +366,12 @@ test.describe("Candidate admission through the real sandbox", () => {
           execFileSync("git", ["clone", "-q", "--no-hardlinks", projectRoot, root]);
         }
         writeFileSync(join(root, ".gitignore"), "/stages.jsonl\n/node_modules/\n/six-running.pid\n/six-child.pid\n/.six-agent-release\n");
-        await writeVerifyPackage(root, { test: "termina-verify-fixture fail" });
-        if (index !== 0) expect(await page.evaluate((root) => window.termina.projectOpenPath(root), root)).toMatchObject({ cwd: root });
-        const project = (await page.evaluate(() => window.termina.projectList())).find((entry) => entry.active)!;
-        const owner = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.type === "agent" && instance.projectId === project.id)!;
-        expect(await page.evaluate((id) => window.termina.runVerify(id), owner.id)).toEqual({ ok: true });
-        await expect.poll(async () => (await page.evaluate(() => window.termina.getWorkOverview())).items.some((item) => item.projectId === project.id && item.reason === "verify-failed"), { timeout: 30_000 }).toBe(true);
+        await writeVerifyPackage(root, { test: "selt-verify-fixture fail" });
+        if (index !== 0) expect(await page.evaluate((root) => window.selt.projectOpenPath(root), root)).toMatchObject({ cwd: root });
+        const project = (await page.evaluate(() => window.selt.projectList())).find((entry) => entry.active)!;
+        const owner = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.type === "agent" && instance.projectId === project.id)!;
+        expect(await page.evaluate((id) => window.selt.runVerify(id), owner.id)).toEqual({ ok: true });
+        await expect.poll(async () => (await page.evaluate(() => window.selt.getWorkOverview())).items.some((item) => item.projectId === project.id && item.reason === "verify-failed"), { timeout: 30_000 }).toBe(true);
         const source = await sourceMoment(page, runRoot, project.id);
         const candidate = await fork(page, source.ownerId, project.id, source.moment);
         contexts.push({ projectId: project.id, ownerId: owner.id, root, candidate });
@@ -405,18 +405,18 @@ test.describe("Candidate admission through the real sandbox", () => {
         await page.evaluate(() => {
           const state = window as unknown as { __sixOutputChars: number; __sixOutputOff: () => void };
           state.__sixOutputChars = 0;
-          state.__sixOutputOff = window.termina.onPtyData(({ data }) => { state.__sixOutputChars += data.length; });
+          state.__sixOutputOff = window.selt.onPtyData(({ data }) => { state.__sixOutputChars += data.length; });
         });
       }
       try {
         await sample("before-tools");
         const checkpoints = work.map((job) => records(job.sidecar).filter((record) => record.t === "checkpoint_result" && record.ok === true).length);
         expect(new Set(work.map((job) => job.root)).size).toBe(6);
-        await Promise.all(work.map((job) => page.evaluate(({ id, key }) => window.termina.writeTerminal(id, `${key}\r`), job)));
+        await Promise.all(work.map((job) => page.evaluate(({ id, key }) => window.selt.writeTerminal(id, `${key}\r`), job)));
         const primaries = work.filter((job) => contexts.some((context) => context.ownerId === job.id));
         await expect.poll(() => primaries.every((job) => records(job.sidecar).some((record) => record.t === "tool" && record.toolName === "bash" && record.toolCallId === `${job.key}-check`)), { timeout: 30_000 }).toBe(true);
         // Ordinary agents keep ask mode: choose Approve once in each real TUI picker.
-        await Promise.all(primaries.map((job) => page.evaluate((id) => window.termina.writeTerminal(id, "\u001b[B\r"), job.id)));
+        await Promise.all(primaries.map((job) => page.evaluate((id) => window.selt.writeTerminal(id, "\u001b[B\r"), job.id)));
         try {
           await expect.poll(() => work.every((job) => existsSync(join(job.root, "six-running.pid"))), { timeout: 45_000 }).toBe(true);
         } catch (error) {
@@ -430,7 +430,7 @@ test.describe("Candidate admission through the real sandbox", () => {
           expect(Number.isSafeInteger(pid) && pid > 0).toBe(true);
           expect(() => process.kill(pid, 0)).not.toThrow(); // Existence probe only; no process is stopped.
         }
-        await expect.poll(async () => (await page.evaluate(() => window.termina.getInstances())).filter((instance) => instance.type === "agent" && instance.busy).length, { timeout: 30_000 }).toBe(6);
+        await expect.poll(async () => (await page.evaluate(() => window.selt.getInstances())).filter((instance) => instance.type === "agent" && instance.busy).length, { timeout: 30_000 }).toBe(6);
         if (cdp) {
           await expect.poll(() => work.every((job) => existsSync(join(job.root, "six-child.pid"))), { timeout: 30_000 }).toBe(true);
           for (const pid of [...pids, ...work.map((job) => Number(readFileSync(join(job.root, "six-child.pid"), "utf8")))]) {
@@ -442,17 +442,17 @@ test.describe("Candidate admission through the real sandbox", () => {
           const live = (await sample("all-tools-live"))!;
           for (const [pid, identity] of descendants) expect(live.processes).toEqual(expect.arrayContaining([expect.objectContaining({ pid, identity })]));
         }
-        await expect.poll(async () => (await page.evaluate(() => window.termina.getWorkOverview())).items.filter((item) => item.reason === "verify-stale").length).toBe(3);
-        const overview = await page.evaluate(() => window.termina.getWorkOverview());
+        await expect.poll(async () => (await page.evaluate(() => window.selt.getWorkOverview())).items.filter((item) => item.reason === "verify-stale").length).toBe(3);
+        const overview = await page.evaluate(() => window.selt.getWorkOverview());
         expect(overview.projects).toHaveLength(3);
         expect(overview.projects.map((project) => project.working)).toEqual([2, 2, 2]);
         expect(overview.items).toHaveLength(3);
         for (const context of contexts) {
-          const summary = await page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), context.projectId);
+          const summary = await page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), context.projectId);
           expect(summary!.terminals.map((terminal) => terminal.workArea?.kind).sort()).toEqual(["candidate", "project"]);
           expect(new Set(summary!.terminals.map((terminal) => terminal.workArea?.workspaceId)).size).toBe(2);
         }
-        const selected = (await page.evaluate(() => window.termina.projectList())).find((project) => project.active)!;
+        const selected = (await page.evaluate(() => window.selt.projectList())).find((project) => project.active)!;
         expect(selected.id).toBe(contexts[2]!.projectId);
         await expect(page.locator("#project-bar #attention-view #attention-heading")).toBeVisible();
         await expect(page.locator("#attention-list .attention-item")).toHaveCount(3);
@@ -466,9 +466,9 @@ test.describe("Candidate admission through the real sandbox", () => {
         await page.locator(`#attention-list .attention-item[data-project-id="${contexts[0]!.projectId}"] .attention-inspect`).click();
         await expect(page.locator("#attention-view")).toBeVisible();
         await expect(page.locator(".checks-report")).toContainText("**Status:** ⚠️ OUTDATED");
-        expect((await page.evaluate(() => window.termina.projectList())).find((project) => project.active)?.id).toBe(contexts[0]!.projectId);
-        expect((await page.evaluate(() => window.termina.getInstances())).filter((instance) => instance.type === "agent" && instance.busy)).toHaveLength(6);
-        await testInfo.attach("six-running-agents", { body: JSON.stringify({ overview, work, pids, instances: await page.evaluate(() => window.termina.getInstances()) }, null, 2), contentType: "application/json" });
+        expect((await page.evaluate(() => window.selt.projectList())).find((project) => project.active)?.id).toBe(contexts[0]!.projectId);
+        expect((await page.evaluate(() => window.selt.getInstances())).filter((instance) => instance.type === "agent" && instance.busy)).toHaveLength(6);
+        await testInfo.attach("six-running-agents", { body: JSON.stringify({ overview, work, pids, instances: await page.evaluate(() => window.selt.getInstances()) }, null, 2), contentType: "application/json" });
         if (cdp) {
           for (let cycle = 0; cycle < 36; cycle++) {
             const context = contexts[cycle % contexts.length]!;
@@ -498,7 +498,7 @@ test.describe("Candidate admission through the real sandbox", () => {
               return performance.now() - started;
             }, context.projectId);
             navigationMs.push(elapsed);
-            expect((await page.evaluate(() => window.termina.getInstances())).filter((instance) => instance.busy)).toHaveLength(6);
+            expect((await page.evaluate(() => window.selt.getInstances())).filter((instance) => instance.busy)).toHaveLength(6);
             const snapshot = (await sample(`live-${cycle}`))!;
             for (const [pid, identity] of descendants) expect(snapshot.processes).toEqual(expect.arrayContaining([expect.objectContaining({ pid, identity })]));
             expect(await page.evaluate(() => ({ attentionRows: document.querySelectorAll("#attention-list .attention-item").length,
@@ -517,7 +517,7 @@ test.describe("Candidate admission through the real sandbox", () => {
         await expect.poll(() => work.every((job) => records(job.sidecar).some((record) => record.t === "tool_end" && record.toolCallId === `${job.key}-check` && record.isError === false)), { timeout: 30_000 }).toBe(true);
         await expect.poll(() => work.every((job, index) => records(job.sidecar).filter((record) => record.t === "checkpoint_result" && record.ok === true).length > checkpoints[index]!)).toBe(true);
         expect(primaries.every((job) => !records(job.sidecar).some((record) => record.t === "agent_settings" && record.permissions === "always"))).toBe(true);
-        await expect.poll(async () => (await page.evaluate(() => window.termina.getInstances())).every((instance) => !instance.busy)).toBe(true);
+        await expect.poll(async () => (await page.evaluate(() => window.selt.getInstances())).every((instance) => !instance.busy)).toBe(true);
         for (const job of work) {
           expect(readFileSync(join(job.root, "six-result.txt"), "utf8")).toBe(`${job.key}\n`);
           expect(scaleCalls.get(job.key)).toBe(3);
@@ -537,7 +537,7 @@ test.describe("Candidate admission through the real sandbox", () => {
         for (const context of contexts) {
           expect(readFileSync(join(context.root, "greeting.ts"), "utf8")).toBe(originalGreeting);
           expect(readFileSync(join(context.candidate.root, "greeting.ts"), "utf8")).toBe(originalGreeting);
-          expect((await page.evaluate((id) => window.termina.getWorldlines(id), context.projectId)).every((candidate) => candidate.state !== "promoted")).toBe(true);
+          expect((await page.evaluate((id) => window.selt.getWorldlines(id), context.projectId)).every((candidate) => candidate.state !== "promoted")).toBe(true);
         }
       } finally {
         release();
@@ -557,21 +557,21 @@ test.describe("Candidate admission through the real sandbox", () => {
   test("a real agent write invalidates passing Verify without replacing its historical execution", async ({ page, runRoot, projectRoot }) => {
     const { ownerId, projectId } = await sourceMoment(page, runRoot);
     writeFileSync(join(projectRoot, ".gitignore"), "/stages.jsonl\n/node_modules/\n");
-    await writeVerifyPackage(projectRoot, { test: "termina-verify-fixture agent-write-check" });
-    expect(await page.evaluate((id) => window.termina.runVerify(id), ownerId)).toEqual({ ok: true });
-    await expect.poll(() => page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.verify?.state), ownerId)).toBe("pass");
-    const previous = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === ownerId)!.verify!;
+    await writeVerifyPackage(projectRoot, { test: "selt-verify-fixture agent-write-check" });
+    expect(await page.evaluate((id) => window.selt.runVerify(id), ownerId)).toEqual({ ok: true });
+    await expect.poll(() => page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.verify?.state), ownerId)).toBe("pass");
+    const previous = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === ownerId)!.verify!;
     const sidecar = join(runRoot, "events", `${ownerId}.jsonl`);
     const checkpoints = records(sidecar).filter((record) => record.t === "checkpoint_result" && record.ok === true).length;
-    await page.evaluate((id) => window.termina.writeTerminal(id, "verify-agent-write-e2e\r"), ownerId);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "verify-agent-write-e2e\r"), ownerId);
     await expect.poll(() => records(sidecar).some((record) => record.t === "tool_end" && record.toolCallId === "verify-primary-write" && record.isError === false)).toBe(true);
     await expect.poll(() => records(sidecar).filter((record) => record.t === "checkpoint_result" && record.ok === true).length).toBeGreaterThan(checkpoints);
     expect(readFileSync(join(projectRoot, "greeting.ts"), "utf8")).toBe('export const greeting = "agent tool mutation";\n');
-    await expect.poll(() => page.evaluate((id) => window.termina.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.verify?.state), ownerId)).toBe("stale");
-    const stale = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === ownerId)!.verify!;
+    await expect.poll(() => page.evaluate((id) => window.selt.getInstances().then((instances) => instances.find((instance) => instance.id === id)?.verify?.state), ownerId)).toBe("stale");
+    const stale = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === ownerId)!.verify!;
     expect(stale.source).toEqual(previous.source);
     expect(stale.result).toEqual(previous.result);
-    const item = (await page.evaluate(() => window.termina.getWorkOverview())).items.find((item) => item.projectId === projectId && item.reason === "verify-stale")!;
+    const item = (await page.evaluate(() => window.selt.getWorkOverview())).items.find((item) => item.projectId === projectId && item.reason === "verify-stale")!;
     expect(item).toMatchObject({ terminalId: ownerId, action: { kind: "evidence", terminalId: ownerId } });
     await expect(page.locator("#project-bar #attention-view #attention-heading")).toBeVisible();
     await page.locator(`#attention-list .attention-item[data-id="${item.id}"] .attention-inspect`).click();
@@ -579,17 +579,17 @@ test.describe("Candidate admission through the real sandbox", () => {
     await expect(page.locator(".checks-report")).toContainText("**Historical execution:** ✅ PASSED (exit code 0)");
     await expect(page.locator(".checks-report")).not.toContainText("**Status:** ✅ PASSED");
     expect(await readVerifyStages(projectRoot)).toHaveLength(1);
-    expect((await page.evaluate(() => window.termina.getWorkOverview())).items.map((item) => item.id)).toContain(item.id);
+    expect((await page.evaluate(() => window.selt.getWorkOverview())).items.map((item) => item.id)).toContain(item.id);
     expect(sourceWriteCalls).toBe(2);
   });
 
   test("shows a real reopen failure and retries the retained candidate with a new confirmed terminal", async ({ page, runRoot }) => {
     const { ownerId, projectId, moment } = await sourceMoment(page, runRoot);
     const candidate = await fork(page, ownerId, projectId, moment);
-    const instance = (await page.evaluate(() => window.termina.getInstances())).find((item) => item.id === candidate.terminalId)!;
-    expect(await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), instance)).toMatchObject({ ok: true });
-    await expect.poll(async () => (await page.evaluate(() => window.termina.getInstances())).some((item) => item.id === candidate.terminalId)).toBe(false);
-    await expect.poll(async () => (await page.evaluate((id) => window.termina.getWorldlines(id), projectId))[0]?.state).toBe("settled");
+    const instance = (await page.evaluate(() => window.selt.getInstances())).find((item) => item.id === candidate.terminalId)!;
+    expect(await page.evaluate(({ id, generation }) => window.selt.closeTerminal(id, generation), instance)).toMatchObject({ ok: true });
+    await expect.poll(async () => (await page.evaluate(() => window.selt.getInstances())).some((item) => item.id === candidate.terminalId)).toBe(false);
+    await expect.poll(async () => (await page.evaluate((id) => window.selt.getWorldlines(id), projectId))[0]?.state).toBe("settled");
     await page.locator("#activity-tab-worldlines").click();
     const card = page.locator("#worldline-list .candidate-card");
     const open = card.locator(".cand-open");
@@ -600,16 +600,16 @@ test.describe("Candidate admission through the real sandbox", () => {
       await expect.poll(() => pendingModels.length).toBeGreaterThan(0);
       await expect(card.locator(".cand-state")).toHaveText("creating");
       await expect(open).toBeDisabled();
-      const reopening = (await page.evaluate((id) => window.termina.getWorldlines(id), projectId))[0];
+      const reopening = (await page.evaluate((id) => window.selt.getWorldlines(id), projectId))[0];
       expect(reopening.terminalId).not.toBe(candidate.terminalId);
-      const reopeningInstance = (await page.evaluate(() => window.termina.getInstances())).find((item) => item.id === reopening.terminalId)!;
+      const reopeningInstance = (await page.evaluate(() => window.selt.getInstances())).find((item) => item.id === reopening.terminalId)!;
       // Interrupt exactly this fixture's reopened terminal before confirmation.
       // The real exit must fail admission without corrupting the retained session.
-      expect(await page.evaluate(({ id, generation }) => window.termina.closeTerminal(id, generation), reopeningInstance)).toMatchObject({ ok: true });
+      expect(await page.evaluate(({ id, generation }) => window.selt.closeTerminal(id, generation), reopeningInstance)).toMatchObject({ ok: true });
       await expect(card.locator(".cand-state")).toHaveText("error");
       await expect(page.locator(".toast-warning")).toBeVisible();
       await expect(open).toBeEnabled();
-      const failed = (await page.evaluate((id) => window.termina.getWorldlines(id), projectId))[0];
+      const failed = (await page.evaluate((id) => window.selt.getWorldlines(id), projectId))[0];
       expect(failed.terminalId).toBeNull();
       expect(failed.sessionFile).toBe(candidate.sessionFile);
       expect(failed.error).toMatch(/exited before/);
@@ -619,7 +619,7 @@ test.describe("Candidate admission through the real sandbox", () => {
     }
     await open.click();
     await expect(card.locator(".cand-state")).toHaveText("ready");
-    const retried = (await page.evaluate((id) => window.termina.getWorldlines(id), projectId))[0];
+    const retried = (await page.evaluate((id) => window.selt.getWorldlines(id), projectId))[0];
     expect(retried.terminalId).not.toBe(candidate.terminalId);
     expect(retried.terminalId).toBeTruthy();
     expect(retried.sessionFile).toBe(candidate.sessionFile);
@@ -635,35 +635,35 @@ test.describe("Candidate admission through the real sandbox", () => {
     const { ownerId, projectId, moment } = await sourceMoment(page, runRoot);
     primaryPath = join(projectRoot, "greeting.ts");
     const original = readFileSync(primaryPath, "utf8");
-    await page.evaluate((id) => window.termina.writeTerminal(id, "keep-primary-working-e2e\r"), ownerId);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "keep-primary-working-e2e\r"), ownerId);
     await expect.poll(() => primaryResponse !== null).toBe(true);
     const candidate = await fork(page, ownerId, projectId, moment);
     expect(candidate.root).not.toBe(projectRoot);
-    const summary = await page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), projectId);
+    const summary = await page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), projectId);
     const work = summary!.terminals.find((terminal) => terminal.terminalId === candidate.terminalId)!;
     expect(work.workArea).toMatchObject({ kind: "candidate", root: candidate.root, comparisonId: candidate.comparisonId });
-    const opened = await page.evaluate(({ comparisonId, label }) => window.termina.openWorldlineTerminal(comparisonId, label), candidate);
+    const opened = await page.evaluate(({ comparisonId, label }) => window.selt.openWorldlineTerminal(comparisonId, label), candidate);
     expect(opened).toMatchObject({ ok: true, terminalId: candidate.terminalId });
-    await page.evaluate((id) => window.termina.writeTerminal(id, "candidate-independent-write-e2e\r"), candidate.terminalId!);
+    await page.evaluate((id) => window.selt.writeTerminal(id, "candidate-independent-write-e2e\r"), candidate.terminalId!);
     const file = join(candidate.root, "candidate-only.txt");
     try {
       await expect.poll(() => existsSync(file) && readFileSync(file, "utf8")).toBe("independent candidate\n");
     } catch (error) {
       const sidecar = join(dirname(candidate.root), "A-support", "events", `${candidate.terminalId}.jsonl`);
-      await test.info().attach("candidate-startup", { body: JSON.stringify({ candidateCalls, candidateResults, candidate, records: records(sidecar), instances: await page.evaluate(() => window.termina.getInstances()) }), contentType: "application/json" });
+      await test.info().attach("candidate-startup", { body: JSON.stringify({ candidateCalls, candidateResults, candidate, records: records(sidecar), instances: await page.evaluate(() => window.selt.getInstances()) }), contentType: "application/json" });
       throw error;
     }
     await expect.poll(() => candidateCalls).toBeGreaterThanOrEqual(3);
     expect(JSON.stringify(candidateResults)).toMatch(/EACCES|EPERM|[Oo]peration not permitted|[Pp]ermission denied/);
     expect(existsSync(join(projectRoot, "candidate-only.txt"))).toBe(false);
     expect(readFileSync(primaryPath, "utf8")).toBe(original);
-    const instances = await page.evaluate(() => window.termina.getInstances());
+    const instances = await page.evaluate(() => window.selt.getInstances());
     expect(instances.find((instance) => instance.id === ownerId)?.busy).toBe(true);
     expect(instances.find((instance) => instance.id === candidate.terminalId)?.workspaceId).not.toBe(instances.find((instance) => instance.id === ownerId)?.workspaceId);
     const sidecar = join(dirname(candidate.root), "A-support", "events", `${candidate.terminalId}.jsonl`);
     expect(records(sidecar).some((record) => record.t === "agent_start")).toBe(true);
     await expect.poll(() => records(sidecar).some((record) => record.t === "checkpoint_result" && record.ok === true)).toBe(true);
-    const candidates = await page.evaluate((id) => window.termina.getWorldlines(id), projectId);
+    const candidates = await page.evaluate((id) => window.selt.getWorldlines(id), projectId);
     expect(candidates.find((item) => item.comparisonId === candidate.comparisonId)?.state).not.toBe("promoted");
   });
 
@@ -684,15 +684,15 @@ test.describe("Candidate admission through the real sandbox", () => {
       await control.click();
       await expect(page.locator(".toast-warning")).toContainText("the platform has no sandbox-exec");
       await expect(page.locator(".toast-warning")).toContainText("the platform has no reliable recursive watcher");
-      expect(await page.evaluate((id) => window.termina.getWorldlines(id), projectId)).toEqual([]);
+      expect(await page.evaluate((id) => window.selt.getWorldlines(id), projectId)).toEqual([]);
       expect(readFileSync(join(projectRoot, "greeting.ts"), "utf8")).toBe(greeting);
-      expect((await page.evaluate((id) => window.termina.getRuns(id), ownerId)).at(-1)?.replayable).toBe(true);
+      expect((await page.evaluate((id) => window.selt.getRuns(id), ownerId)).at(-1)?.replayable).toBe(true);
       await expect(control).toBeEnabled();
     } finally {
       await electronApp.evaluate((_electron, descriptor) => { Object.defineProperty(process, "platform", descriptor); }, descriptor);
     }
     await control.click();
-    await expect.poll(async () => (await page.evaluate((id) => window.termina.getWorldlines(id), projectId)).filter((candidate) => candidate.state === "ready").length).toBe(2);
+    await expect.poll(async () => (await page.evaluate((id) => window.selt.getWorldlines(id), projectId)).filter((candidate) => candidate.state === "ready").length).toBe(2);
     expect(readFileSync(join(projectRoot, "greeting.ts"), "utf8")).toBe(greeting);
   });
 
@@ -706,12 +706,12 @@ test.describe("Candidate admission through the real sandbox", () => {
     await expect(point).toBeVisible();
     await point.click({ modifiers: ["Meta"] });
     await expect(page.locator(".toast-warning").filter({ hasText: "trust-sensitive resources changed since the run" })).toBeVisible();
-    expect(await page.evaluate((id) => window.termina.getWorldlines(id), projectId)).toEqual([]);
+    expect(await page.evaluate((id) => window.selt.getWorldlines(id), projectId)).toEqual([]);
     // A new source run establishes a new baseline. Do not remove or bypass the changed instructions.
     const retry = await sourceMoment(page, runRoot);
     await page.locator("#activity-tab-timeline").click();
     await page.locator(`#timeline-dots .timeline-dot[data-seq="${retry.moment.seq}"]`).click({ modifiers: ["Meta"] });
-    await expect.poll(async () => (await page.evaluate((id) => window.termina.getWorldlines(id), projectId)).filter((candidate) => candidate.state === "ready").length).toBe(1);
+    await expect.poll(async () => (await page.evaluate((id) => window.selt.getWorldlines(id), projectId)).filter((candidate) => candidate.state === "ready").length).toBe(1);
     await expect(page.locator("#worldline-list .candidate-card")).toHaveCount(1);
     await expect(page.locator("#worldline-list .cand-state")).toHaveText("ready");
   });

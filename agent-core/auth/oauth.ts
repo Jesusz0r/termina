@@ -251,7 +251,7 @@ function validateHttpsVerificationUri(raw: string, opts: { hosts: readonly strin
   } catch {
     throw new Error(`Untrusted verification URI in ${opts.label} OAuth response`);
   }
-  const loopback = Boolean(testLoopbackOverride("TERMINA_TEST_DEVICE_URL"));
+  const loopback = Boolean(testLoopbackOverride("SELT_TEST_DEVICE_URL"));
   if ((url.protocol !== "https:" || !hostAllowed(url.hostname, opts.hosts)) && !loopback) {
     throw new Error(`Untrusted verification URI in ${opts.label} OAuth response`);
   }
@@ -323,7 +323,7 @@ export async function requestXaiDeviceCode(signal?: AbortSignal): Promise<{
 }> {
   const res = await postForm(
     xaiDeviceUrl(),
-    { client_id: XAI_CLIENT_ID, scope: XAI_SCOPE, referrer: "termina" },
+    { client_id: XAI_CLIENT_ID, scope: XAI_SCOPE, referrer: "selt" },
     signal,
   );
   const parsed = parseDeviceCode(res.payload);
@@ -343,7 +343,7 @@ export async function requestXaiDeviceCode(signal?: AbortSignal): Promise<{
     intervalMs: intervalMs(
       parsed.interval,
       XAI_DEFAULT_INTERVAL_MS,
-      testLoopbackOverride("TERMINA_TEST_DEVICE_URL") ? 0 : XAI_MIN_INTERVAL_MS,
+      testLoopbackOverride("SELT_TEST_DEVICE_URL") ? 0 : XAI_MIN_INTERVAL_MS,
     ),
     expiresMs: positiveMs(parsed.expiresIn, XAI_DEFAULT_EXPIRES_MS),
   };
@@ -378,7 +378,7 @@ export async function pollXaiDeviceToken(
       return { ok: false, error: `xAI device token exchange failed (HTTP ${res.status})` };
     },
     waitFirst: true,
-    pollMarginMs: testLoopbackOverride("TERMINA_TEST_DEVICE_URL") ? 0 : XAI_POLL_MARGIN_MS,
+    pollMarginMs: testLoopbackOverride("SELT_TEST_DEVICE_URL") ? 0 : XAI_POLL_MARGIN_MS,
     slowDownMs: XAI_SLOW_DOWN_MS,
     timeoutError: "xAI device authorization timed out",
   }, signal);
@@ -386,17 +386,17 @@ export async function pollXaiDeviceToken(
 
 
 function githubDeviceUrl(): string {
-  return testLoopbackOverride("TERMINA_TEST_DEVICE_URL") || GITHUB_DEVICE_URL;
+  return testLoopbackOverride("SELT_TEST_DEVICE_URL") || GITHUB_DEVICE_URL;
 }
 
 
 function githubAccessUrl(): string {
-  return testLoopbackOverride("TERMINA_TEST_TOKEN_URL") || GITHUB_ACCESS_TOKEN_URL;
+  return testLoopbackOverride("SELT_TEST_TOKEN_URL") || GITHUB_ACCESS_TOKEN_URL;
 }
 
 
 function copilotSessionUrl(): string {
-  return testLoopbackOverride("TERMINA_TEST_COPILOT_TOKEN_URL") || GITHUB_COPILOT_TOKEN_URL;
+  return testLoopbackOverride("SELT_TEST_COPILOT_TOKEN_URL") || GITHUB_COPILOT_TOKEN_URL;
 }
 
 
@@ -426,7 +426,7 @@ export async function requestGithubDeviceCode(signal?: AbortSignal): Promise<{
     deviceCode,
     userCode,
     verificationUri: validateHttpsVerificationUri(verification, { hosts: ["github.com"], label: "GitHub" }),
-    intervalMs: intervalMs(parsed.interval, 5_000, testLoopbackOverride("TERMINA_TEST_DEVICE_URL") ? 0 : 1_000),
+    intervalMs: intervalMs(parsed.interval, 5_000, testLoopbackOverride("SELT_TEST_DEVICE_URL") ? 0 : 1_000),
     expiresMs: positiveMs(parsed.expiresIn, 15 * 60 * 1000),
   };
 }

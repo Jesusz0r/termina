@@ -1,5 +1,5 @@
 #!/bin/sh
-# Termina install script.
+# Selt install script.
 #
 # Installs dependencies and builds the snapshot core from the reviewed source
 # checkout. Packaged releases remain the no-toolchain installation path.
@@ -10,7 +10,7 @@ set -eu
 case "$0" in
   install.sh | */install.sh) ;;
   *)
-    echo "source installation must run as scripts/install.sh from a checked-out Termina repository" >&2
+    echo "source installation must run as scripts/install.sh from a checked-out Selt repository" >&2
     exit 1
     ;;
 esac
@@ -18,7 +18,7 @@ esac
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)
 REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." 2>/dev/null && pwd)
 if [ ! -f "$REPO_ROOT/package.json" ] || [ ! -f "$REPO_ROOT/pnpm-lock.yaml" ] || [ ! -f "$REPO_ROOT/core/Cargo.toml" ]; then
-  echo "source installation must run from a checked-out Termina repository" >&2
+  echo "source installation must run from a checked-out Selt repository" >&2
   exit 1
 fi
 cd "$REPO_ROOT"
@@ -46,13 +46,13 @@ fi
 echo "installing locked app dependencies"
 pnpm install --frozen-lockfile
 
-echo "building Termina from the checked-out source"
+echo "building Selt from the checked-out source"
 # Source installation must never inherit the packaged-build reuse escape.
-unset TERMINA_SKIP_CORE_BUILD
+unset SELT_SKIP_CORE_BUILD
 pnpm run build
 
 echo
-echo "Termina installed. Start it with:"
+echo "Selt installed. Start it with:"
 echo "  pnpm run dev"
 echo
-echo "Or install the packaged app from https://github.com/Jesusz0r/termina/releases"
+echo "Or install the packaged app from https://github.com/Jesusz0r/selt/releases"

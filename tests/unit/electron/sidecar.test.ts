@@ -18,7 +18,7 @@ describe("Electron Sidecar Envelope, Tailer & Queue Flow Control", () => {
   let eventsDir: string;
 
   beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), "termina-sidecar-vitest-"));
+    root = await mkdtemp(join(tmpdir(), "selt-sidecar-vitest-"));
     eventsDir = join(root, "events");
     await mkdir(eventsDir, { recursive: true });
   });

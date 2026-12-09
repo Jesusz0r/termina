@@ -11,7 +11,7 @@ describe("window chrome", () => {
   it("keeps the framed title bar so window buttons are not painted on the page", () => {
     const shown = appWindowOptions({ theme: "dark", hidden: false, preload: "/p.js" });
     expect(shown).toMatchObject({
-      title: "Termina",
+      title: "Selt",
       backgroundColor: APP_WINDOW_BACKGROUNDS.dark,
       webPreferences: {
         preload: "/p.js",

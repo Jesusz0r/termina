@@ -8,7 +8,7 @@ import { parseSidecarRecord } from "../../electron/sidecar.ts";
 // project must not need to walk that archive.
 test("creates another agent when retained work contains an asar archive", async ({ page, electronApp, runRoot, projectRoot }) => {
   await expect(page.locator("#splash")).toBeHidden();
-  const owner = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.type === "agent")!;
+  const owner = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.type === "agent")!;
   const resources = await electronApp.evaluate(() => process.resourcesPath);
   const retained = join(runRoot, "worlds", "cmp-9000");
   mkdirSync(retained, { recursive: true });
@@ -24,11 +24,11 @@ test("creates another agent when retained work contains an asar archive", async 
 
   const liveIds = [owner.id];
   for (let index = 0; index < 2; index++) {
-    const created = await page.evaluate((projectId) => window.termina.createTerminal({ projectId }), owner.projectId!);
+    const created = await page.evaluate((projectId) => window.selt.createTerminal({ projectId }), owner.projectId!);
     expect(created.ok, created.error).toBe(true);
     expect(created.id).toBeTruthy();
     liveIds.push(created.id!);
-    const inst = (await page.evaluate(() => window.termina.getInstances())).find((item) => item.id === created.id)!;
+    const inst = (await page.evaluate(() => window.selt.getInstances())).find((item) => item.id === created.id)!;
     expect(realpathSync(inst.cwd)).toBe(realpathSync(projectRoot));
     const events = join(runRoot, "events", `${created.id}.jsonl`);
     await expect.poll(() => {
@@ -39,6 +39,6 @@ test("creates another agent when retained work contains an asar archive", async 
     }, { timeout: 15_000 }).toBe(true);
     expect(readFileSync(archive)).toEqual(before);
   }
-  expect((await page.evaluate(() => window.termina.getInstances())).map((instance) => instance.id))
+  expect((await page.evaluate(() => window.selt.getInstances())).map((instance) => instance.id))
     .toEqual(expect.arrayContaining(liveIds));
 });

@@ -50,7 +50,7 @@ pub(crate) fn op_promotion_bound_transition(req: &Value) -> Result<Value, String
                     .get("sourceName")
                     .ok_or("exchange sourceName is missing")?,
                 "sourceName",
-                ".termina-promotion-",
+                ".selt-promotion-",
             )?;
             if source_name == destination_name.0 {
                 return Err("promotion exchange source and destination must differ".to_string());
@@ -292,7 +292,7 @@ pub(crate) fn op_promotion_bound_transition(req: &Value) -> Result<Value, String
                     .get("retainedName")
                     .ok_or("retire retainedName is missing")?,
                 "retainedName",
-                ".termina-promotion-retained-",
+                ".selt-promotion-retained-",
             )?;
             if retained_name == destination_name.0 {
                 return Err(

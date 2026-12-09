@@ -35,7 +35,7 @@ try {
   if (screenshots) await page.screenshot({ path: resolve(directory, "overview.png"), fullPage: true });
 
   await check("project filtering preserves global attention and does not stop simulated work", async () => {
-    await page.locator('[data-project="termina"]').first().click();
+    await page.locator('[data-project="selt"]').first().click();
     await expect(page.locator(".task-card")).toHaveCount(2);
     await expect(page.locator(".attention-card")).toHaveCount(2);
     await expect(page.locator("#work-summary")).toContainText("4 working");

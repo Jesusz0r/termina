@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 function project(): string {
-  const root = mkdtempSync(join(tmpdir(), "termina-read-continuation-"));
+  const root = mkdtempSync(join(tmpdir(), "selt-read-continuation-"));
   roots.push(root);
   return root;
 }

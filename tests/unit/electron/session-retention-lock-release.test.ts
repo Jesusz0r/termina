@@ -11,7 +11,7 @@ afterAll(() => disposeWorldlineGitCore());
 
 describe("retention admission lock ownership", () => {
   it.each(["list", "discard", "transact"] as const)("releases the lock when %s root validation throws", async (operation) => {
-    const work = await mkdtemp(join(tmpdir(), "termina-retention-lock-release-"));
+    const work = await mkdtemp(join(tmpdir(), "selt-retention-lock-release-"));
     const owner = new SessionRetentionOwner(join(work, "retained"));
     const boundary = owner as unknown as {
       assertLockRoot(lock: SessionRetentionLock, root: RetainedRootBinding): void;

@@ -61,8 +61,8 @@ test.beforeAll(async () => {
     });
   });
   for (const [key, value] of Object.entries({
-    TERMINA_CORE_TEST: "1", TERMINA_CORE_PROVIDER: "openai", TERMINA_CORE_MODEL: "gpt-5.6-sol", TERMINA_CORE_APPROVE: "all",
-    TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`, OPENAI_API_KEY: "synthetic-timeline-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
+    SELT_CORE_TEST: "1", SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", SELT_CORE_APPROVE: "all",
+    SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`, OPENAI_API_KEY: "synthetic-timeline-token", OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
   })) { previous.set(key, process.env[key]); process.env[key] = value; }
 });
 
@@ -79,23 +79,23 @@ test.afterAll(async () => {
 
 test("restores only captured file bytes, protects unsaved buffers, and keeps the live session", async ({ page, projectRoot, runRoot }) => {
   await expect(page.locator("#splash")).toBeHidden();
-  const owner = (await page.evaluate(() => window.termina.getInstances())).find(instance => instance.type === "agent")!;
+  const owner = (await page.evaluate(() => window.selt.getInstances())).find(instance => instance.type === "agent")!;
   const sidecar = join(runRoot, "events", `${owner.id}.jsonl`);
   const records = () => existsSync(sidecar) ? readFileSync(sidecar, "utf8").split("\n").map(parseSidecarRecord).filter(record => record !== null) : [];
-  const runs = () => page.evaluate(id => window.termina.getRuns(id), owner.id);
-  const timeline = () => page.evaluate(id => window.termina.getTimeline(id), owner.id);
+  const runs = () => page.evaluate(id => window.selt.getRuns(id), owner.id);
+  const timeline = () => page.evaluate(id => window.selt.getTimeline(id), owner.id);
   await expect.poll(() => records().some(record => record.t === "session_ready")).toBe(true);
-  await page.evaluate(id => window.termina.writeTerminal(id, "Change hello.txt to first and verify it.\r"), owner.id);
+  await page.evaluate(id => window.selt.writeTerminal(id, "Change hello.txt to first and verify it.\r"), owner.id);
   await expect.poll(async () => (await runs()).filter(run => run.settledStateId).length, { timeout: 30_000 }).toBe(1);
   await expect.poll(async () => (await timeline()).some(event => event.t === "tool" && event.relPath === "hello.txt" && !!event.stateId)).toBe(true);
   const moment = (await timeline()).find(event => event.t === "tool" && event.relPath === "hello.txt" && event.stateId)!;
-  await page.evaluate(id => window.termina.writeTerminal(id, "Change hello.txt to second and verify it.\r"), owner.id);
+  await page.evaluate(id => window.selt.writeTerminal(id, "Change hello.txt to second and verify it.\r"), owner.id);
   await expect.poll(() => held !== null, { timeout: 30_000 }).toBe(true);
-  expect((await page.evaluate(({ id, generation, seq }) => window.termina.restoreTimelineFile(id, generation, seq), { id: owner.id, generation: owner.generation, seq: moment.seq })).ok).toBe(false);
+  expect((await page.evaluate(({ id, generation, seq }) => window.selt.restoreTimelineFile(id, generation, seq), { id: owner.id, generation: owner.generation, seq: moment.seq })).ok).toBe(false);
   expect(readFileSync(join(projectRoot, "hello.txt"), "utf8")).toBe("second\n");
   complete(held!, 6); held = null;
   await expect.poll(async () => (await runs()).filter(run => run.settledStateId).length, { timeout: 30_000 }).toBe(2);
-  await expect.poll(async () => (await page.evaluate(() => window.termina.getInstances())).find(instance => instance.id === owner.id)?.busy).toBe(false);
+  await expect.poll(async () => (await page.evaluate(() => window.selt.getInstances())).find(instance => instance.id === owner.id)?.busy).toBe(false);
   const before = await runs();
   const sessionPath = before.at(-1)!.sessionFile!;
   const sessionBytes = readFileSync(sessionPath);
@@ -132,7 +132,7 @@ test("restores only captured file bytes, protects unsaved buffers, and keeps the
   expect(readFileSync(join(projectRoot, "greeting.ts"))).toEqual(other);
   expect(readFileSync(sessionPath)).toEqual(sessionBytes);
   expect((await runs()).map(run => run.id)).toEqual(before.map(run => run.id));
-  expect((await page.evaluate(() => window.termina.getInstances())).find(instance => instance.id === owner.id)).toMatchObject({ generation: owner.generation, busy: false });
+  expect((await page.evaluate(() => window.selt.getInstances())).find(instance => instance.id === owner.id)).toMatchObject({ generation: owner.generation, busy: false });
   expect(records().filter(record => record.t === "agent_start")).toHaveLength(2);
   expect(calls).toBe(6);
 });

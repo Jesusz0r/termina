@@ -17,11 +17,11 @@ try {
   if (!text || text.includes("\0")) throw new Error("A note must contain non-empty UTF-8 text without NUL bytes.");
 
   const project = realpathSync(process.cwd());
-  const directory = join(project, ".termina-notes");
+  const directory = join(project, ".selt-notes");
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const info = lstatSync(directory);
   if (!info.isDirectory() || info.isSymbolicLink() || realpathSync(directory) !== directory) {
-    throw new Error("The project's .termina-notes must be a real directory, not a symlink.");
+    throw new Error("The project's .selt-notes must be a real directory, not a symlink.");
   }
   const path = join(directory, `${randomUUID()}.md`);
   const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o600);

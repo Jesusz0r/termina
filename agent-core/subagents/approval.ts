@@ -36,7 +36,7 @@ export const SUBAGENT_APPROVAL_POLL_MS = 1000;
 
 /** Operator/test override; clamps to 1s..1h, else the default. */
 export function subagentApprovalTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
-  const raw = Number(env.TERMINA_SUBAGENT_APPROVAL_TIMEOUT_MS ?? "");
+  const raw = Number(env.SELT_SUBAGENT_APPROVAL_TIMEOUT_MS ?? "");
   if (Number.isFinite(raw) && raw >= 1000 && raw <= 3600_000) return raw;
   return SUBAGENT_APPROVAL_TIMEOUT_MS;
 }

@@ -159,7 +159,7 @@ describe("trace validation hardening (#227)", () => {
 
 describe("trace runtime hardening (#227)", () => {
   it("keeps on-disk critic roles as a read-side tombstone", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-trace-critic-tombstone-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-trace-critic-tombstone-"));
     try {
       const directory = join(root, "traces");
       mkdirSync(directory, { recursive: true });
@@ -182,7 +182,7 @@ describe("trace runtime hardening (#227)", () => {
   });
 
   it("labels role-mismatched settlement links instead of duplicates", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-trace-mislabel-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-trace-mislabel-"));
     try {
       const directory = join(root, "traces");
       // Two preexisting files under a scan cap of one leave the link index
@@ -225,7 +225,7 @@ describe("trace runtime hardening (#227)", () => {
   });
 
   it("accounts queue-full outcomes in the manifest", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-trace-queue-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-trace-queue-"));
     try {
       const runtime = createTraceRuntime({
         directory: join(root, "traces"),
@@ -245,7 +245,7 @@ describe("trace runtime hardening (#227)", () => {
   });
 
   it("accounts index-full outcomes in the manifest", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-trace-indexfull-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-trace-indexfull-"));
     try {
       const directory = join(root, "traces");
         mkdirSync(directory, { recursive: true });
@@ -281,7 +281,7 @@ describe("trace runtime hardening (#227)", () => {
   });
 
   it("stays writable when startup only partially resets", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-trace-degraded-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-trace-degraded-"));
     try {
       // A directory shaped like a turn file cannot be unlinked, so reset
       // reports failure for it on every platform including as root.
@@ -304,7 +304,7 @@ describe("trace runtime hardening (#227)", () => {
   });
 
   it("reaps crashed atomic-write temps on startup", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-trace-tmpreap-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-trace-tmpreap-"));
     try {
       const directory = join(root, "traces");
         mkdirSync(directory, { recursive: true });

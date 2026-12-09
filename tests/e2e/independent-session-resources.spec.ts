@@ -26,7 +26,7 @@ const RESPONSE_TEXT = "Independent session loopback response received.";
 const test = base.extend({
   projectRoot: async ({ projectRoot, runRoot }, use) => {
     // electronApp depends on projectRoot, so both files exist before its launch.
-    const resources = join(runRoot, "home", ".termina", "agent");
+    const resources = join(runRoot, "home", ".selt", "agent");
     mkdirSync(resources, { recursive: true, mode: 0o700 });
     writeFileSync(join(resources, "auth.json"), AUTH_BYTES, { mode: 0o600 });
     writeFileSync(join(resources, "mcp.json"), MCP_BYTES, { mode: 0o600 });
@@ -81,10 +81,10 @@ test.describe("Independent session private resources", () => {
       });
     });
     const environment: Record<string, string | undefined> = {
-      TERMINA_CORE_TEST: "1",
-      TERMINA_CORE_PROVIDER: "openai",
-      TERMINA_CORE_MODEL: "gpt-5.6-sol",
-      TERMINA_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
+      SELT_CORE_TEST: "1",
+      SELT_CORE_PROVIDER: "openai",
+      SELT_CORE_MODEL: "gpt-5.6-sol",
+      SELT_TEST_MODELS_URL: `http://127.0.0.1:${port}/v1/models`,
       OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
       // Require the real copied credential rather than an environment fallback.
       OPENAI_API_KEY: undefined,
@@ -108,22 +108,22 @@ test.describe("Independent session private resources", () => {
 
   test("a second agent uses the shared project and its home auth", async ({ page, runRoot, projectRoot }) => {
     await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
-    const primary = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.type === "agent")!;
+    const primary = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.type === "agent")!;
     expect(primary).toBeDefined();
     await waitForReady(join(runRoot, "events", `${primary.id}.jsonl`));
 
-    const created = await page.evaluate(() => window.termina.createTerminal({ type: "agent" }));
+    const created = await page.evaluate(() => window.selt.createTerminal({ type: "agent" }));
     expect(created).toMatchObject({ ok: true });
     expect(created.id).not.toBe(primary.id);
     const id = created.id!;
-    const second = (await page.evaluate(() => window.termina.getInstances())).find((instance) => instance.id === id)!;
+    const second = (await page.evaluate(() => window.selt.getInstances())).find((instance) => instance.id === id)!;
     expect(realpathSync(second.cwd)).toBe(realpathSync(projectRoot));
     await waitForReady(join(runRoot, "events", `${id}.jsonl`));
 
-    const homeAgent = join(runRoot, "home", ".termina", "agent");
+    const homeAgent = join(runRoot, "home", ".selt", "agent");
     for (const [name, bytes] of [["auth.json", AUTH_BYTES], ["mcp.json", MCP_BYTES]] as const) {
       expect(readFileSync(join(homeAgent, name))).toEqual(bytes);
-      expect(existsSync(join(projectRoot, ".termina", "agent", name))).toBe(false);
+      expect(existsSync(join(projectRoot, ".selt", "agent", name))).toBe(false);
     }
     expect(statSync(join(homeAgent, "auth.json")).mode & 0o777).toBe(0o600);
 
@@ -132,7 +132,7 @@ test.describe("Independent session private resources", () => {
     expect(credentials).toEqual([]);
 
     const prompt = "Connect fixture-mcp, then reply with a short greeting; do not use tools.\r";
-    await page.evaluate(({ id, prompt }) => window.termina.writeTerminal(id, prompt), { id, prompt });
+    await page.evaluate(({ id, prompt }) => window.selt.writeTerminal(id, prompt), { id, prompt });
     await expect.poll(() => terminalText(page, id), { timeout: 15_000 }).toContain(RESPONSE_TEXT);
     await expect.poll(() => terminalText(page, id)).toContain("mcp fixture-mcp connected");
     expect(readFileSync(marker, "utf8")).toBe("started");

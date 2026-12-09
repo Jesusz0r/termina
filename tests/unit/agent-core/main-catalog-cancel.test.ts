@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 /** End-to-end cancellation contract for provider auth and user catalog work. */
-process.env.TERMINA_CORE_TEST = "1";
+process.env.SELT_CORE_TEST = "1";
 
 import assert from "node:assert/strict";
 import { spawn } from "@lydell/node-pty";
@@ -38,7 +38,7 @@ interface ScenarioOptions {
 
 describe("Agent Core Catalog Cancellation Contract", () => {
   it("passes catalog cancellation contract", async () => {
-    const root = mkdtempSync(join(tmpdir(), "termina-main-catalog-cancel-"));
+    const root = mkdtempSync(join(tmpdir(), "selt-main-catalog-cancel-"));
     const mainPath = new URL("../../../agent-core/main.ts", import.meta.url).pathname;
     const mainUrl = new URL("../../../agent-core/main.ts", import.meta.url).href;
     const scenarios = new Map<string, ScenarioState>();
@@ -197,18 +197,18 @@ describe("Agent Core Catalog Cancellation Contract", () => {
           cwd: process.cwd(),
           env: {
             ...process.env,
-            TERMINA_AUTH_PATH: authPath,
-            TERMINA_CORE_APPROVE: "all",
-            TERMINA_CORE_MODEL: "claude-sonnet-5",
-            TERMINA_CORE_PROVIDER: "anthropic",
-            TERMINA_CORE_SESSION_FILE: sessionFile,
-            TERMINA_CORE_SESSION_ID: sessionId,
-            TERMINA_CORE_TEST: "1",
-            TERMINA_EVENTS_DIR: eventsDir,
-            TERMINA_TERMINAL_ID: terminalId,
-            TERMINA_TEST_AUTHORIZE_URL: `${origin}/${name}/authorize`,
-            TERMINA_TEST_MODELS_URL: `${origin}/${name}/models`,
-            TERMINA_TEST_TOKEN_URL: `${origin}/${name}/token`,
+            SELT_AUTH_PATH: authPath,
+            SELT_CORE_APPROVE: "all",
+            SELT_CORE_MODEL: "claude-sonnet-5",
+            SELT_CORE_PROVIDER: "anthropic",
+            SELT_CORE_SESSION_FILE: sessionFile,
+            SELT_CORE_SESSION_ID: sessionId,
+            SELT_CORE_TEST: "1",
+            SELT_EVENTS_DIR: eventsDir,
+            SELT_TERMINAL_ID: terminalId,
+            SELT_TEST_AUTHORIZE_URL: `${origin}/${name}/authorize`,
+            SELT_TEST_MODELS_URL: `${origin}/${name}/models`,
+            SELT_TEST_TOKEN_URL: `${origin}/${name}/token`,
             ANTHROPIC_BASE_URL: `${origin}/${name}`,
           },
         },
@@ -362,7 +362,7 @@ describe("Agent Core Catalog Cancellation Contract", () => {
           app.write("/model openai-codex/gpt-5.6-sol\r");
           await waitFor(() => app.state.tokenHangs === 1, 2_000, "cross-provider auth refresh to hang");
           const tail = await expectCancelled(app, "models request cancelled");
-          assert.ok(/termina\s+·\s+anthropic\/claude-sonnet-5/.test(tail) || tail.includes("anthropic/claude-sonnet-5"));
+          assert.ok(/selt\s+·\s+anthropic\/claude-sonnet-5/.test(tail) || tail.includes("anthropic/claude-sonnet-5"));
         } finally {
           await app.stop();
         }
@@ -377,7 +377,7 @@ describe("Agent Core Catalog Cancellation Contract", () => {
           app.write("/model openai/gpt-5.6-sol\r");
           await waitFor(() => app.state.catalogHangs === 1, 2_000, "cross-provider catalog body to hang");
           const tail = await expectCancelled(app, "models request cancelled");
-          assert.ok(/termina\s+·\s+anthropic\/claude-sonnet-5/.test(tail) || tail.includes("anthropic/claude-sonnet-5"));
+          assert.ok(/selt\s+·\s+anthropic\/claude-sonnet-5/.test(tail) || tail.includes("anthropic/claude-sonnet-5"));
         } finally {
           await app.stop();
         }

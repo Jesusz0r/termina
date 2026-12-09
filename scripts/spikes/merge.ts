@@ -15,9 +15,9 @@ import { basename, dirname, join } from "node:path";
 import { SnapshotStore, boundPromotionOpenDirectory, gitHead, gitObjectFormat, gitTopLevel, gitCommonDir, type SourceState } from "../../electron/worldline-git.js";
 import { trackSpikeChild, trackSpikeFixtureRoot } from "./owned-fixtures.ts";
 
-// This spike drives core pause hooks; they stay gated on TERMINA_CORE_TEST so
+// This spike drives core pause hooks; they stay gated on SELT_CORE_TEST so
 // production requests can never pause an op or write hook markers.
-process.env.TERMINA_CORE_TEST ??= "1";
+process.env.SELT_CORE_TEST ??= "1";
 
 export default async function run(log: (msg: string) => void) {
   const results: Array<{ name: string; ok: boolean; detail: string }> = [];
@@ -29,7 +29,7 @@ export default async function run(log: (msg: string) => void) {
   const work = trackSpikeFixtureRoot(mkdtempSync(join(tmpdir(), "wline-merge-")));
   const git = (args: string[], cwd: string) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
   const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  const coreBin = process.env.TERMINA_CORE_BIN ?? join(process.cwd(), "core", "target", "release", "termina-core");
+  const coreBin = process.env.SELT_CORE_BIN ?? join(process.cwd(), "core", "target", "release", "selt-core");
   const requestCore = (payload: Record<string, unknown>) =>
     new Promise<Record<string, unknown>>((resolve, reject) => {
       const child = trackSpikeChild(spawn(coreBin, [], { stdio: ["pipe", "pipe", "pipe"] }));
@@ -375,7 +375,7 @@ export default async function run(log: (msg: string) => void) {
     const captureResponse = await captureRequest;
     const createResult = await createRequest;
     const captured = captureResponse.state as SourceState;
-    const resolved = execFileSync("git", ["rev-parse", `refs/termina/state/${captured.commit}`], {
+    const resolved = execFileSync("git", ["rev-parse", `refs/selt/state/${captured.commit}`], {
       env: { ...process.env, GIT_DIR: store.gitDir },
       encoding: "utf8",
     }).trim();
@@ -390,7 +390,7 @@ export default async function run(log: (msg: string) => void) {
   {
     const { repo, store, R } = await scenario("store-destroy-lock");
     stores.push(store);
-    const lifecycleLock = join(dirname(store.dir), `.${basename(store.dir)}.termina-store.lock`);
+    const lifecycleLock = join(dirname(store.dir), `.${basename(store.dir)}.selt-store.lock`);
     const lockBefore = statSync(lifecycleLock);
     const lockIdentity = `${lockBefore.dev}:${lockBefore.ino}`;
     writeFileSync(join(repo, "capture-during-destroy.txt"), "destroy lock bytes\n");

@@ -22,8 +22,8 @@ test.describe("Terminal Clipboard & Selection Integration", () => {
 
     await page.waitForTimeout(300);
 
-    // Verify clipboard content via window.termina.readClipboard()
-    const clipboardContent = await page.evaluate(() => (window as any).termina.readClipboard());
+    // Verify clipboard content via window.selt.readClipboard()
+    const clipboardContent = await page.evaluate(() => (window as any).selt.readClipboard());
     expect(clipboardContent).toContain(marker);
   });
 });

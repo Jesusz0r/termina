@@ -28,7 +28,7 @@ export type HookMessage = {
 export function hookSocketPath(userDataDir: string, pid = process.pid): string {
   const preferred = join(userDataDir, `external-hook-${pid}.sock`);
   if (Buffer.byteLength(preferred) <= 100) return preferred;
-  const dir = join(tmpdir(), `termina-external-hook-${randomBytes(6).toString("hex")}`);
+  const dir = join(tmpdir(), `selt-external-hook-${randomBytes(6).toString("hex")}`);
   mkdirSync(dir, { mode: 0o700 });
   return join(dir, "hook.sock");
 }

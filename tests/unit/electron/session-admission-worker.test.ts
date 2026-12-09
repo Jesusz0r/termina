@@ -14,7 +14,7 @@ describe("session admission worker", () => {
   let client: SessionForkClient;
 
   beforeAll(async () => {
-    work = mkdtempSync(join(tmpdir(), "termina-session-admission-worker-"));
+    work = mkdtempSync(join(tmpdir(), "selt-session-admission-worker-"));
     await Promise.all([
       build({
         entryPoints: ["electron/session-fork.ts"], bundle: true, platform: "node", format: "esm",

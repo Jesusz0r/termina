@@ -94,14 +94,14 @@ describe("agent-core #262–#271 / #256", () => {
     const codex = responsesBody("gpt-5.6-sol", "sys", [], [], { provider: "openai-codex", maxTokens: 1024 });
     expect(codex.max_output_tokens).toBeUndefined();
 
-    setEnv("TERMINA_CORE_TEST", "1");
-    setEnv("TERMINA_TEST_MODELS_URL", "http://127.999.999.999/catalog");
-    expect(testLoopbackOverride("TERMINA_TEST_MODELS_URL")).toBeUndefined();
+    setEnv("SELT_CORE_TEST", "1");
+    setEnv("SELT_TEST_MODELS_URL", "http://127.999.999.999/catalog");
+    expect(testLoopbackOverride("SELT_TEST_MODELS_URL")).toBeUndefined();
     expect(catalogFetchAllowed()).toBe(false);
-    setEnv("TERMINA_TEST_MODELS_URL", "http://127.0.0.1:9/catalog#leak");
-    expect(testLoopbackOverride("TERMINA_TEST_MODELS_URL")).toBeUndefined();
-    setEnv("TERMINA_TEST_MODELS_URL", "http://127.0.0.1:9/catalog");
-    expect(testLoopbackOverride("TERMINA_TEST_MODELS_URL")).toBe("http://127.0.0.1:9/catalog");
+    setEnv("SELT_TEST_MODELS_URL", "http://127.0.0.1:9/catalog#leak");
+    expect(testLoopbackOverride("SELT_TEST_MODELS_URL")).toBeUndefined();
+    setEnv("SELT_TEST_MODELS_URL", "http://127.0.0.1:9/catalog");
+    expect(testLoopbackOverride("SELT_TEST_MODELS_URL")).toBe("http://127.0.0.1:9/catalog");
     expect(catalogFetchAllowed()).toBe(true);
   });
 

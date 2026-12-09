@@ -197,7 +197,7 @@ afterEach(() => {
 });
 
 function harness(): Harness {
-  const tempDir = mkdtempSync(join(tmpdir(), "termina-web-preview-"));
+  const tempDir = mkdtempSync(join(tmpdir(), "selt-web-preview-"));
   tempDirs.push(tempDir);
   const window = makeWindow();
   const ipc = new FakeIpcMain();
@@ -289,7 +289,7 @@ describe("normalizePreviewUrl", () => {
     for (const raw of [
       "https://example.com",
       "file:///etc/passwd",
-      "termina-media:foo",
+      "selt-media:foo",
       "javascript:alert(1)",
       "data:text/html,<h1>x</h1>",
       "http://user:pass@localhost:3000",
@@ -425,7 +425,7 @@ describe("WebPreviewManager", () => {
   it("creates views in an isolated partition that denies every permission", async () => {
     const h = harness();
     const first = await openPreview(h);
-    const session = h.sessions.get("termina-preview:proj-1")!;
+    const session = h.sessions.get("selt-preview:proj-1")!;
     expect(session).toBeDefined();
     expect(h.viewOptions[0]).toMatchObject({ preload: "/app/web-preview-preload.cjs", session });
     expect(first.view.visible).toBe(false);
@@ -459,7 +459,7 @@ describe("WebPreviewManager", () => {
     wc.emit("will-redirect", redirect);
     expect(redirect.preventDefault).toHaveBeenCalledTimes(1);
 
-    const frame = { preventDefault: vi.fn(), url: "termina-media:foo" };
+    const frame = { preventDefault: vi.fn(), url: "selt-media:foo" };
     wc.emit("will-frame-navigate", frame);
     expect(frame.preventDefault).toHaveBeenCalledTimes(1);
   });
@@ -534,7 +534,7 @@ describe("WebPreviewManager", () => {
   it("records only >= 400 network responses, capped, with path and query", async () => {
     const h = harness();
     const { id, view } = await openPreview(h);
-    const session = h.sessions.get("termina-preview:proj-1")!;
+    const session = h.sessions.get("selt-preview:proj-1")!;
     session.completedListener!({
       url: "http://localhost:3000/api/items?page=2#frag",
       statusCode: 200,

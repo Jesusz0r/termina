@@ -24,8 +24,8 @@ describe("Electron Session Fork Worker & Multi-Process Isolation", () => {
   }
 
   beforeAll(async () => {
-    process.env.TERMINA_CORE_TEST = "1";
-    work = mkdtempSync(join(tmpdir(), "termina-session-fork-worker-"));
+    process.env.SELT_CORE_TEST = "1";
+    work = mkdtempSync(join(tmpdir(), "selt-session-fork-worker-"));
 
     const sessionMod = await import("../../../agent-core/session.ts");
     SessionWriter = sessionMod.SessionWriter;

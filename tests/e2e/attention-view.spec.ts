@@ -14,13 +14,13 @@ const test = base.extend({
   projectRoot: async ({ projectRoot }, use) => {
     // Verification output and nested navigation fixtures are not tested source.
     await writeFile(join(projectRoot, ".gitignore"), "/stages.jsonl\nnode_modules/\n/nested/\n");
-    await writeVerifyPackage(projectRoot, { test: "termina-verify-fixture attention-pass" });
+    await writeVerifyPackage(projectRoot, { test: "selt-verify-fixture attention-pass" });
     await use(projectRoot);
   },
 });
 
 async function activeProject(page: Page) {
-  const project = (await page.evaluate(() => window.termina.projectList())).find((entry) => entry.active);
+  const project = (await page.evaluate(() => window.selt.projectList())).find((entry) => entry.active);
   expect(project).toBeTruthy();
   return { ...project!, name: basename(project!.cwd) };
 }
@@ -36,7 +36,7 @@ function attentionItem(page: Page, item: WorkAttentionItem) {
 async function waitForItem(page: Page, projectId: string, reason: WorkAttentionReason): Promise<WorkAttentionItem> {
   let found: WorkAttentionItem | undefined;
   await expect.poll(async () => {
-    found = (await page.evaluate(() => window.termina.getWorkOverview())).items
+    found = (await page.evaluate(() => window.selt.getWorkOverview())).items
       .find((item) => item.projectId === projectId && item.reason === reason);
     return Boolean(found);
   }, { timeout: 15_000 }).toBe(true);
@@ -71,19 +71,19 @@ async function waitForAttention(page: Page) {
   await expect(region).not.toContainText("Idle is not proof of task completion or review.");
 }
 
-async function openSameNameProject(page: Page, root: string, testCommand = "termina-verify-fixture other-project-pass") {
+async function openSameNameProject(page: Page, root: string, testCommand = "selt-verify-fixture other-project-pass") {
   await mkdir(root, { recursive: true });
   await writeFile(join(root, ".gitignore"), "/stages.jsonl\nnode_modules/\n");
   await writeVerifyPackage(root, { test: testCommand });
-  await page.evaluate((path) => window.termina.projectOpenPath(path), root);
+  await page.evaluate((path) => window.selt.projectOpenPath(path), root);
   const project = await activeProject(page);
   await expect(projectTab(page, project.id)).toHaveClass(/active/);
   return project;
 }
 
 async function failVerify(page: Page, projectRoot: string, projectId: string) {
-  await writeVerifyPackage(projectRoot, { test: "termina-verify-fixture fail" });
-  expect(await page.evaluate(() => window.termina.runVerify("term-1"))).toEqual({ ok: true });
+  await writeVerifyPackage(projectRoot, { test: "selt-verify-fixture fail" });
+  expect(await page.evaluate(() => window.selt.runVerify("term-1"))).toEqual({ ok: true });
   return waitForItem(page, projectId, "verify-failed");
 }
 
@@ -100,7 +100,7 @@ test("startup stays in the workspace; empty global attention is keyboard-accessi
   await expect(tab.getByRole("button", { name: `Close project ${project.name}`, exact: true })).toBeVisible();
   await expect(tab.locator(".project-working")).toContainText("0");
   await expect(tab.locator(".project-attention")).toContainText("0");
-  expect((await page.evaluate(() => window.termina.getWorkOverview())).items).toEqual([]);
+  expect((await page.evaluate(() => window.selt.getWorkOverview())).items).toEqual([]);
 
   await waitForAttention(page);
   await expect(page.locator("#attention-heading .attention-count")).toHaveText("0");
@@ -135,12 +135,12 @@ test("sixty saved task results paginate without losing identity, focus or exact 
     await writeFile(rosterFilePath(join(runRoot, "user-data"), sanitizeSessionDir(realpathSync(root))), JSON.stringify({
       terminals: [{ id: terminalId, type: "agent", engine: "core", plan }],
     }));
-    await page.evaluate((root) => window.termina.projectOpenPath(root), root);
+    await page.evaluate((root) => window.selt.projectOpenPath(root), root);
     const owner = await activeProject(page);
-    await expect.poll(() => page.evaluate((id) => window.termina.getPlan(id).then((tasks) => tasks.length), terminalId)).toBe(20);
+    await expect.poll(() => page.evaluate((id) => window.selt.getPlan(id).then((tasks) => tasks.length), terminalId)).toBe(20);
     restored.push({ projectId: owner.id, root: owner.cwd, terminalId });
   }
-  const overview = await page.evaluate(() => window.termina.getWorkOverview());
+  const overview = await page.evaluate(() => window.selt.getWorkOverview());
   expect(overview.projects).toHaveLength(4);
   expect(overview.items).toHaveLength(60);
   expect(overview.projects.map((project) => project.working)).toEqual([0, 0, 0, 0]);
@@ -159,7 +159,7 @@ test("sixty saved task results paginate without losing identity, focus or exact 
     await expect(rows).toHaveCount(60);
     await expect(rows.nth(50).locator(".attention-inspect")).toBeFocused();
     expect(await ids()).toEqual(overview.items.map((item) => item.id));
-    const shell = await page.evaluate(() => window.termina.createTerminal({ type: "shell" }));
+    const shell = await page.evaluate(() => window.selt.createTerminal({ type: "shell" }));
     expect(shell).toMatchObject({ ok: true });
     await waitForAttention(page);
     await expect(rows).toHaveCount(60);
@@ -172,7 +172,7 @@ test("sixty saved task results paginate without losing identity, focus or exact 
     await expect(page.locator("#plan-list")).toContainText(last.taskText!);
     await expect(page.locator("#plan-list .plan-task").filter({ hasText: last.taskText! }).locator(".plan-task-action")).toBeFocused();
     await expect(page.locator("#attention-view")).toBeHidden();
-    expect((await page.evaluate(() => window.termina.getWorkOverview())).items).toHaveLength(60);
+    expect((await page.evaluate(() => window.selt.getWorkOverview())).items).toHaveLength(60);
     await testInfo.attach("attention-restored-results", { body: JSON.stringify({ restored, overview }, null, 2), contentType: "application/json" });
   } finally {
     await retained?.dispose();
@@ -239,7 +239,7 @@ const { setTimeout: delay } = require("node:timers/promises");
   }
 })().catch((error) => { console.error(error); process.exitCode = 9; });
 `);
-  await writeVerifyPackage(projectRoot, { test: "node attention-gate.cjs && termina-verify-fixture fail" });
+  await writeVerifyPackage(projectRoot, { test: "node attention-gate.cjs && selt-verify-fixture fail" });
   // Prepare the nested source before Verify: navigation during the run must not
   // also create a tree and invalidate the result we are testing.
   const other = await openSameNameProject(page, join(projectRoot, "nested", basename(projectRoot)));
@@ -249,13 +249,13 @@ const { setTimeout: delay } = require("node:timers/promises");
   await expect(projectTab(page, original.id)).toHaveClass(/active/);
   const otherSelect = projectTab(page, other.id).locator(".project-select");
   try {
-    expect(await page.evaluate(() => window.termina.runVerify("term-1"))).toEqual({ ok: true });
+    expect(await page.evaluate(() => window.selt.runVerify("term-1"))).toEqual({ ok: true });
     await expect.poll(() => access(ready).then(() => true, () => false)).toBe(true);
     await otherSelect.click();
     await expect(projectTab(page, other.id)).toHaveClass(/active/);
     await otherSelect.focus();
     await writeFile(release, "release");
-    await expect.poll(() => page.evaluate(async () => (await window.termina.getInstances())
+    await expect.poll(() => page.evaluate(async () => (await window.selt.getInstances())
       .find((terminal) => terminal.id === "term-1")?.verify), { timeout: 15_000 })
       .toMatchObject({ state: "fail", result: { state: "fail", exitCode: 7 } });
     const item = await waitForItem(page, original.id, "verify-failed");
@@ -285,7 +285,7 @@ const { setTimeout: delay } = require("node:timers/promises");
     expect((await activeProject(page)).id).toBe(other.id);
     await waitForAttention(page);
     await expect(row).toBeVisible();
-    const canonicalReport = await page.evaluate(({ terminalId, generation }) => window.termina.getVerifyReport(terminalId, generation), item);
+    const canonicalReport = await page.evaluate(({ terminalId, generation }) => window.selt.getVerifyReport(terminalId, generation), item);
     expect(canonicalReport).toContain("**Status:** ❌ FAILED (exit code 7)");
     await row.locator(".attention-inspect").click();
     await expect(page.locator("#attention-view")).toBeHidden();
@@ -294,13 +294,13 @@ const { setTimeout: delay } = require("node:timers/promises");
     await expect(page.locator(".checks-report")).toBeVisible();
     await expect.poll(() => page.locator(".checks-report").textContent()).toBe(canonicalReport);
     await expect(page.locator(".checks-context")).toContainText("term-1");
-    const summary = await page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), original.id);
+    const summary = await page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), original.id);
     expect(summary?.terminals.find((terminal) => terminal.terminalId === item.terminalId)?.generation).toBe(item.generation);
     expect(await readVerifyStages(projectRoot)).toHaveLength(1);
 
     await waitForAttention(page);
     await expect(attentionItem(page, item)).toContainText("Verify failed");
-    expect((await page.evaluate(() => window.termina.getWorkOverview())).items.find((entry) => entry.id === item.id)).toEqual(item);
+    expect((await page.evaluate(() => window.selt.getWorkOverview())).items.find((entry) => entry.id === item.id)).toEqual(item);
     expect(await readVerifyStages(projectRoot)).toHaveLength(1);
   } finally {
     await writeFile(release, "release");
@@ -338,12 +338,12 @@ test("Attention loads summaries only; exact check output is fetched on inspectio
   }, channels);
   const calls = () => electronApp.evaluate(() => (globalThis as unknown as { __attentionInvokes: AttentionInvokeProbe }).__attentionInvokes.calls);
   try {
-    const shell = await page.evaluate(() => window.termina.createTerminal({ type: "shell" }));
+    const shell = await page.evaluate(() => window.selt.createTerminal({ type: "shell" }));
     expect(shell).toMatchObject({ ok: true });
     await waitForAttention(page);
     await expect.poll(async () => (await calls()).filter((call) => call.channel === "work:overview").length).toBeGreaterThan(0);
     const initialLoads = (await calls()).filter((call) => call.channel === "work:overview").length;
-    const anotherShell = await page.evaluate(() => window.termina.createTerminal({ type: "shell" }));
+    const anotherShell = await page.evaluate(() => window.selt.createTerminal({ type: "shell" }));
     expect(anotherShell).toMatchObject({ ok: true });
     await expect.poll(async () => (await calls()).filter((call) => call.channel === "work:overview").length).toBeGreaterThan(initialLoads);
     const before = await calls();
@@ -355,7 +355,7 @@ test("Attention loads summaries only; exact check output is fetched on inspectio
     expect(reports.length).toBeGreaterThan(0);
     expect(reports.every((call) => JSON.stringify(call.target) === JSON.stringify([item.terminalId, item.generation]))).toBe(true);
     expect(await readVerifyStages(projectRoot)).toHaveLength(1);
-    expect((await page.evaluate(() => window.termina.getWorkOverview())).items.map((entry) => entry.id)).toContain(item.id);
+    expect((await page.evaluate(() => window.selt.getWorkOverview())).items.map((entry) => entry.id)).toContain(item.id);
     await testInfo.attach("attention-lazy-invokes", { body: JSON.stringify({ before, after }, null, 2), contentType: "application/json" });
   } finally {
     await electronApp.evaluate(() => {
@@ -369,9 +369,9 @@ test("Attention loads summaries only; exact check output is fetched on inspectio
 test("historical pass becomes outdated attention, never current passing evidence", async ({ page, projectRoot }) => {
   await expect(page.locator("#splash")).toBeHidden();
   const project = await activeProject(page);
-  expect(await page.evaluate(() => window.termina.runVerify("term-1"))).toEqual({ ok: true });
-  await expect.poll(() => page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null).then((summary) => summary?.terminals[0]?.verify?.state), project.id)).toBe("pass");
-  expect((await page.evaluate(() => window.termina.getWorkOverview())).items).toEqual([]);
+  expect(await page.evaluate(() => window.selt.runVerify("term-1"))).toEqual({ ok: true });
+  await expect.poll(() => page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null).then((summary) => summary?.terminals[0]?.verify?.state), project.id)).toBe("pass");
+  expect((await page.evaluate(() => window.selt.getWorkOverview())).items).toEqual([]);
   await writeFile(join(projectRoot, "greeting.ts"), 'export const greeting = "changed after attention verification";\n');
   const item = await waitForItem(page, project.id, "verify-stale");
   await waitForAttention(page);
@@ -383,7 +383,7 @@ test("historical pass becomes outdated attention, never current passing evidence
   await expect(report).not.toContainText("**Status:** ✅ PASSED");
   await expect(report).toContainText("**Historical execution:** ✅ PASSED (exit code 0)");
   await expect(report).toContainText("attention-pass");
-  await expect.poll(() => report.textContent()).toBe(await page.evaluate(({ terminalId, generation }) => window.termina.getVerifyReport(terminalId, generation), item));
+  await expect.poll(() => report.textContent()).toBe(await page.evaluate(({ terminalId, generation }) => window.selt.getVerifyReport(terminalId, generation), item));
   expect(await readVerifyStages(projectRoot)).toHaveLength(1);
   await waitForAttention(page);
   await expect(attentionItem(page, item)).toContainText("Verify is outdated");
@@ -396,21 +396,21 @@ test("missing attention ids reject without activation and ordinary shells produc
     const text = await readFile(join(runRoot, "events", "term-1.jsonl"), "utf8").catch(() => "");
     const settings = text.split("\n").map(parseSidecarRecord).reverse().find((record) => record?.t === "agent_settings");
     if (typeof settings?.model !== "string" || !settings.model) return false;
-    return page.evaluate((model) => window.termina.getInstances()
+    return page.evaluate((model) => window.selt.getInstances()
       .then((instances) => instances.find((instance) => instance.id === "term-1")?.model === model), settings.model);
   }).toBe(true);
   const project = await activeProject(page);
-  const shell = await page.evaluate(() => window.termina.createTerminal({ type: "shell" }));
+  const shell = await page.evaluate(() => window.selt.createTerminal({ type: "shell" }));
   expect(shell.ok).toBe(true);
-  await expect.poll(() => page.evaluate(() => window.termina.getInstances().then((instances) => instances.filter((instance) => instance.type === "shell").length))).toBe(1);
-  const before = await page.evaluate(() => window.termina.getWorkOverview());
+  await expect.poll(() => page.evaluate(() => window.selt.getInstances().then((instances) => instances.filter((instance) => instance.type === "shell").length))).toBe(1);
+  const before = await page.evaluate(() => window.selt.getWorkOverview());
   expect(before.items).toEqual([]);
   expect(before.projects.find((entry) => entry.projectId === project.id)).toMatchObject({ working: 0, attentionCount: 0 });
-  const result = await page.evaluate(() => window.termina.inspectWorkAttention("missing-attention-id"));
+  const result = await page.evaluate(() => window.selt.inspectWorkAttention("missing-attention-id"));
   expect(result.ok).toBe(false);
   expect((await activeProject(page)).id).toBe(project.id);
-  expect(await page.evaluate(() => window.termina.getWorkOverview())).toEqual(before);
-  const summary = await page.evaluate((id) => window.termina.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), project.id);
+  expect(await page.evaluate(() => window.selt.getWorkOverview())).toEqual(before);
+  const summary = await page.evaluate((id) => window.selt.getWorkOverview().then((overview) => overview.projects.find((project) => project.projectId === id) ?? null), project.id);
   const shellWork = summary?.terminals.find((terminal) => terminal.terminalId === shell.id);
   expect(shellWork).toMatchObject({ type: "shell", activity: null, verify: null, attention: [] });
   await waitForAttention(page);
@@ -430,13 +430,13 @@ test("closing the active project invalidates its previous attention id instead o
   await projectTab(page, original.id).getByRole("button", { name: `Close project ${original.name}`, exact: true }).click();
   await expect(projectTab(page, original.id)).toHaveCount(0);
   await expect.poll(async () => (await activeProject(page)).id).toBe(other.id);
-  const result = await page.evaluate((id) => window.termina.inspectWorkAttention(id), item.id);
+  const result = await page.evaluate((id) => window.selt.inspectWorkAttention(id), item.id);
   expect(result.ok).toBe(false);
   expect((await activeProject(page)).id).toBe(other.id);
   await waitForAttention(page);
   await expect(attentionItem(page, item)).toHaveCount(0);
-  expect((await page.evaluate(() => window.termina.getWorkOverview())).projects.map((project) => project.projectId)).toEqual([other.id]);
-  expect((await page.evaluate(() => window.termina.getWorkOverview())).items).toEqual([]);
+  expect((await page.evaluate(() => window.selt.getWorkOverview())).projects.map((project) => project.projectId)).toEqual([other.id]);
+  expect((await page.evaluate(() => window.selt.getWorkOverview())).items).toEqual([]);
 });
 
 test("attention and rail navigation preserve an unsaved editor buffer without writing project source", async ({ page, projectRoot, runRoot }) => {
@@ -490,7 +490,7 @@ test("explorer resizing is measured from the explorer, not the persistent rail",
   await page.mouse.move(box!.x + 240, divider!.y + divider!.height / 2, { steps: 8 });
   await page.mouse.up();
   await expect.poll(async () => (await explorer.boundingBox())!.width).toBeCloseTo(240, 0);
-  const shell = await page.evaluate(() => window.termina.createTerminal({ type: "shell" }));
+  const shell = await page.evaluate(() => window.selt.createTerminal({ type: "shell" }));
   expect(shell).toMatchObject({ ok: true });
   await waitForAttention(page);
   await expect.poll(async () => (await explorer.boundingBox())!.width).toBeCloseTo(240, 0);
@@ -533,10 +533,10 @@ test("the persistent project rail keeps vertical order and works at compact 200 
 async function measureOverview(page: Page, samples: number) {
   return page.evaluate(async (count) => {
     const samplesMs: number[] = [];
-    let overview: Awaited<ReturnType<typeof window.termina.getWorkOverview>> | undefined;
+    let overview: Awaited<ReturnType<typeof window.selt.getWorkOverview>> | undefined;
     for (let index = 0; index < count; index++) {
       const start = performance.now();
-      overview = await window.termina.getWorkOverview();
+      overview = await window.selt.getWorkOverview();
       samplesMs.push(performance.now() - start);
       // Space samples across the bounded output workload, outside the timer.
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -574,24 +574,24 @@ for (const workload of [
         // Valid source identity is required for current, rather than stale, Verify evidence.
         execFileSync("git", ["clone", "-q", "--no-hardlinks", projectRoot, root]);
       }
-      const project = index === 0 ? original : await openSameNameProject(page, root, "termina-verify-fixture fail");
+      const project = index === 0 ? original : await openSameNameProject(page, root, "selt-verify-fixture fail");
       if (index !== 0) projects.push(project);
-      const extra = await page.evaluate((projectId) => window.termina.createTerminal({ type: "agent", projectId }), project.id);
+      const extra = await page.evaluate((projectId) => window.selt.createTerminal({ type: "agent", projectId }), project.id);
       expect(extra).toMatchObject({ ok: true });
-      const agents = (await page.evaluate(() => window.termina.getInstances()))
+      const agents = (await page.evaluate(() => window.selt.getInstances()))
         .filter((terminal) => terminal.projectId === project.id && terminal.type === "agent");
       expect(agents).toHaveLength(2);
-      if (index === 0) await writeVerifyPackage(root, { test: "termina-verify-fixture fail" });
-      expect(await page.evaluate((id) => window.termina.runVerify(id), agents[0]!.id)).toEqual({ ok: true });
+      if (index === 0) await writeVerifyPackage(root, { test: "selt-verify-fixture fail" });
+      expect(await page.evaluate((id) => window.selt.runVerify(id), agents[0]!.id)).toEqual({ ok: true });
       await waitForItem(page, project.id, "verify-failed");
       if (index % workload.shellEvery === 0) {
-        const shell = await page.evaluate((projectId) => window.termina.createTerminal({ type: "shell", shell: "/bin/bash", projectId }), project.id);
+        const shell = await page.evaluate((projectId) => window.selt.createTerminal({ type: "shell", shell: "/bin/bash", projectId }), project.id);
         expect(shell).toMatchObject({ ok: true });
         shells.push(shell.id!);
       }
       idle.push(await measureOverview(page, 10));
     }
-    const agents = (await page.evaluate(() => window.termina.getInstances())).filter((terminal) => terminal.type === "agent");
+    const agents = (await page.evaluate(() => window.selt.getInstances())).filter((terminal) => terminal.type === "agent");
     expect(agents).toHaveLength(workload.projects * 2);
     expect(agents.every((terminal) => !terminal.busy)).toBe(true);
     const paneGeometry = await page.locator(".term-pane").evaluateAll((elements) => elements.map((element) => ({
@@ -612,7 +612,7 @@ for (const workload of [
     const stable = await inspect.elementHandle();
     await page.evaluate((ids) => {
       const streams = Object.fromEntries(ids.map((id) => [id, { characters: 0, tail: "", done: false }]));
-      const stop = window.termina.onPtyData(({ id, data }) => {
+      const stop = window.selt.onPtyData(({ id, data }) => {
         const stream = streams[id];
         if (!stream) return;
         stream.characters += data.length;
@@ -644,7 +644,7 @@ for (const workload of [
       // Release after sampling, with a hard duration bound even if the test fails.
       // The control leaf is fixture-private, outside every tested source tree.
       const command = `printf -v line '%4096s' ''; deadline=$((SECONDS+${workload.maxSeconds})); while [[ ! -e ${JSON.stringify(stopPath)} && $SECONDS -lt $deadline ]]; do printf '%s\\n' "$line"; sleep 0.05; done; printf '%s%s\\n' ATTENTION_LOAD_ DONE\r`;
-      for (const id of shells) await page.evaluate(({ id, command }) => window.termina.writeTerminal(id, command), { id, command });
+      for (const id of shells) await page.evaluate(({ id, command }) => window.selt.writeTerminal(id, command), { id, command });
       await expect.poll(async () => Object.values(await output()).every((stream) => stream.characters > 4096 && !stream.done)).toBe(true);
       const before = await output();
       await electronApp.evaluate(() => {
@@ -788,9 +788,9 @@ test("keyboard inspection reflows at native 200 percent zoom with enlarged inher
   expect(await checks.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   await expect(page.locator(".checks-report")).toContainText("FAILED (exit code 7)");
   await expect.poll(() => page.locator(".checks-report").textContent()).toBe(
-    await page.evaluate(({ terminalId, generation }) => window.termina.getVerifyReport(terminalId, generation), item),
+    await page.evaluate(({ terminalId, generation }) => window.selt.getVerifyReport(terminalId, generation), item),
   );
   expect((await activeProject(page)).id).toBe(project.id);
   expect(await readVerifyStages(projectRoot)).toHaveLength(1);
-  expect((await page.evaluate(() => window.termina.getWorkOverview())).items.map((entry) => entry.id)).toContain(item.id);
+  expect((await page.evaluate(() => window.selt.getWorkOverview())).items.map((entry) => entry.id)).toContain(item.id);
 });
