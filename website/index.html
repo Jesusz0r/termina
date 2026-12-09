@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0b0d11">
-  <title>Termina — Mission control for your AI coding agent</title>
-  <meta name="description" content="Termina is mission control for your coding agent: watch every edit live, verify in one click, fork any moment, and merge only the winner — your Git repo stays untouched.">
+  <title>Termina v__VERSION__ | Desktop workspace for coding agents</title>
+  <meta name="description" content="Run coding agents in a real terminal on the left while reviewing diffs, inspecting localhost UI, and comparing forked runs on the right. Your Git repo stays untouched.">
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg?v=__VERSION__">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icon.png?v=__VERSION__">
   <link rel="shortcut icon" href="favicon.ico?v=__VERSION__">
@@ -14,600 +14,802 @@
 </head>
 <body>
 
-  <!-- ============ NAV ============ -->
+  <!-- ============ TOPBAR ============ -->
   <header class="nav">
     <div class="container nav-inner">
-      <a href="#" class="brand">
+      <a href="index.html" class="brand">
         <img src="assets/icon.svg?v=__VERSION__" alt="Termina">
         TERMINA
         <span class="ver">v__VERSION__</span>
       </a>
-      <nav class="nav-links">
-        <a href="#watch">See it work</a>
-        <a href="#new">What's new</a>
-        <a href="#how">How it works</a>
-        <a href="#worldlines">Worldlines</a>
-        <a href="#safety">Safety</a>
-        <a href="guide.html">Guide</a>
-      </nav>
+
+      <div class="nav-center">
+        <button type="button" class="nav-cmd-trigger" id="open-palette-nav" aria-label="Open command palette">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          <span class="nav-cmd-label">Jump or search…</span>
+          <span class="kbd">⌘K</span>
+        </button>
+
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#cockpit">Workspace</a>
+          <a href="#screenshots">App</a>
+          <a href="#worldlines">Worldlines</a>
+          <a href="#capabilities">Features</a>
+          <a href="#safety">Safety</a>
+          <a href="guide.html">Guide</a>
+        </nav>
+      </div>
+
       <div class="nav-actions">
-        <a href="https://github.com/Jesusz0r/termina" target="_blank" class="btn btn-ghost btn-sm">GitHub</a>
+        <a href="https://github.com/Jesusz0r/termina" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">GitHub</a>
         <a href="#install" class="btn btn-primary btn-sm">Download</a>
       </div>
     </div>
   </header>
 
-  <!-- ============ HERO ============ -->
-  <section class="hero">
-    <div class="container">
-      <span class="eyebrow">Mission control for your coding agent</span>
-      <h1>Your agent moves fast.<br>You stay in <span class="hl">control.</span></h1>
-      <p class="hero-sub">
-        <b>Watch</b> every edit live, <b>verify</b> in one click, <b>fork</b> any moment,
-        and <b>merge</b> only the winner — your Git repo stays untouched.
-      </p>
-      <div class="hero-ctas">
-        <a href="#install" class="btn btn-primary">↓ Download for macOS &amp; Linux — free</a>
-        <button class="btn btn-ghost copy-cmd" data-cmd="git clone https://github.com/Jesusz0r/termina.git && cd termina && sh scripts/install.sh">$ build from source →</button>
-      </div>
-      <div class="position-row" aria-label="What Termina does">
-        <span><b>Watch</b> live</span>
-        <span><b>Verify</b> in one click</span>
-        <span><b>Fork</b> any moment</span>
-        <span><b>Merge</b> only the winner</span>
-      </div>
-      <div class="hero-meta">
-        <span><b>Signed + notarized</b> .dmg</span>
-        <span><b>Rust core</b> — no Git CLI</span>
-        <span><b>Your .git</b> never touched</span>
-        <span><b>MIT</b> licensed</span>
-      </div>
-    </div>
+  <main>
 
-    <!-- ticker -->
-    <div class="ticker">
-      <div class="ticker-track" id="ticker-track">
-        <span><i>●</i>&nbsp; Zero Git pollution</span>
-        <span><i>●</i>&nbsp; sandbox-exec isolation (macOS)</span>
-        <span><i>●</i>&nbsp; Offline evidence runs</span>
-        <span><i>●</i>&nbsp; Three-way merge promotion</span>
-        <span><i>●</i>&nbsp; APFS copy-on-write forks (macOS)</span>
-        <span><i>●</i>&nbsp; Crash-recovery journals</span>
-        <span><i>●</i>&nbsp; Parallel dispatch workers</span>
-        <span><i>●</i>&nbsp; Scheduled dispatch + auto-verify</span>
-        <span><i>●</i>&nbsp; Patch + PR export</span>
-        <span><i>●</i>&nbsp; Effort memory + fuzzy /models</span>
-        <span><i>●</i>&nbsp; Quick Open + command palette</span>
-        <span><i>●</i>&nbsp; In-place explorer filter</span>
-        <span><i>●</i>&nbsp; Codex · Claude · Grok · Gemini tabs</span>
-        <span><i>●</i>&nbsp; Sessions survive window close</span>
-        <span><i>●</i>&nbsp; Read-only @review workers</span>
-        <span><i>●</i>&nbsp; Restore any captured file</span>
-        <span><i>●</i>&nbsp; Image + PDF previews</span>
-        <span><i>●</i>&nbsp; Unsaved draft recovery</span>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ ANIMATED MOCKUP ============ -->
-  <section id="watch" class="mockup-section">
-    <div class="container">
-      <div class="section-head reveal">
-        <span class="eyebrow">The cockpit</span>
-        <h2 class="section-title">One window. Both worlds.</h2>
-        <p class="section-sub">This is a live simulation of a real Termina session. The agent works in the TUI; files open and change in the editor before your eyes.</p>
-      </div>
-
-      <div class="mockup reveal">
-        <div class="mock-titlebar">
-          <div class="mock-left">
-            <div class="mock-dots"><span class="r"></span><span class="y"></span><span class="g"></span></div>
-            <div class="mock-pill"><span>api-gateway</span><span class="mock-branch">main</span></div>
-          </div>
-          <div class="mock-omnibar"><span>Search files, run command…</span><kbd>⌘K</kbd></div>
-          <span class="mock-status"><span class="live-dot"></span>RUN ACTIVE</span>
-        </div>
-
-        <div class="mock-body">
-          <!-- left: agent TUI -->
-          <div class="tui">
-            <div class="pane-label"><span>agent — interactive tui (pty)</span><span>your model</span></div>
-            <div class="tui-screen" id="tui-screen"></div>
-            <div class="tui-input"><b>&gt;</b> add token caching to the auth middleware<span class="caret"></span></div>
-          </div>
-
-          <!-- right: live editor -->
-          <div class="editor-pane">
-            <div class="pane-label"><span>live ide — fs.watch push</span><span style="color:var(--amber)" id="mod-count">3 modified</span></div>
-            <div class="editor-files">
-              <div class="ed-file active" id="tab-cache">auth/cache.ts <span class="st">M</span></div>
-              <div class="ed-file" id="tab-mw">middleware.ts</div>
-              <div class="ed-file" id="tab-test">cache.test.ts <span class="st">A</span></div>
+    <!-- ============ HERO + WORKSPACE DEMO ============ -->
+    <section id="cockpit" class="hero">
+      <div class="container">
+        <div class="hero-split">
+          <div>
+            <div class="hero-tag">
+              <span class="live-dot" aria-hidden="true"></span>
+              LOCAL DESKTOP WORKSPACE · MACOS &amp; LINUX
             </div>
-            <div class="code-area" id="code-area"><!-- lines injected by the site script --></div>
+            <h1>
+              Watch your agent work.<br>
+              <span class="hl">Review before you merge.</span>
+            </h1>
           </div>
-        </div>
 
-        <!-- timeline strip -->
-        <div class="mock-timeline">
-          <span>SESSION&nbsp;TIMELINE</span>
-          <div class="tl-track">
-            <div class="tl-rail"></div>
-            <div class="tl-fill" id="tl-fill"></div>
-            <div class="tl-dot" data-tl="1" title="session start"></div>
-            <div class="tl-dot" data-tl="2" title="read middleware.ts"></div>
-            <div class="tl-dot" data-tl="3" title="edit auth/cache.ts"></div>
-            <div class="tl-dot" data-tl="4" title="run tests — 12 passed"></div>
-            <div class="tl-dot forkable" data-tl="5" title="fork this moment into a worldline"></div>
-          </div>
-          <span style="color:var(--accent)">⌘+CLICK A DOT TO FORK</span>
-        </div>
-      </div>
-
-      <div class="shots reveal">
-        <figure>
-          <img src="assets/screenshot-editor.png?v=__VERSION__" width="1440" height="900" loading="lazy" alt="Termina: the project rail and Attention, the explorer, the agent terminal with its Timeline and Fork Run, and the live editor showing the agent's edit; Verify is green">
-          <figcaption>The real app: a planned run, its timeline, and a green Verify.</figcaption>
-        </figure>
-        <figure>
-          <img src="assets/screenshot-worldlines.png?v=__VERSION__" width="1440" height="900" loading="lazy" alt="Termina Worldlines: a forked run with candidates A and B ready to compare, verify, promote, or export">
-          <figcaption>The same run forked into candidates A and B.</figcaption>
-        </figure>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ WHY TERMINA ============ -->
-  <section id="latest" class="section latest-section">
-    <div class="container">
-      <div class="reveal">
-        <span class="eyebrow">Why Termina</span>
-        <h2 class="section-title">One row. Four promises.</h2>
-        <p class="section-sub">Chat wrappers show you text. IDE extensions show you diffs. Headless agents show you nothing until they are done. Termina shows you everything while it happens — and every step stays reversible.</p>
-      </div>
-
-      <div class="latest-grid reveal">
-        <article class="latest-card latest-primary">
-          <span class="latest-key">WATCH LIVE</span>
-          <h3>See every edit land as it happens.</h3>
-          <p>A real agent TUI on the left, a live Monaco IDE on the right. Files the agent touches auto-open mid-run; the timeline records every action as a restorable dot.</p>
-          <div class="latest-proof"><span class="proof-dot"></span> terminal <b>+</b> editor <b>+</b> timeline, one window</div>
-        </article>
-
-        <article class="latest-card">
-          <span class="latest-key">VERIFY IN ONE CLICK</span>
-          <h3>Green or red, fed back to the agent.</h3>
-          <p><code>✓ Verify</code> runs your suite in the background and delivers the verdict on the agent's next turn — so it fixes its own failures instead of handing them to you.</p>
-        </article>
-
-        <article class="latest-card">
-          <span class="latest-key">FORK ANY MOMENT</span>
-          <h3>If you can see the dot, you can restore it.</h3>
-          <p>Cmd/Ctrl+Click any timeline dot to branch an isolated candidate from that exact source state. Or challenge a finished run to replay it under a constraint — fewer deps, preserved API, simpler code, faster.</p>
-        </article>
-
-        <article class="latest-card">
-          <span class="latest-key">MERGE ONLY THE WINNER</span>
-          <h3>Evidence picks. You promote.</h3>
-          <p>Deterministic evidence ranks candidates — tests, deps, footprint. The winner three-way merges back with crash-safe journaling. Your <code>.git</code> is never written; Export hands you a patch + PR bundle instead.</p>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ WHAT'S NEW ============ -->
-  <section id="new" class="section latest-section">
-    <div class="container">
-      <div class="reveal">
-        <span class="eyebrow">What's new</span>
-        <h2 class="section-title">More agents. Fewer surprises.</h2>
-        <p class="section-sub">Recent releases widen what runs in the cockpit and tighten what counts as done.</p>
-      </div>
-
-      <div class="latest-grid reveal">
-        <article class="latest-card latest-primary">
-          <span class="latest-key">BRING YOUR AGENT</span>
-          <h3>Codex, Claude, Grok, and Gemini tabs.</h3>
-          <p><code>Cmd/Ctrl+T</code> opens a chooser: Termina's agent, any agent CLI on your <code>PATH</code>, or a shell. External tabs report working / waiting through their own hooks, restore with the project, and resume their conversation.</p>
-        </article>
-
-        <article class="latest-card">
-          <span class="latest-key">ATTENTION</span>
-          <h3>Every project's issues, always visible.</h3>
-          <p>A persistent Attention section above Projects lists blockers, failed checks, and results pending review across every open project. <code>Cmd/Ctrl+K</code> jumps straight to a project or a Plan Board task.</p>
-        </article>
-
-        <article class="latest-card">
-          <span class="latest-key">DONE MEANS VERIFIED</span>
-          <h3>Plan tasks complete on a passing Verify.</h3>
-          <p>A checked box or a claim that tests pass no longer completes a task. Add <code>@review</code> to send a task's files to a read-only review worker that reports findings and never edits.</p>
-        </article>
-
-        <article class="latest-card">
-          <span class="latest-key">NOTHING LOST</span>
-          <h3>Close the window; the agents keep going.</h3>
-          <p>Sessions stay alive when the window closes and reconnect when you reopen it. Restore a single file from any timeline dot without resetting the conversation, and unsaved editor drafts recover after a restart.</p>
-        </article>
-
-        <article class="latest-card">
-          <span class="latest-key">SKILLS + MCP</span>
-          <h3>Rules that follow the files they cover.</h3>
-          <p>Path-scoped skills attach to reads and edits of matching files. MCP servers connect over stdio, HTTP, or SSE; <code>/mcp</code> shows their status and <code>/doctor</code> reports load failures.</p>
-        </article>
-
-        <article class="latest-card">
-          <span class="latest-key">EDITOR</span>
-          <h3>Images and PDFs open as previews.</h3>
-          <p>Zoom, fit, and pan images; read PDFs in the built-in viewer. Drop or paste screenshots into the terminal to attach them to your next prompt.</p>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ HOW IT WORKS ============ -->
-  <section id="how" class="section">
-    <div class="container">
-      <div class="reveal">
-        <span class="eyebrow">How it works</span>
-        <h2 class="section-title">The row, step by step.</h2>
-      </div>
-
-      <div class="steps reveal">
-        <div class="step">
-          <div class="step-num">01<small>PROMPT</small></div>
           <div>
-            <h3>Prompt the in-house agent — not a chat wrapper</h3>
-            <p>A true PTY terminal runs Termina's in-house agent (core) with <code>/login</code>, <code>/models</code>, <code>/effort</code>, an <code>@</code> file picker, skills, and MCP tools. Prefer another agent? Open Codex, Claude, Grok, or Gemini in the same terminal chooser — Termina watches their activity and resumes their conversations next launch. The terminal stays the source of truth; Termina never replaces it.</p>
+            <p class="hero-thesis">
+              <strong>A real terminal on the left, Monaco and diff review on the right.</strong>
+              Accept or revert individual hunks, click elements in your running dev server to send them to the agent,
+              paste GitHub issues into <code>⌘K</code>, and compare forked runs without touching <code>.git</code>.
+            </p>
+            <div class="hero-ctas">
+              <a href="#install" class="btn btn-primary" id="hero-download">↓ Download v__VERSION__</a>
+              <a href="guide.html" class="btn btn-ghost">User guide →</a>
+            </div>
+            <div class="hero-meta-row">
+              <span>Signed macOS arm64</span>
+              <span>Linux x64 AppImage</span>
+              <span>MIT license</span>
+            </div>
           </div>
         </div>
-        <div class="step">
-          <div class="step-num">02<small>OBSERVE</small></div>
+
+        <div class="cockpit-shell" aria-label="Interactive Termina workspace preview">
+          <div class="cockpit-topbar">
+            <div class="cockpit-project">
+              <span class="prompt-mark">&gt;</span>
+              <span>api-service</span>
+              <span class="cockpit-branch" id="cockpit-branch">feat/oauth-pkce</span>
+            </div>
+
+            <button type="button" class="cockpit-omnibar" id="open-palette-cockpit" aria-label="Open command palette from omnibar">
+              <span>Search files, run command, or GitHub Issue / PR…</span>
+              <span style="color:var(--accent)">⌘K</span>
+            </button>
+
+            <div class="cockpit-right-status">
+              <span class="attn-pill" id="cockpit-attn-pill">
+                <span class="dot" aria-hidden="true"></span>
+                <span id="cockpit-attn-text">Attention 0</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="mode-bar">
+            <div class="mode-tabs" role="tablist" aria-label="Workspace modes">
+              <button type="button" class="mode-tab" role="tab" aria-selected="true" data-mode="diff">
+                <span class="mode-num">01</span> TUI + Hunk Diff
+              </button>
+              <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="worldlines">
+                <span class="mode-num">02</span> Timeline + Worldlines
+              </button>
+              <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="inspector">
+                <span class="mode-num">03</span> Localhost Inspector
+              </button>
+              <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="intake">
+                <span class="mode-num">04</span> GitHub Intake + Companion
+              </button>
+            </div>
+            <span class="mode-hint">Try clicking the controls</span>
+          </div>
+
+          <div class="cockpit-body">
+            <aside class="cockpit-rail" aria-label="Project rail and files">
+              <span class="rail-label">Projects</span>
+              <div class="rail-card">
+                <div class="rail-card-title">api-service</div>
+                <div class="rail-card-sub" id="rail-status-sub">1 working · 0 attention</div>
+              </div>
+              <span class="rail-label">Modified</span>
+              <div class="rail-tree">
+                <div class="rail-file active"><span>src/auth.ts</span><span class="rail-badge-m">M</span></div>
+                <div class="rail-file"><span>src/pkce.ts</span><span class="rail-badge-a">A</span></div>
+                <div class="rail-file"><span>tests/auth.test.ts</span><span class="rail-badge-m">M</span></div>
+              </div>
+            </aside>
+
+            <!-- MODE 01: TUI + HUNK DIFF -->
+            <div class="cockpit-stage active" data-stage="diff">
+              <div class="pane pane-left">
+                <div class="pane-head">
+                  <span class="pane-tab"><span class="gdot"></span>api-service · agent</span>
+                  <span class="pane-tag">live terminal</span>
+                </div>
+                <div class="pane-body">
+                  <div class="tui-prompt"><span class="sig">&gt;</span>Enforce S256 PKCE verifier check on token exchange without adding dependencies.</div>
+                  <div class="tui-tool"><span><span class="op">▸ read_file</span> <span class="target">src/auth.ts</span></span><span class="state">done</span></div>
+                  <div class="tui-tool"><span><span class="op">▸ write_file</span> <span class="target">src/auth.ts</span></span><span class="state">2 hunks</span></div>
+                  <div class="tui-tool"><span><span class="op">▸ bash</span> <span class="target">pnpm test tests/auth.test.ts</span></span><span class="state">18/18 ok</span></div>
+                  <div class="tui-text">18/18 tests passed after the last edit. Review the two hunks on the right or copy the commit message.</div>
+                  <div class="tui-composer">
+                    <span><span class="cur">&gt;</span> @files · /plan · /models · !bash</span>
+                    <span class="pane-tag" id="hunk-summary-pill">2/2 accepted</span>
+                  </div>
+                  <div class="tui-meta">
+                    <span>▸ termina · medium · perm ask</span>
+                    <span>ctx 1.4K / 200K</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pane">
+                <div class="pane-head">
+                  <span class="pane-tab">Change Review · src/auth.ts</span>
+                  <span class="pane-tag" id="diff-status-badge">2 hunks active</span>
+                </div>
+                <div class="pane-body">
+                  <div class="diff-hunk" id="hunk-1" data-state="accepted">
+                    <div class="diff-hunk-bar">
+                      <span>@@ -41,4 +41,6 @@ verifyTokenExchange</span>
+                      <div class="hunk-btns">
+                        <button type="button" class="mini-btn active-accept" data-hunk="1" data-action="accept">Accept</button>
+                        <button type="button" class="mini-btn" data-hunk="1" data-action="revert">Revert</button>
+                      </div>
+                    </div>
+                    <div class="diff-lines">
+                      <div class="dl del"><span class="ln">41</span><span class="sg">-</span><span>  if (!code) throw new AuthError("missing_code");</span></div>
+                      <div class="dl add"><span class="ln">41</span><span class="sg">+</span><span>  if (!code || !verifier) throw new AuthError("pkce_required");</span></div>
+                      <div class="dl add"><span class="ln">42</span><span class="sg">+</span><span>  const digest = sha256Base64Url(verifier);</span></div>
+                    </div>
+                  </div>
+
+                  <div class="diff-hunk" id="hunk-2" data-state="accepted">
+                    <div class="diff-hunk-bar">
+                      <span>@@ -58,3 +60,5 @@ constantTimeCheck</span>
+                      <div class="hunk-btns">
+                        <button type="button" class="mini-btn active-accept" data-hunk="2" data-action="accept">Accept</button>
+                        <button type="button" class="mini-btn" data-hunk="2" data-action="revert">Revert</button>
+                      </div>
+                    </div>
+                    <div class="diff-lines">
+                      <div class="dl del"><span class="ln">58</span><span class="sg">-</span><span>  return digest === session.challenge;</span></div>
+                      <div class="dl add"><span class="ln">60</span><span class="sg">+</span><span>  return timingSafeEqual(Buffer.from(digest), Buffer.from(session.challenge));</span></div>
+                    </div>
+                  </div>
+
+                  <div class="commit-preview">
+                    <span class="label">COMMIT SUBJECT</span>
+                    <code id="commit-subject-out">fix(auth): enforce timing-safe S256 PKCE verifier</code>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- MODE 02: TIMELINE + WORLDLINES -->
+            <div class="cockpit-stage" data-stage="worldlines">
+              <div class="pane pane-left">
+                <div class="pane-head">
+                  <span class="pane-tab">Session Timeline · 4 captures</span>
+                  <button type="button" class="mini-btn" id="demo-fork-btn">Fork Run</button>
+                </div>
+                <div class="pane-body">
+                  <div class="dot-strip" role="group" aria-label="Captured timeline dots">
+                    <button type="button" class="stage-dot" data-dot="0" aria-pressed="false"><span class="pip"></span>01 read</button>
+                    <button type="button" class="stage-dot" data-dot="1" aria-pressed="false"><span class="pip"></span>02 edit</button>
+                    <button type="button" class="stage-dot fail" data-dot="2" aria-pressed="false"><span class="pip"></span>03 fail</button>
+                    <button type="button" class="stage-dot" data-dot="3" aria-pressed="true"><span class="pip"></span>04 green</button>
+                  </div>
+
+                  <div class="snapshot-readout">
+                    <div class="sr-head" id="dot-title">04 · Tests green</div>
+                    <div class="tui-text" id="dot-desc">Switched to crypto.timingSafeEqual and passed 18/18. Ready to fork and compare.</div>
+                  </div>
+
+                  <div class="tui-tool amber">
+                    <span><span class="op">▸ challenge</span> <span class="target" id="demo-challenge-note">Challenge: Fewer deps · Node crypto only</span></span>
+                    <span class="state">sandbox-exec</span>
+                  </div>
+
+                  <div class="tui-meta">
+                    <span>Cmd+Click any dot to fork</span>
+                    <span>No Git worktrees created</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pane">
+                <div class="pane-head">
+                  <span class="pane-tab">Worldlines · cmp-1</span>
+                  <span class="pane-tag">offline verify</span>
+                </div>
+                <div class="pane-body">
+                  <div class="wl-mini-grid">
+                    <div class="wl-mini-card winner" id="wl-card-a">
+                      <div class="wl-mini-title">
+                        <span class="badge-ref">A · REFERENCE</span>
+                        <span style="color:var(--green)">18/18 ok</span>
+                      </div>
+                      <div class="wl-mini-meta">
+                        +42 / -11 LOC · 2 files<br>
+                        0 new dependencies<br>
+                        node:crypto timingSafeEqual
+                      </div>
+                      <button type="button" class="mini-btn active-accept" data-promote="A">Promote A</button>
+                    </div>
+
+                    <div class="wl-mini-card" id="wl-card-b">
+                      <div class="wl-mini-title">
+                        <span class="badge-alt">B · ALTERNATIVE</span>
+                        <span style="color:var(--green)">18/18 ok</span>
+                      </div>
+                      <div class="wl-mini-meta">
+                        +68 / -14 LOC · 3 files<br>
+                        +1 package (oslo/crypto)<br>
+                        Extracted PKCE helper module
+                      </div>
+                      <button type="button" class="mini-btn" data-promote="B">Promote B</button>
+                    </div>
+                  </div>
+
+                  <div class="promote-banner" id="promote-status-banner">
+                    <span>Pick a winner to merge its changes into your folder.</span>
+                    <span style="color:var(--purple)">3-way merge</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- MODE 03: LOCALHOST PREVIEW + VISUAL INSPECTOR -->
+            <div class="cockpit-stage" data-stage="inspector">
+              <div class="pane pane-left">
+                <div class="pane-head">
+                  <span class="pane-tab"><span class="gdot"></span>Selected Element</span>
+                  <span class="pane-tag">visual picker</span>
+                </div>
+                <div class="pane-body">
+                  <div class="tui-tool amber">
+                    <span><span class="op">▸ picked_node</span> <span class="target" id="inspected-selector">button.checkout-cta</span></span>
+                    <span class="state" id="inspected-box">184×40px</span>
+                  </div>
+                  <div class="snapshot-readout">
+                    <div class="sr-head">ATTACHED TO TERMINAL PROMPT</div>
+                    <div class="tui-text" id="inspected-details">src/Pricing.tsx:48 · background #e8a849 · 6px radius. Ask the agent to change spacing, copy, or styles directly.</div>
+                  </div>
+                  <div class="tui-composer">
+                    <span><span class="cur">&gt;</span> Tighten padding on <strong id="inspected-inline-tag" style="color:var(--accent)">button.checkout-cta</strong></span>
+                    <span class="pane-tag">Enter ↵</span>
+                  </div>
+                  <div class="tui-meta">
+                    <span>Connected to local dev server</span>
+                    <span>No manual CSS copying</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pane">
+                <div class="pane-head">
+                  <span class="pane-tab">Preview · http://127.0.0.1:5173</span>
+                  <span class="pane-tag">click element</span>
+                </div>
+                <div class="pane-body">
+                  <div class="preview-mock">
+                    <div class="preview-urlbar">
+                      <span>localhost:5173/billing</span>
+                      <span style="color:var(--accent)">● Inspect ON</span>
+                    </div>
+                    <div class="preview-canvas">
+                      <button type="button" class="inspect-node" data-node="header" aria-pressed="false">
+                        <span class="inspect-tag">h2.billing-heading · 340×28px · src/Pricing.tsx:19</span>
+                        <div class="inspect-title">Upgrade workspace plan</div>
+                        <div class="inspect-sub">Click any element in the live preview to attach its selector and source file.</div>
+                      </button>
+                      <button type="button" class="inspect-node" data-node="toggle" aria-pressed="false">
+                        <span class="inspect-tag">div.cycle-switch · 260×34px · src/Pricing.tsx:31</span>
+                        <div class="inspect-sub">Billing cadence: <strong>Monthly</strong> · Annual (save 20%)</div>
+                      </button>
+                      <button type="button" class="inspect-node" data-node="cta" aria-pressed="true">
+                        <span class="inspect-tag">button.checkout-cta · 184×40px · src/Pricing.tsx:48</span>
+                        <span class="inspect-cta-sample">Continue to Checkout →</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- MODE 04: GITHUB INTAKE + REMOTE COMPANION -->
+            <div class="cockpit-stage" data-stage="intake">
+              <div class="pane pane-left">
+                <div class="pane-head">
+                  <span class="pane-tab">GitHub Intake · Plan Board</span>
+                  <span class="pane-tag" id="intake-run-state">blocked: perm ask</span>
+                </div>
+                <div class="pane-body">
+                  <div class="intake-card">
+                    <div style="font-family:var(--mono);font-size:10.5px;color:var(--dim)">⌘K PASTED ISSUE URL</div>
+                    <div class="intake-url">https://github.com/org/api-service/issues/418</div>
+                    <div class="tui-text">Task: <strong>Fix token replay window across distributed Redis workers</strong>. Sent directly to this session.</div>
+                  </div>
+
+                  <div class="tui-tool amber" id="intake-perm-line">
+                    <span><span class="op">▸ perm_ask</span> <span class="target">bash: pnpm test:integration</span></span>
+                    <span class="state" id="intake-perm-state">awaiting approval</span>
+                  </div>
+
+                  <div class="tui-meta">
+                    <span>Approval sent to local Companion</span>
+                    <span>No cloud relay</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pane">
+                <div class="pane-head">
+                  <span class="pane-tab">Remote Companion · Local PWA</span>
+                  <span class="pane-tag">SSE live</span>
+                </div>
+                <div class="pane-body">
+                  <div class="companion-device">
+                    <div class="companion-head">
+                      <span>100.64.18.4:4771</span>
+                      <span style="color:var(--green)">● Paired</span>
+                    </div>
+                    <div class="companion-body">
+                      <div style="font-family:var(--mono);font-size:10.5px;color:var(--accent)">api-service · needs approval</div>
+                      <div class="companion-req" id="companion-req-text">
+                        Run integration test suite against local ephemeral Redis?<br>
+                        <span style="color:var(--dim)">$ pnpm test:integration</span>
+                      </div>
+                      <div class="companion-actions">
+                        <button type="button" class="btn btn-primary btn-sm" id="companion-approve">Approve</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="companion-deny">Deny</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cockpit-statusbar">
+            <div class="status-left">
+              <span class="status-verify" id="cockpit-verify-pill">✓ Verify · tests green</span>
+              <span>termina open · termina verify · termina preview · termina attention</span>
+            </div>
+            <span>.git untouched</span>
+          </div>
+        </div>
+
+        <!-- Specs Strip -->
+        <div class="telemetry-strip">
+          <div class="tele-cell">
+            <span class="tele-k">Snapshots</span>
+            <span class="tele-v">Rust engine, no git CLI</span>
+          </div>
+          <div class="tele-cell">
+            <span class="tele-k">Sandboxing</span>
+            <span class="tele-v">macOS sandbox-exec + APFS CoW</span>
+          </div>
+          <div class="tele-cell">
+            <span class="tele-k">Agents</span>
+            <span class="tele-v">Built-in, Claude, Codex, Gemini, Grok</span>
+          </div>
+          <div class="tele-cell">
+            <span class="tele-k">Git safety</span>
+            <span class="tele-v">.git stays read-only</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ DESKTOP APP SCREENSHOTS ============ -->
+    <section id="screenshots" class="band">
+      <div class="container">
+        <div class="section-header">
           <div>
-            <h3>Watch every file change stream into the IDE</h3>
-            <p>The watcher pushes each disk write straight into open Monaco models — files the agent touches auto-open mid-run. No polling, no refresh, no guesswork about what it just did.</p>
+            <span class="eyebrow">The desktop app</span>
+            <h2>Terminal on the left.<br><span class="hl">Review and Worldlines on the right.</span></h2>
+          </div>
+          <p class="section-sub">
+            Switch between a normal edit session and a side-by-side Worldlines comparison.
+          </p>
+        </div>
+
+        <div class="studio-frame">
+          <div class="studio-bar">
+            <div class="studio-tabs" role="tablist" aria-label="Application screenshots">
+              <button type="button" class="studio-tab" role="tab" aria-selected="true" data-shot="editor">01 · Editor &amp; live diff</button>
+              <button type="button" class="studio-tab" role="tab" aria-selected="false" data-shot="worldlines">02 · Worldlines comparison</button>
+            </div>
+            <span class="studio-res" id="studio-res-label">Termina v__VERSION__</span>
+          </div>
+
+          <div class="studio-viewport">
+            <img src="assets/screenshot-editor.png?v=__VERSION__" alt="Termina workspace showing the agent terminal on the left and Monaco editor on the right" class="studio-img active" data-shot-img="editor">
+            <img src="assets/screenshot-worldlines.png?v=__VERSION__" alt="Termina Worldlines view comparing Reference A and Alternative B side by side" class="studio-img" data-shot-img="worldlines" loading="lazy">
+          </div>
+
+          <div class="studio-readout" id="studio-readout-editor">
+            <div class="studio-note">
+              <div class="k">Command bar</div>
+              <p>Switch projects, search files, paste a GitHub Issue or PR link with <code>⌘K</code>, and see active alerts on the right.</p>
+            </div>
+            <div class="studio-note">
+              <div class="k">Live terminal</div>
+              <p>Every file read, edit, and shell command renders inline, with test status pinned at the bottom.</p>
+            </div>
+            <div class="studio-note">
+              <div class="k">Baseline diffs</div>
+              <p>Termina tracks edits against the start of the run so you can review changes before staging anything in Git.</p>
+            </div>
           </div>
         </div>
-        <div class="step">
-          <div class="step-num">03<small>VERIFY</small></div>
+      </div>
+    </section>
+
+    <!-- ============ WORLDLINES & CHALLENGE LAB ============ -->
+    <section id="worldlines" class="band">
+      <div class="container">
+        <div class="section-header">
           <div>
-            <h3>Run tests in the background; the verdict reaches the agent</h3>
-            <p><code>✓ Verify</code> runs your test suite as a background process and delivers green or red on the agent's next turn. Settled dispatch workers auto-verify once, TypeScript projects get silent background typechecks, and failures dot the idle tab until you look. Inside candidate worlds the same verify runs sandboxed with network denied.</p>
+            <span class="eyebrow">Worldlines</span>
+            <h2>Fork any timeline dot.<br><span class="hl">Compare two approaches side by side.</span></h2>
+          </div>
+          <p class="section-sub">
+            On macOS, click <code>Fork Run</code> or <code>Cmd+Click</code> any timeline dot to clone your project with APFS Copy-on-Write. Large folders like <code>node_modules</code> or <code>target</code> stay instant, and each candidate runs inside <code>sandbox-exec</code>.
+          </p>
+        </div>
+
+        <div class="wl-layout">
+          <div class="wl-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:11px;color:var(--muted)">
+              <span>HOW WORLDLINES WORK</span>
+              <span style="color:var(--purple)">3-way merge</span>
+            </div>
+
+            <svg class="wl-svg" viewBox="0 0 600 290" fill="none" aria-label="Worldlines branching and merge flow">
+              <line x1="20" y1="145" x2="580" y2="145" stroke="#252b36" stroke-dasharray="4 4"/>
+              <rect x="20" y="114" width="126" height="62" rx="7" fill="#171b23" stroke="#323a49"/>
+              <text x="34" y="138" fill="#edf1f7" font-family="ui-monospace, monospace" font-size="11" font-weight="600">DOT SNAPSHOT</text>
+              <text x="34" y="158" fill="#9aa4b6" font-family="ui-monospace, monospace" font-size="10">Saved tree state</text>
+
+              <path d="M 146 145 C 185 145, 190 66, 232 66" stroke="#3dd68c" stroke-width="2"/>
+              <path d="M 146 145 C 185 145, 190 224, 232 224" stroke="#e8a849" stroke-width="2"/>
+              <circle cx="166" cy="145" r="5" fill="#e8a849"/>
+
+              <rect x="232" y="34" width="176" height="64" rx="7" fill="#11141a" stroke="#3dd68c"/>
+              <text x="246" y="57" fill="#3dd68c" font-family="ui-monospace, monospace" font-size="11" font-weight="600">A · REFERENCE</text>
+              <text x="246" y="74" fill="#9aa4b6" font-family="ui-monospace, monospace" font-size="10">APFS clone · sandboxed</text>
+              <text x="246" y="88" fill="#6e788a" font-family="ui-monospace, monospace" font-size="9.5">offline tests pass</text>
+
+              <rect x="232" y="192" width="176" height="64" rx="7" fill="#11141a" stroke="#e8a849"/>
+              <text x="246" y="215" fill="#e8a849" font-family="ui-monospace, monospace" font-size="11" font-weight="600">B · CHALLENGE</text>
+              <text x="246" y="232" fill="#9aa4b6" font-family="ui-monospace, monospace" font-size="10" id="svg-challenge-label">Fewer deps</text>
+              <text x="246" y="246" fill="#6e788a" font-family="ui-monospace, monospace" font-size="9.5">offline tests pass</text>
+
+              <path d="M 408 66 C 436 66, 442 145, 466 145" stroke="#3dd68c" stroke-width="1.8"/>
+              <path d="M 408 224 C 436 224, 442 145, 466 145" stroke="#e8a849" stroke-width="1.8"/>
+
+              <rect x="466" y="106" width="114" height="78" rx="7" fill="#171b23" stroke="#a78bfa"/>
+              <text x="480" y="131" fill="#a78bfa" font-family="ui-monospace, monospace" font-size="11" font-weight="600">PROMOTE</text>
+              <text x="480" y="150" fill="#edf1f7" font-family="ui-monospace, monospace" font-size="10">3-way merge</text>
+              <text x="480" y="167" fill="#9aa4b6" font-family="ui-monospace, monospace" font-size="9.5">or .patch / PR</text>
+            </svg>
+
+            <div class="wl-footnote">
+              Promoting writes the winning files into your workspace and leaves <code>.git</code> history alone. Discarding removes the clones.
+            </div>
+          </div>
+
+          <div class="wl-panel">
+            <div style="font-family:var(--mono);font-size:11px;color:var(--muted)">CHALLENGE CONSTRAINTS</div>
+            <div class="challenge-pills" role="group" aria-label="Challenge constraints">
+              <button type="button" class="challenge-pill" data-challenge="deps" aria-pressed="true">Fewer deps</button>
+              <button type="button" class="challenge-pill" data-challenge="api" aria-pressed="false">Preserve API</button>
+              <button type="button" class="challenge-pill" data-challenge="simple" aria-pressed="false">Simpler impl</button>
+              <button type="button" class="challenge-pill" data-challenge="perf" aria-pressed="false">Perf-first</button>
+            </div>
+
+            <div class="challenge-prompt-box">
+              <span class="lbl">Extra instruction for Candidate B</span>
+              <span id="challenge-prompt-text">Solve the same task without adding npm or cargo packages. Use built-in standard library APIs only.</span>
+            </div>
+
+            <table class="evidence-table" aria-label="Candidate comparison">
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  <th>A · Reference</th>
+                  <th>B · Challenge</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Offline Verify</td>
+                  <td class="val-good" id="ev-a-verify">pass (18/18)</td>
+                  <td class="val-good" id="ev-b-verify">pass (18/18)</td>
+                </tr>
+                <tr>
+                  <td>Files / Net LOC</td>
+                  <td id="ev-a-loc">3 files · +64 / -12</td>
+                  <td id="ev-b-loc">2 files · +38 / -10</td>
+                </tr>
+                <tr>
+                  <td>Added Deps</td>
+                  <td id="ev-a-deps">+1 (jose)</td>
+                  <td class="val-good" id="ev-b-deps">0 (node:crypto)</td>
+                </tr>
+                <tr>
+                  <td>Summary</td>
+                  <td id="ev-a-note">Baseline complete</td>
+                  <td class="val-accent" id="ev-b-note">Smaller diff, no new deps</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div class="wl-footnote">Example run. Offline Verify executes your project's own test and typecheck scripts.</div>
           </div>
         </div>
-        <div class="step">
-          <div class="step-num">04<small>CONVERGE</small></div>
+      </div>
+    </section>
+
+    <!-- ============ FEATURES ============ -->
+    <section id="capabilities" class="band">
+      <div class="container">
+        <div class="section-header">
           <div>
-            <h3>Fork any moment, rank candidates, promote the winner</h3>
-            <p>Every agent action is a snapshot. Fork one into isolated candidate trees, replay the task, rank them with deterministic evidence, and three-way merge the best one back.</p>
+            <span class="eyebrow">Features</span>
+            <h2>One window for <span class="hl">the whole loop.</span></h2>
+          </div>
+          <p class="section-sub">
+            Run the agent, review the diff, inspect the UI, and verify before anything touches your branch.
+          </p>
+        </div>
+
+        <div class="spec-grid">
+          <article class="spec-cell">
+            <span class="spec-idx">01 · TERMINAL</span>
+            <h3>Built-in agent or your own CLI</h3>
+            <p>Use the built-in agent with <code>/login</code>, <code>/models</code>, <code>/effort</code>, <code>/plan</code>, <code>/skills</code>, <code>/mcp</code>, and <code>/doctor</code>, or open Claude, Codex, Grok, Gemini, Muse, or a regular shell.</p>
+            <div class="spec-cmd">Cmd/Ctrl+T · @file · paste screenshots</div>
+          </article>
+
+          <article class="spec-cell">
+            <span class="spec-idx">02 · DIFF REVIEW</span>
+            <h3>Accept or revert by hunk</h3>
+            <p>Every edit opens against your starting baseline in Monaco. Keep the hunks you want, discard the rest, and copy a commit subject written from the final diff.</p>
+            <div class="spec-cmd">Accept hunk · Revert hunk · Copy commit subject</div>
+          </article>
+
+          <article class="spec-cell">
+            <span class="spec-idx">03 · WEB PREVIEW</span>
+            <h3>Click UI into the prompt</h3>
+            <p>Open your local dev server beside the terminal. Click any element to capture its selector, size, and source file, then send it to the agent.</p>
+            <div class="spec-cmd">termina preview &lt;url&gt; · visual element picker</div>
+          </article>
+
+          <article class="spec-cell">
+            <span class="spec-idx">04 · GITHUB</span>
+            <h3>Paste an Issue or PR link</h3>
+            <p>Drop a GitHub Issue or PR URL into <code>⌘K</code> or the Plan Board to pull context straight into a task instead of copying threads by hand.</p>
+            <div class="spec-cmd">Cmd/Ctrl+K → paste github.com/.../issues/N</div>
+          </article>
+
+          <article class="spec-cell">
+            <span class="spec-idx">05 · CLI &amp; BACKGROUND</span>
+            <h3>Control Termina from your shell</h3>
+            <p>Open folders, run tests, launch previews, or check blocked runs with the <code>termina</code> CLI. Closing the window does not kill running agents, and desktop alerts fire when input is needed.</p>
+            <div class="spec-cmd">termina open · verify · preview · attention</div>
+          </article>
+
+          <article class="spec-cell">
+            <span class="spec-idx">06 · COMPANION</span>
+            <h3>Approve tool calls from your phone</h3>
+            <p>Turn on the local mobile web app over LAN or Tailscale, pair with a one-time code, and approve or deny commands away from your desk. No cloud relay.</p>
+            <div class="spec-cmd">Local / Tailscale PWA · live SSE updates</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SAFETY ============ -->
+    <section id="safety" class="band">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="eyebrow">Safety</span>
+            <h2>Keep your repo clean.<br><span class="hl">Keep experimental runs isolated.</span></h2>
+          </div>
+          <p class="section-sub">
+            Termina separates the UI, snapshot engine, and forked runs so a bad agent turn stays easy to unwind.
+          </p>
+        </div>
+
+        <div class="arch-stack">
+          <div class="arch-layer">
+            <span class="arch-badge">UI ISOLATION</span>
+            <h3>Editor UI has no shell access</h3>
+            <p>The editor and terminal views talk to the main app over typed messages. They cannot touch your filesystem or spawn processes directly.</p>
+            <ul class="arch-rules">
+              <li>Main app validates every file and terminal request</li>
+              <li>Markdown and SVG previews are sanitized before display</li>
+              <li>Closing the window keeps background runs intact</li>
+            </ul>
+          </div>
+
+          <div class="arch-layer core">
+            <span class="arch-badge">SNAPSHOT ENGINE</span>
+            <h3>Rust snapshots, read-only .git</h3>
+            <p>A compiled Rust engine records file baselines, diffs, and three-way merges in its own store outside your repository.</p>
+            <ul class="arch-rules">
+              <li>Never runs git commands or edits .git</li>
+              <li>Prevents two agents from writing the same folder at once</li>
+              <li>Cleans host session variables before spawning an agent</li>
+            </ul>
+          </div>
+
+          <div class="arch-layer sandbox">
+            <span class="arch-badge">SANDBOXED RUNS</span>
+            <h3>macOS sandboxes and offline tests</h3>
+            <p>Worldline candidates run under macOS <code>sandbox-exec</code> profiles that restrict writes to their own clone, and Verify runs without network access.</p>
+            <ul class="arch-rules">
+              <li>APFS Copy-on-Write clones avoid copying node_modules</li>
+              <li>Writes outside the candidate folder are blocked by the OS</li>
+              <li>Offline Verify disables outbound network calls</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="trust-matrix">
+          <div class="trust-item">
+            <div class="k">macOS Apple Silicon</div>
+            <div class="v">Signed and notarized .dmg with full Worldlines and sandboxing.</div>
+          </div>
+          <div class="trust-item">
+            <div class="k">Linux x64</div>
+            <div class="v">AppImage with terminal, diff review, Verify, and timeline. Worldlines is macOS-only.</div>
+          </div>
+          <div class="trust-item">
+            <div class="k">Privacy</div>
+            <div class="v">No analytics or telemetry. Network traffic goes only to your model provider and release update checks.</div>
+          </div>
+          <div class="trust-item">
+            <div class="k">Open source</div>
+            <div class="v">MIT licensed. Full source and build scripts live on GitHub.</div>
           </div>
         </div>
       </div>
+    </section>
 
-      <!-- architecture flow diagram -->
-      <div class="flow-wrap reveal">
-        <svg class="flow-svg" viewBox="0 0 980 300" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Architecture flow: you prompt the agent TUI, events flow through Termina main to the live Monaco IDE above and the Rust snapshot core below">
-          <defs>
-            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0 0L10 5L0 10z" fill="#667085"/>
-            </marker>
-          </defs>
-          <style>
-            .fnode { fill:#11141a; stroke:#252b36; rx:10; }
-            .flabel { font-family:"Departure Mono",monospace; font-size:13px; fill:#edf1f7; }
-            .fk { font-family:"Departure Mono",monospace; font-size:9px; letter-spacing:.18em; fill:#667085; }
-            .fnote { font-family:"Departure Mono",monospace; font-size:10px; fill:#9aa4b6; }
-          </style>
-
-          <!-- YOU -->
-          <rect class="fnode" x="20" y="118" width="120" height="64" rx="10"/>
-          <text class="fk" x="80" y="143" text-anchor="middle">HUMAN</text>
-          <text class="flabel" x="80" y="162" text-anchor="middle">you</text>
-
-          <!-- AGENT TUI -->
-          <rect class="fnode" x="200" y="110" width="170" height="80" rx="10"/>
-          <text class="fk" x="285" y="136" text-anchor="middle">PTY · REAL TUI</text>
-          <text class="flabel" x="285" y="157" text-anchor="middle">agent</text>
-          <text class="fnote" x="285" y="176" text-anchor="middle">any provider · plan mode</text>
-
-          <!-- TERMINA MAIN -->
-          <rect class="fnode" x="430" y="98" width="190" height="104" rx="10" stroke="#e8a849"/>
-          <text class="fk" x="525" y="124" text-anchor="middle" fill="#e8a849">TERMINA MAIN</text>
-          <text class="fnote" x="525" y="146" text-anchor="middle">sidecar events · watcher</text>
-          <text class="fnote" x="525" y="163" text-anchor="middle">write leases · sandboxes</text>
-          <text class="fnote" x="525" y="180" text-anchor="middle">evidence engine</text>
-
-          <!-- MONACO -->
-          <rect class="fnode" x="700" y="18" width="180" height="72" rx="10" stroke="#3dd68c"/>
-          <text class="fk" x="790" y="42" text-anchor="middle" fill="#3dd68c">LIVE IDE</text>
-          <text class="flabel" x="790" y="62" text-anchor="middle">Monaco editor</text>
-
-          <!-- RUST CORE -->
-          <rect class="fnode" x="700" y="210" width="180" height="72" rx="10" stroke="#a78bfa"/>
-          <text class="fk" x="790" y="234" text-anchor="middle" fill="#a78bfa">RUST CORE</text>
-          <text class="fnote" x="790" y="256" text-anchor="middle">snapshots · merges</text>
-          <text class="fnote" x="790" y="271" text-anchor="middle">hint-driven captures</text>
-
-          <!-- connections -->
-          <line class="flow-line" x1="140" y1="150" x2="194" y2="150" stroke="#667085" stroke-width="1.5" marker-end="url(#arr)"/>
-          <line class="flow-line" x1="370" y1="150" x2="424" y2="150" stroke="#667085" stroke-width="1.5" marker-end="url(#arr)"/>
-
-          <path class="flow-line" d="M620 128 C 660 120, 665 70, 694 58" stroke="#3dd68c" stroke-width="1.5" marker-end="url(#arr)"/>
-          <path class="flow-line" d="M620 172 C 660 182, 665 230, 694 242" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arr)"/>
-
-          <text class="fnote" x="652" y="82" fill="#3dd68c">file edits pushed</text>
-          <text class="fnote" x="648" y="222" fill="#a78bfa">every state recorded</text>
-
-          <text class="fnote" x="500" y="240" text-anchor="middle">your .git stays read-only to termina.</text>
-          <text class="fnote" x="500" y="257" text-anchor="middle">snapshots live in a private bare store.</text>
-        </svg>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ WORLDLINES ============ -->
-  <section id="worldlines" class="section">
-    <div class="container">
-      <div class="reveal">
-        <span class="eyebrow">Worldlines</span>
-        <h2 class="section-title">Don't trust the first answer.<br>Fork fate and compare.</h2>
-        <p class="section-sub">This is the fork-and-merge half of the row: any dot becomes two isolated candidates, evidence ranks them, and only the winner comes back.</p>
-      </div>
-
-      <!-- worldline diagram -->
-      <div class="worldline-figure reveal">
-        <svg class="wl-svg" id="wl-svg" viewBox="0 0 1020 320" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram of a session timeline that forks at dot three into candidate A and candidate B; candidate B wins on evidence and merges back into the trunk">
-          <style>
-            .wt { font-family:"Departure Mono",monospace; font-size:11px; fill:#9aa4b6; }
-            .wk { font-family:"Departure Mono",monospace; font-size:9px; letter-spacing:.2em; fill:#667085; }
-            .wb { font-family:"Departure Mono",monospace; font-size:12px; fill:#e8a849; }
-            .wa { font-family:"Departure Mono",monospace; font-size:12px; fill:#a78bfa; }
-          </style>
-
-          <!-- base trunk -->
-          <path id="wl-trunk" class="wl-path" d="M40 160 H 380" stroke="#323a49" stroke-width="2"/>
-          <path id="wl-trunk2" class="wl-path" d="M520 160 H 860" stroke="#323a49" stroke-width="2"/>
-
-          <!-- fork point -->
-          <circle class="wl-node" cx="450" cy="160" r="9" fill="#0b0d11" stroke="#edf1f7" stroke-width="2"/>
-          <circle class="wl-node" cx="450" cy="160" r="3.5" fill="#edf1f7"/>
-          <text class="wk wl-node" x="450" y="196" text-anchor="middle">FORK POINT</text>
-          <text class="wt wl-node" x="450" y="212" text-anchor="middle">dot 05 · any settled moment</text>
-
-          <!-- branch A (reference) up -->
-          <path id="wl-a" class="wl-path" d="M459 153 C 520 100, 600 78, 700 76 H 800" stroke="#a78bfa" stroke-width="2"/>
-          <circle class="wl-node" cx="810" cy="76" r="7" fill="#0b0d11" stroke="#a78bfa" stroke-width="2"/>
-          <text class="wa wl-node" x="830" y="70">candidate A</text>
-          <text class="wt wl-node" x="830" y="86" fill="#667085">the original future</text>
-
-          <!-- branch B (challenger) down -->
-          <path id="wl-b" class="wl-path" d="M459 167 C 520 220, 600 244, 700 246 H 800" stroke="#e8a849" stroke-width="2"/>
-          <circle class="wl-node" cx="810" cy="246" r="7" fill="#e8a849" stroke="#e8a849" stroke-width="2"/>
-          <text class="wb wl-node" x="830" y="240">candidate B ★</text>
-          <text class="wt wl-node" x="830" y="256" fill="#667085">replayed + verified</text>
-
-          <!-- merge back -->
-          <path id="wl-merge" class="wl-path" d="M817 246 C 850 246, 856 200, 856 166 L 856 164" stroke="#e8a849" stroke-width="2" stroke-dasharray="5 5"/>
-          <path id="wl-merge-arrow" class="wl-path" d="M852 172 L 856 162 L 860 172" stroke="#e8a849" stroke-width="2"/>
-
-          <!-- start dots on trunk -->
-          <circle class="wl-node" cx="60" cy="160" r="6" fill="#0b0d11" stroke="#667085" stroke-width="2"/>
-          <circle class="wl-node" cx="160" cy="160" r="6" fill="#0b0d11" stroke="#667085" stroke-width="2"/>
-          <circle class="wl-node" cx="260" cy="160" r="6" fill="#0b0d11" stroke="#667085" stroke-width="2"/>
-          <circle class="wl-node" cx="360" cy="160" r="6" fill="#0b0d11" stroke="#667085" stroke-width="2"/>
-          <text class="wk wl-node" x="60" y="138" text-anchor="middle">01</text>
-          <text class="wk wl-node" x="160" y="138" text-anchor="middle">02</text>
-          <text class="wk wl-node" x="260" y="138" text-anchor="middle">03</text>
-          <text class="wk wl-node" x="360" y="138" text-anchor="middle">04</text>
-
-          <!-- challenge profiles label -->
-          <text class="wk wl-node" x="450" y="34" text-anchor="middle" fill="#e8a849">CHALLENGE PROFILES</text>
-          <text class="wt wl-node" x="450" y="52" text-anchor="middle">performance-first · fewer deps · preserve API · simpler impl</text>
-          <line class="wl-node" x1="450" y1="62" x2="450" y2="90" stroke="#252b36" stroke-width="1"/>
-        </svg>
-      </div>
-
-      <div class="compare-grid reveal">
-        <div class="cand cand-a">
-          <span class="cand-tag">Candidate A — reference</span>
-          <h3>The original settled run</h3>
-          <div class="cand-metrics">
-            <div class="metric"><div class="v">34 ms</div><div class="k">P99 latency</div></div>
-            <div class="metric"><div class="v">14.2 MB</div><div class="k">peak memory</div></div>
-            <div class="metric"><div class="v">14/14</div><div class="k">tests pass</div></div>
+    <!-- ============ DOWNLOAD ============ -->
+    <section id="install" class="band">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="eyebrow">Download</span>
+            <h2>Get Termina <span class="hl">v__VERSION__.</span></h2>
           </div>
-          <ul>
-            <li>+1 new dependency introduced</li>
-            <li>+42 lines of churn</li>
-            <li>Ran fully offline in a sandbox-exec profile (macOS)</li>
-          </ul>
+          <p class="section-sub">
+            Each package bundles the desktop app, the Rust snapshot engine, the built-in agent, and Node.
+          </p>
         </div>
 
-        <div class="cand cand-b winner">
-          <span class="cand-win-badge">EVIDENCE WINNER</span>
-          <span class="cand-tag">Candidate B — challenger</span>
-          <h3>Forked from the shared base</h3>
-          <div class="cand-metrics">
-            <div class="metric"><div class="v good">19 ms</div><div class="k">P99 −44%</div></div>
-            <div class="metric"><div class="v good">8.1 MB</div><div class="k">mem −43%</div></div>
-            <div class="metric"><div class="v good">14/14</div><div class="k">tests pass</div></div>
+        <div class="install-grid">
+          <div class="release-dock">
+            <div style="font-family:var(--mono);font-size:11px;color:var(--muted)">RELEASE PACKAGES · v__VERSION__</div>
+
+            <a href="https://github.com/Jesusz0r/termina/releases/download/v__VERSION__/Termina-__VERSION__-arm64.dmg" class="dl-card" id="dl-mac">
+              <div>
+                <div class="dl-title">macOS Apple Silicon (.dmg)</div>
+                <div class="dl-sub">Signed and notarized · Full APFS Worldlines and sandbox-exec</div>
+              </div>
+              <span class="dl-badge" id="dl-mac-badge">Download</span>
+            </a>
+
+            <a href="https://github.com/Jesusz0r/termina/releases/download/v__VERSION__/Termina-__VERSION__.AppImage" class="dl-card" id="dl-linux">
+              <div>
+                <div class="dl-title">Linux x64 (.AppImage)</div>
+                <div class="dl-sub">Terminal, diff review, Verify, and timeline (Worldlines macOS-only)</div>
+              </div>
+              <span class="dl-badge" id="dl-linux-badge">Download</span>
+            </a>
+
+            <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:auto;padding-top:6px">
+              <a href="https://github.com/Jesusz0r/termina/releases/tag/v__VERSION__" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">All v__VERSION__ assets ↗</a>
+              <a href="guide.html" class="btn btn-ghost btn-sm">User guide →</a>
+            </div>
           </div>
-          <ul>
-            <li>Zero new dependencies</li>
-            <li>+18 lines — the smaller diff</li>
-            <li>Clean three-way merge, 0 conflicts</li>
-          </ul>
-        </div>
-      </div>
 
-      <div class="verdict reveal">
-        <b>evidence verdict</b><br>
-        Candidate B wins: −44% p99 latency, −43% memory, zero new deps, minimal churn.<br>
-        → promoted to trunk via journaled three-way merge. crash-safe.
-      </div>
-    </div>
-  </section>
+          <div class="install-box">
+            <div class="install-tabs" role="tablist" aria-label="Quickstart commands">
+              <button type="button" class="install-tab active" role="tab" aria-selected="true" data-install="cli">CLI commands</button>
+              <button type="button" class="install-tab" role="tab" aria-selected="false" data-install="launch">First launch</button>
+              <button type="button" class="install-tab" role="tab" aria-selected="false" data-install="source">From source</button>
+            </div>
 
-  <!-- ============ SAFETY ============ -->
-  <section id="safety" class="section">
-    <div class="container">
-      <div class="reveal">
-        <span class="eyebrow">Guardrails</span>
-        <h2 class="section-title">An agent with root instincts,<br>on a short leash.</h2>
-        <p class="section-sub">The row only works if every step is reversible. Termina isolates everything the agent touches — and never writes your repo.</p>
-      </div>
+            <div class="install-pane active" data-install-pane="cli">
+              <p>Control Termina from any shell:</p>
+              <div class="cmd">
+                <pre id="cmd-cli">termina open .
+termina preview http://localhost:5173
+termina verify
+termina attention</pre>
+                <button type="button" class="copy-btn" data-copy="cmd-cli">Copy</button>
+              </div>
+            </div>
 
-      <div class="guard-grid reveal">
-        <div class="guard">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8a849" stroke-width="1.6"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
-          <span class="g-key">ISOLATION</span>
-          <h3>OS-level sandboxes</h3>
-          <p>Candidate agents run inside macOS <code>sandbox-exec</code> profiles: your project, your home, and the snapshot store are denied, and child processes inherit the walls. Evidence and verify workers go further — fully offline.</p>
-        </div>
-        <div class="guard">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8a849" stroke-width="1.6"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
-          <span class="g-key">YOUR REPO</span>
-          <h3>Zero Git pollution</h3>
-          <p>All snapshots live in an app-owned bare store with read-only alternates. Your personal <code>.git</code>, branches, and stash are never written.</p>
-        </div>
-        <div class="guard">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8a849" stroke-width="1.6"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-          <span class="g-key">CONCURRENCY</span>
-          <h3>Write leases</h3>
-          <p>Main-process leases stop two writers from editing one tree during critical operations. Editors save and re-acquire before every checkpoint.</p>
-        </div>
-        <div class="guard">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8a849" stroke-width="1.6"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
-          <span class="g-key">SPEED</span>
-          <h3>APFS copy-on-write forks (macOS)</h3>
-          <p>Candidate workspaces materialize in milliseconds without duplicating <code>node_modules</code>. Forking feels instant because it is.</p>
-        </div>
-        <div class="guard">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8a849" stroke-width="1.6"><path d="M3 12a9 9 0 109-9"/><path d="M3 4v5h5"/><path d="M12 7v5l3 3"/></svg>
-          <span class="g-key">RECOVERY</span>
-          <h3>Crash-proof promotion</h3>
-          <p>Merges write an atomic pre-image journal before touching a byte. Kill the power mid-promote; the next launch rolls back cleanly.</p>
-        </div>
-        <div class="guard">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8a849" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h0a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51h0a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v0a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-          <span class="g-key">PRIVACY</span>
-          <h3>Everything stays local</h3>
-          <p>Events, sessions, snapshots, and evidence runs live on your disk. No cloud relay, no telemetry, no account required.</p>
-        </div>
-      </div>
-    </div>
-  </section>
+            <div class="install-pane" data-install-pane="launch">
+              <p>Open a folder with <code>Cmd/Ctrl+O</code>, sign in to your provider inside the terminal, and pick a model:</p>
+              <div class="cmd">
+                <pre id="cmd-launch">/login
+/models
+/effort medium
+/plan</pre>
+                <button type="button" class="copy-btn" data-copy="cmd-launch">Copy</button>
+              </div>
+            </div>
 
-  <!-- ============ SPEED ============ -->
-  <section id="speed" class="section">
-    <div class="container">
-      <div class="reveal">
-        <span class="eyebrow">Speed</span>
-        <h2 class="section-title">Fast enough to record everything.</h2>
-        <p class="section-sub">Watch-live means snapshotting on every agent action. The hot paths run in a compiled Rust binary — never the Git CLI. Rows below are historical samples from before the single-boundary timing fix, including the ones where git holds its own — not current claims.</p>
-      </div>
-
-      <div class="bench-chart reveal" id="bench-chart">
-        <div class="bench-row">
-          <div class="bench-name">Snapshot capture<small>per agent action, 10-file change</small></div>
-          <div class="bench-bars">
-            <div class="bar-row"><span>termina</span><div class="bar-track"><div class="bar core" data-w="13"></div></div></div>
-            <div class="bar-row"><span>git cli</span><div class="bar-track"><div class="bar git" data-w="100"></div></div></div>
+            <div class="install-pane" data-install-pane="source">
+              <p>Requires Node 22+, <code>pnpm</code>, and Rust (<code>cargo</code>):</p>
+              <div class="cmd">
+                <pre id="cmd-source">git clone https://github.com/Jesusz0r/termina.git
+cd termina &amp;&amp; pnpm install &amp;&amp; pnpm run dev</pre>
+                <button type="button" class="copy-btn" data-copy="cmd-source">Copy</button>
+              </div>
+            </div>
           </div>
-          <div class="bench-speed">7×</div>
-        </div>
-        <div class="bench-row">
-          <div class="bench-name">Full-tree snapshot<small>cold scan, 1,000-file working tree</small></div>
-          <div class="bench-bars">
-            <div class="bar-row"><span>termina</span><div class="bar-track"><div class="bar core" data-w="20"></div></div></div>
-            <div class="bar-row"><span>git cli</span><div class="bar-track"><div class="bar git" data-w="100"></div></div></div>
-          </div>
-          <div class="bench-speed">5×</div>
-        </div>
-        <div class="bench-row">
-          <div class="bench-name">Candidate materialize<small>full workspace export</small></div>
-          <div class="bench-bars">
-            <div class="bar-row"><span>termina</span><div class="bar-track"><div class="bar core" data-w="100"></div></div></div>
-            <div class="bar-row"><span>git cli</span><div class="bar-track"><div class="bar git" data-w="99"></div></div></div>
-          </div>
-          <div class="bench-speed" style="color:var(--dim)">on par</div>
-        </div>
-        <div class="bench-row">
-          <div class="bench-name">Three-way merge<small>conflict-free, 100-file diff</small></div>
-          <div class="bench-bars">
-            <div class="bar-row"><span>termina</span><div class="bar-track"><div class="bar core" data-w="100"></div></div></div>
-            <div class="bar-row"><span>git cli</span><div class="bar-track"><div class="bar git" data-w="60"></div></div></div>
-          </div>
-          <div class="bench-speed" style="color:var(--amber)">0.6× — git wins</div>
-        </div>
-        <div class="bench-note">historical · pre-timing-fix medians of phased samples on an apple m4, release build · lower is better · the core owns merges for isolation and zero repo pollution, not raw speed · reproduce: node --experimental-strip-types scripts/perf-compare.ts · re-measurement pending — not a current performance claim</div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ INSTALL ============ -->
-  <section id="install" class="section">
-    <div class="container">
-      <div class="reveal">
-        <span class="eyebrow">Get it</span>
-        <h2 class="section-title">Two minutes from download<br>to your first session.</h2>
-        <p class="section-sub">Open a folder, then <code>/login</code> and <code>/models</code>. Worldlines — fork, compare, promote — need a Git repo and macOS sandbox helpers; they are not available on Linux yet.</p>
-      </div>
-
-      <div class="install-box reveal">
-        <div class="install-tabs">
-          <button class="install-tab active" data-tab="dmg">macOS / Linux app</button>
-          <button class="install-tab" data-tab="source">from source</button>
-        </div>
-
-        <div class="install-pane active" data-pane="dmg">
-          <p>Signed and notarized for macOS (Apple Silicon). Standalone AppImage for Linux x64. Ships its own Node runtime and the compiled Rust core — nothing else to install.</p>
-          <div class="dl-row">
-            <a href="https://github.com/Jesusz0r/termina/releases/download/v__VERSION__/Termina-__VERSION__-arm64.dmg" class="btn btn-primary">↓ macOS .dmg (Apple Silicon)</a>
-            <a href="https://github.com/Jesusz0r/termina/releases/download/v__VERSION__/Termina-__VERSION__.AppImage" class="btn btn-ghost">↓ Linux AppImage (x64)</a>
-            <a href="https://github.com/Jesusz0r/termina/releases/tag/v__VERSION__" target="_blank" class="btn btn-ghost">all releases ↗</a>
-          </div>
-          <p style="margin-top:16px; margin-bottom:0;">First launch: open a folder, then run <code>/login</code> and <code>/models</code> in the terminal to pick your provider.</p>
-        </div>
-
-        <div class="install-pane" data-pane="source">
-          <p>Requires Node ≥ 22.19, pnpm, and Rust/cargo — verified from your checkout:</p>
-          <div class="cmd">
-            <code>git clone https://github.com/Jesusz0r/termina.git &amp;&amp; cd termina &amp;&amp; sh scripts/install.sh</code>
-            <button class="copy-btn copy-cmd" data-cmd="git clone https://github.com/Jesusz0r/termina.git && cd termina && sh scripts/install.sh">copy</button>
-          </div>
-          <p style="margin-top:16px; margin-bottom:0;">Then start it with <code>pnpm run dev</code>. Packaged releases remain the no-toolchain install path.</p>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- ============ FINAL CTA ============ -->
-  <section class="final">
-    <div class="final-glow"></div>
-    <div class="container">
-      <span class="eyebrow" style="justify-content:center;">No account. No cloud. MIT.</span>
-      <h2>Stop reviewing blind diffs.<br><span class="hl">Start holding the timeline.</span></h2>
-      <p>Watch live, verify in one click, fork any moment, merge only the winner. No account. No cloud. MIT.</p>
-      <div class="hero-ctas">
-        <a href="https://github.com/Jesusz0r/termina/releases/download/v__VERSION__/Termina-__VERSION__-arm64.dmg" class="btn btn-primary">↓ Download Termina v__VERSION__ — free</a>
-        <a href="https://github.com/Jesusz0r/termina" target="_blank" class="btn btn-ghost">read the source ↗</a>
-      </div>
-    </div>
-  </section>
+  </main>
 
   <!-- ============ FOOTER ============ -->
   <footer class="footer">
     <div class="container footer-inner">
-      <span>TERMINA © 2026 JESUS MENDOZA · MIT</span>
+      <span>TERMINA v__VERSION__ · © 2026 JESUS MENDOZA · MIT LICENSE</span>
       <div class="footer-links">
-        <a href="https://github.com/Jesusz0r/termina" target="_blank">GITHUB</a>
-        <a href="https://github.com/Jesusz0r/termina/releases" target="_blank">RELEASES</a>
-        <a href="guide.html">GUIDE</a>
-        <a href="#watch">TOP ↑</a>
+        <a href="guide.html">USER GUIDE</a>
+        <a href="https://github.com/Jesusz0r/termina" target="_blank" rel="noopener">GITHUB</a>
+        <a href="https://github.com/Jesusz0r/termina/releases" target="_blank" rel="noopener">RELEASES</a>
+        <a href="https://github.com/Jesusz0r/termina/issues" target="_blank" rel="noopener">ISSUES</a>
       </div>
     </div>
   </footer>
 
-  <script src="app.js"></script>
+  <!-- ============ SITE COMMAND PALETTE (⌘K) ============ -->
+  <div class="cmd-backdrop" id="cmd-palette" role="dialog" aria-modal="true" aria-labelledby="cmd-palette-input" aria-hidden="true">
+    <div class="cmd-modal">
+      <div class="cmd-input-row">
+        <span style="color:var(--accent);font-family:var(--mono)">&gt;</span>
+        <input type="text" id="cmd-palette-input" class="cmd-input" placeholder="Jump to section, switch mode, or copy CLI…" autocomplete="off">
+        <span class="kbd" style="font-family:var(--mono);font-size:10px;color:var(--dim)">ESC</span>
+      </div>
+      <div class="cmd-list" id="cmd-palette-list" role="listbox"></div>
+    </div>
+  </div>
+
+  <script src="app.js?v=__VERSION__" defer></script>
 </body>
 </html>
