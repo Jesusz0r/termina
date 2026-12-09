@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeToolCallArguments, TOOL_CALL_ARGUMENT_ERROR, toolExecutionWaves, toolInputError } from "../../../agent-core/tool-dispatch.ts";
+import { builtinClientTools } from "../../../agent-core/main.ts";
 import { SUBAGENT_TOOL_DEFS } from "../../../agent-core/subagents.ts";
 
 const call = (name: string, input: unknown = {}) => ({ name, input });
@@ -72,11 +73,17 @@ describe("tool batch admission and ordering", () => {
     expect(waves.flat().map((entry) => entry.index)).toEqual(calls.map((_, i) => i));
   });
 
-  it("places bash, mutations, subagents and unknown MCP actions behind barriers", () => {
-    for (const action of ["bash", "write_file", "edit", "spawn_subagent", "message_subagent", "mcp_anything"]) {
+  it("places bash, mutations, prune_context, subagents and unknown MCP actions behind barriers", () => {
+    for (const action of ["bash", "write_file", "edit", "prune_context", "spawn_subagent", "message_subagent", "mcp_anything"]) {
       const waves = toolExecutionWaves([call("read_file"), call("grep"), call(action), call("read_file"), call("glob")]);
       expect(waves.map((wave) => wave.map((entry) => entry.index))).toEqual([[0, 1], [2], [3, 4]]);
     }
+    const pruneSchema = builtinClientTools().find((tool) => tool.name === "prune_context")!;
+    expect(pruneSchema).toBeDefined();
+    expect(toolInputError(call("prune_context", {}), [pruneSchema])).toBeNull();
+    expect(toolInputError(call("prune_context", { keep_recent: 4 }), [pruneSchema])).toBeNull();
+    expect(toolInputError(call("prune_context", { keep_recent: 0 }), [pruneSchema])).toContain("at least 1");
+    expect(toolInputError(call("prune_context", { keep_recent: 21 }), [pruneSchema])).toContain("at most 20");
   });
 
   it("coalesces exact read arguments regardless of key ordering but not across a state change", () => {

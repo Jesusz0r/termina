@@ -316,6 +316,7 @@ import {
 import {
   estimateReclaimTokens,
   makePruneRevision,
+  planManualPruneStubs,
   planPruneStubs as planReclaimStubs,
   pruneCooldownHolds,
   type PruneCooldown,
@@ -1990,7 +1991,7 @@ async function executeTool(use: ToolUse, parentTruncated = false): Promise<ToolO
     return notExecuted("error: protected file edit denied");
   }
   let finish: (() => void) | undefined;
-  if (sessionEnvironment.TERMINA_HOST_PID && !READ_TOOLS.has(use.name)) {
+  if (sessionEnvironment.TERMINA_HOST_PID && !READ_TOOLS.has(use.name) && use.name !== "prune_context") {
     const admission = await requestToolWriteAccess(use);
     if (!admission.ok) return notExecuted(`error: ${admission.error}`);
     finish = admission.finish;
@@ -2099,6 +2100,14 @@ async function executeAdmittedTool(use: ToolUse, parentTruncated: boolean): Prom
       ...(sandboxProfile ? { sandboxProfile } : {}),
     });
     return done(use, got);
+  }
+  if (use.name === "prune_context") {
+    const keepRecent = typeof use.input.keep_recent === "number" ? use.input.keep_recent : undefined;
+    const pruned = await applyManualPrune(keepRecent);
+    if (pruned.targets === 0) {
+      return done(use, "nothing eligible to prune (working memory is already compact)");
+    }
+    return done(use, `pruned ${pruned.targets} block${pruned.targets === 1 ? "" : "s"} (~${pruned.tokens} tokens reclaimed; full records remain on disk)`);
   }
   if (use.name === "spawn_subagent") {
     // Worldline candidates run sandboxed with auto-approve; a host-spawned
@@ -2313,6 +2322,23 @@ const TOOLS: Array<Record<string, unknown>> = [
     name: "fetch",
     description: "Fetch an https URL. Output caps near 20 KB. No file or data URLs.",
     input_schema: { type: "object", additionalProperties: false, properties: { url: { type: "string" } }, required: ["url"] },
+  },
+  {
+    name: "prune_context",
+    description:
+      "Stub bulky older tool outputs and drop older thinking blocks from working memory via a durable session revision. Full records stay on disk. Use after finishing a subtask when old outputs are no longer needed.",
+    input_schema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        keep_recent: {
+          type: "integer",
+          minimum: 1,
+          maximum: 20,
+          description: "Recent messages to keep unpruned (default 2).",
+        },
+      },
+    },
   },
   ...(process.platform === "darwin" && interactivePrimarySession() ? [desktopToolDefinition()] : []),
   ...((process.platform === "darwin" || process.platform === "linux") && interactivePrimarySession() ? [browserToolDefinition()] : []),
@@ -2830,6 +2856,52 @@ function reclaimEvidenceForRevision(
   };
 }
 
+async function applyPruneRevision(plan: ReclaimPick[]): Promise<{ targets: number; tokens: number }> {
+  const revision = makePruneRevision(`prune-${randomUUID()}`, plan);
+  const before = replayStateForHistory();
+  let storageSeqForRevision: number;
+  try {
+    storageSeqForRevision = persist({ ...revision });
+  } catch (error) {
+    pendingReclaimEvidence = reclaimEvidenceForRevision(
+      revision,
+      before,
+      false,
+      error instanceof Error ? error.message : String(error),
+    );
+    throw error;
+  }
+  const applied = applySessionRecord(before, { ...revision, storageSeq: storageSeqForRevision });
+  if (!applied.ok) {
+    pendingReclaimEvidence = reclaimEvidenceForRevision(revision, before, false, applied.error);
+    throw new SessionStoreError(`durable prune receipt could not be applied: ${applied.error}`);
+  }
+  pendingReclaimEvidence = reclaimEvidenceForRevision(revision, before, true);
+  installReplayedHistory(before);
+  recordRevision("prune");
+  const reclaimedTokens = revision.targets.reduce((sum, target) => sum + target.reclaimedTokens, 0);
+  pruneCooldown = {
+    baseTotal: totalTokens(),
+    reclaimedTokens,
+  };
+  syncIndicators();
+  return { targets: revision.targets.length, tokens: reclaimedTokens };
+}
+
+async function applyManualPrune(protectRecentMessages?: number): Promise<{ targets: number; tokens: number }> {
+  const plan = planManualPruneStubs(
+    history.map((message) => ({
+      role: message.role,
+      content: message.content,
+      sseq: message.sseq,
+      tokens: message.tokens,
+    })),
+    { protectRecentMessages },
+  );
+  if (plan.length === 0) return { targets: 0, tokens: 0 };
+  return applyPruneRevision(plan as ReclaimPick[]);
+}
+
 /** Plan and durably apply the canonical reclaim receipt before changing the view.
  * Automatic loop calls pace back-to-back prunes by token growth; explicit
  * intents (overflow retry, /compact) pass ignoreCooldown. */
@@ -2899,34 +2971,7 @@ async function reclaim(ignoreCooldown = false): Promise<number> {
     };
     return 0;
   }
-  const revision = makePruneRevision(`prune-${randomUUID()}`, plan as ReclaimPick[]);
-  const before = replayStateForHistory();
-  let storageSeqForRevision: number;
-  try {
-    storageSeqForRevision = persist({ ...revision });
-  } catch (error) {
-    pendingReclaimEvidence = reclaimEvidenceForRevision(
-      revision,
-      before,
-      false,
-      error instanceof Error ? error.message : String(error),
-    );
-    throw error;
-  }
-  const applied = applySessionRecord(before, { ...revision, storageSeq: storageSeqForRevision });
-  if (!applied.ok) {
-    pendingReclaimEvidence = reclaimEvidenceForRevision(revision, before, false, applied.error);
-    throw new SessionStoreError(`durable prune receipt could not be applied: ${applied.error}`);
-  }
-  pendingReclaimEvidence = reclaimEvidenceForRevision(revision, before, true);
-  installReplayedHistory(before);
-  recordRevision("prune");
-  pruneCooldown = {
-    baseTotal: totalTokens(),
-    reclaimedTokens: revision.targets.reduce((sum, target) => sum + target.reclaimedTokens, 0),
-  };
-  syncIndicators();
-  return revision.targets.length;
+  return (await applyPruneRevision(plan as ReclaimPick[])).targets;
 }
 
 /** Last resort when reclamation alone cannot fit the window: drop whole old

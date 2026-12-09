@@ -30,6 +30,7 @@ export interface ToolUse {
     pattern?: string;
     glob?: string;
     query?: string;
+    keep_recent?: unknown;
     old_text?: string;
     new_text?: string;
     [key: string]: unknown;
@@ -162,6 +163,7 @@ export function reproFor(use: ToolUse): string | undefined {
   if (use.name === "glob") return `glob ${shellQuote(text("pattern"))}`;
   if (use.name === "web_search") return `web_search ${shellQuote(text("query"))}`;
   if (use.name === "fetch") return `fetch ${shellQuote(text("url"))}`;
+  if (use.name === "prune_context") return "prune_context";
   return undefined;
 }
 
@@ -197,6 +199,9 @@ export function toolTranscriptDetail(use: ToolUse): string {
   if (use.name === "bash") return use.input.command ?? "";
   if (use.name === "grep" || use.name === "glob") return use.input.pattern ?? "";
   if (use.name === "fetch") return String(use.input.url ?? "");
+  if (use.name === "prune_context") {
+    return typeof use.input.keep_recent === "number" ? `keep ${use.input.keep_recent}` : "working memory";
+  }
   return "";
 }
 

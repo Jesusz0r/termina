@@ -25,6 +25,7 @@ import type {
 import { HIGH_WATER, LOW_WATER, PROTECT_TURNS, isUserPrompt } from "./compaction.ts";
 import { isRecord } from "../shared/guards.ts";
 const PRUNE_MIN_CHARS = 2_048;
+export const MANUAL_PRUNE_MIN_CHARS = 1_024;
 const MAX_RECEIPT_TARGETS = 256;
 
 type PruneAction = "stub" | "drop";
@@ -187,6 +188,86 @@ function validPlanOptions(opts: unknown): opts is ReclaimPlanOptions {
     (opts.fillTokens === undefined || isFiniteNonNegative(opts.fillTokens));
 }
 
+function pickPruneTargets(
+  normalized: IndexedMessage[],
+  protectedIndexes: ReadonlySet<number>,
+  opts: { quota: number; minChars: number; maxTargets: number; jsonCache: Map<object, string> },
+): PrunePick[] {
+  const picks: PrunePick[] = [];
+  // session.ts applies targets in ascending block-index order.  Dropping a
+  // block shifts later indexes, so emit at most one drop per message and do
+  // not target blocks after that drop in the same revision.
+  const dropSelectedByMessage = new Set<number>();
+  let reclaimed = 0;
+  for (let messageIndex = 0; messageIndex < normalized.length && reclaimed < opts.quota; messageIndex++) {
+    if (protectedIndexes.has(messageIndex)) continue;
+    const message = normalized[messageIndex]!;
+    if (typeof message.content === "string") continue;
+    const blocks = message.content;
+    for (let blockIndex = 0; blockIndex < blocks.length && reclaimed < opts.quota; blockIndex++) {
+      if (dropSelectedByMessage.has(message.sseq)) break;
+      const block = blocks[blockIndex]!;
+      const type = block.type;
+      if (type !== "tool_result" && !isThinkingBlock(block)) continue;
+      if (type === "tool_result" && block.stubbed) continue;
+      if (isThinkingBlock(block) && !blocks.some((candidate) => !isThinkingBlock(candidate))) continue;
+      const chars = sessionBlockChars(block);
+      const visual = visualTokens(block);
+      if (chars < opts.minChars && visual === 0) continue;
+      const payload = payloadText(block, opts.jsonCache);
+      if (payload === null) continue;
+      const metrics = sessionBlockBytesAndHash(block);
+      if (!metrics || metrics.bytes < 1 || metrics.bytes > MAX_SESSION_RECORD_BYTES) continue;
+      const original: SessionReclaimOriginal = {
+        type: type as string,
+        chars,
+        bytes: metrics.bytes,
+        sha256: metrics.sha256,
+      };
+      if (original.bytes < original.chars) continue;
+      const tool = typeof block.tool === "string" ? block.tool : undefined;
+      const repro = typeof block.repro === "string" ? block.repro : undefined;
+      const action: PruneAction = isThinkingBlock(block) ? "drop" : "stub";
+      const reclaimedTokens = estimateReclaimTokensWithCache(payload, opts.jsonCache) + visual;
+      if (reclaimedTokens <= 0) continue;
+      const fallback: SessionReclaimRecovery = {
+        source: "session-record",
+        tool: tool ?? original.type,
+        repro: repro ?? null,
+      };
+      const candidate: SessionReclaimReceiptTarget = {
+        sseq: message.sseq,
+        blockIndex,
+        action,
+        original,
+        reclaimedTokens,
+        ...(tool === undefined ? {} : { tool }),
+        ...(repro === undefined ? {} : { repro }),
+        fallback: "full-read",
+        revisionId: "planner",
+        recovery: fallback,
+      };
+      // Reuse the durable owner's receipt validator for metadata and address
+      // bounds; the planner must never emit a pick that construction rejects.
+      if (!validateSessionReclaimReceipt({ revisionId: "planner", targets: [candidate] }).ok) continue;
+      picks.push({
+        sseq: message.sseq,
+        blockIndex,
+        action,
+        original,
+        reclaimedTokens,
+        ...(tool ? { tool } : {}),
+        ...(repro !== undefined ? { repro } : {}),
+        fallback,
+      });
+      reclaimed += reclaimedTokens;
+      if (action === "drop") dropSelectedByMessage.add(message.sseq);
+      if (picks.length >= opts.maxTargets) return picks;
+    }
+  }
+  return picks;
+}
+
 /**
  * Pick oldest eligible blocks until the low-water mark is projected. Source
  * sequence numbers, not mutable array positions, are the durable addresses.
@@ -226,79 +307,43 @@ export function planPruneStubs(messages: ReclaimMessage[], opts: ReclaimPlanOpti
     guarded += normalized[index]!.messageTokens;
   }
 
-  const picks: PrunePick[] = [];
-  // session.ts applies targets in ascending block-index order.  Dropping a
-  // block shifts later indexes, so emit at most one drop per message and do
-  // not target blocks after that drop in the same revision.
-  const dropSelectedByMessage = new Set<number>();
-  let reclaimed = 0;
-  for (let messageIndex = 0; messageIndex < normalized.length && reclaimed < quota; messageIndex++) {
-    if (protectedIndexes.has(messageIndex)) continue;
-    const message = normalized[messageIndex]!;
-    if (typeof message.content === "string") continue;
-    const blocks = message.content;
-    for (let blockIndex = 0; blockIndex < blocks.length && reclaimed < quota; blockIndex++) {
-      if (dropSelectedByMessage.has(message.sseq)) break;
-      const block = blocks[blockIndex]!;
-      const type = block.type;
-      if (type !== "tool_result" && !isThinkingBlock(block)) continue;
-      if (type === "tool_result" && block.stubbed) continue;
-      if (isThinkingBlock(block) && !blocks.some((candidate) => !isThinkingBlock(candidate))) continue;
-      const chars = sessionBlockChars(block);
-      const visual = visualTokens(block);
-      if (chars < PRUNE_MIN_CHARS && visual === 0) continue;
-      const payload = payloadText(block, jsonCache);
-      if (payload === null) continue;
-      const metrics = sessionBlockBytesAndHash(block);
-      if (!metrics || metrics.bytes < 1 || metrics.bytes > MAX_SESSION_RECORD_BYTES) continue;
-      const original: SessionReclaimOriginal = {
-        type: type as string,
-        chars,
-        bytes: metrics.bytes,
-        sha256: metrics.sha256,
-      };
-      if (original.bytes < original.chars) continue;
-      const tool = typeof block.tool === "string" ? block.tool : undefined;
-      const repro = typeof block.repro === "string" ? block.repro : undefined;
-      const action: PruneAction = isThinkingBlock(block) ? "drop" : "stub";
-      const reclaimedTokens = estimateReclaimTokensWithCache(payload, jsonCache) + visual;
-      if (reclaimedTokens <= 0) continue;
-      const fallback: SessionReclaimRecovery = {
-        source: "session-record",
-        tool: tool ?? original.type,
-        repro: repro ?? null,
-      };
-      const candidate: SessionReclaimReceiptTarget = {
-        sseq: message.sseq,
-        blockIndex,
-        action,
-        original,
-        reclaimedTokens,
-        ...(tool === undefined ? {} : { tool }),
-        ...(repro === undefined ? {} : { repro }),
-        fallback: "full-read",
-        revisionId: "planner",
-        recovery: fallback,
-      };
-      // Reuse the durable owner's receipt validator for metadata and address
-      // bounds; the planner must never emit a pick that construction rejects.
-      if (!validateSessionReclaimReceipt({ revisionId: "planner", targets: [candidate] }).ok) continue;
-      picks.push({
-        sseq: message.sseq,
-        blockIndex,
-        action,
-        original,
-        reclaimedTokens,
-        ...(tool ? { tool } : {}),
-        ...(repro !== undefined ? { repro } : {}),
-        fallback,
-      });
-      reclaimed += reclaimedTokens;
-      if (action === "drop") dropSelectedByMessage.add(message.sseq);
-      if (picks.length >= MAX_RECEIPT_TARGETS) return picks;
-    }
+  return pickPruneTargets(normalized, protectedIndexes, {
+    quota,
+    minChars: PRUNE_MIN_CHARS,
+    maxTargets: MAX_RECEIPT_TARGETS,
+    jsonCache,
+  });
+}
+
+/**
+ * Plan a model-initiated working-memory prune without waiting for HIGH_WATER.
+ * Keeps at least the most recent user/assistant messages intact.
+ */
+export function planManualPruneStubs(
+  messages: ReclaimMessage[],
+  opts?: { protectRecentMessages?: number; minChars?: number; maxTargets?: number },
+): PrunePick[] {
+  const jsonCache = new Map<object, string>();
+  const normalized = normalizeMessages(messages, jsonCache);
+  if (!normalized || normalized.length === 0) return [];
+  const keepRecent = Math.min(
+    normalized.length,
+    Math.max(1, isFiniteNonNegative(opts?.protectRecentMessages) ? opts!.protectRecentMessages : 2),
+  );
+  const minChars = isFiniteNonNegative(opts?.minChars) ? opts!.minChars : MANUAL_PRUNE_MIN_CHARS;
+  const maxTargets = isFiniteNonNegative(opts?.maxTargets) && opts!.maxTargets > 0
+    ? Math.min(MAX_RECEIPT_TARGETS, opts!.maxTargets)
+    : MAX_RECEIPT_TARGETS;
+  const protectedIndexes = new Set<number>();
+  for (let index = normalized.length - keepRecent; index < normalized.length; index++) {
+    protectedIndexes.add(index);
   }
-  return picks;
+  return pickPruneTargets(normalized, protectedIndexes, {
+    quota: Number.POSITIVE_INFINITY,
+    minChars,
+    maxTargets,
+    jsonCache,
+  });
 }
 
 /** Baseline for growth-based prune pacing, owned by the caller. */
