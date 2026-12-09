@@ -15,10 +15,21 @@ import { trustedPath } from "./env.ts";
 import { shellQuote } from "./files.ts";
 
 export const BASH_CAP_BYTES = 20 * 1024;
+/** Minimum and maximum per-call timeout_s accepted from the model. */
+export const BASH_MIN_TIMEOUT_S = 1;
+export const BASH_MAX_TIMEOUT_S = 1_800;
 /** Same wall budget as host Verify (`electron/main.ts` 600s). */
 export const BASH_TIMEOUT_MS = 10 * 60 * 1000;
 /** After SIGKILL, wait this long for the process group to disappear. */
 const BASH_GROUP_REAP_MS = 2_000;
+
+/** Resolve an optional model-provided timeout_s into milliseconds. */
+export function resolveBashTimeoutMs(timeoutS: unknown): number {
+  if (timeoutS === undefined) return BASH_TIMEOUT_MS;
+  if (typeof timeoutS !== "number" || !Number.isSafeInteger(timeoutS)) return BASH_TIMEOUT_MS;
+  const clamped = Math.min(BASH_MAX_TIMEOUT_S, Math.max(BASH_MIN_TIMEOUT_S, timeoutS));
+  return clamped * 1_000;
+}
 
 /** Hold the shell until its own jobs finish, including Git Bash on Windows. */
 export function bashInvocation(command: string): string {
@@ -86,12 +97,14 @@ function bashNotice(
   outputTruncated: boolean,
   repro: string,
   narrower: string,
+  timeoutMs: number,
 ): string | null {
   // A timeout or interrupt kills the process, so the close status is a signal
   // failure. Classify by why we stopped, not by that signal.
   if (state === "timeout") {
     const cut = outputTruncated ? " Output was cut." : "";
-    return `The command timed out.${cut} Narrow it or split it; do not rerun it unchanged. ${repro}`;
+    const seconds = Math.max(1, Math.round(timeoutMs / 1_000));
+    return `The command timed out after ${seconds}s.${cut} Narrow it, split it, or raise timeout_s; do not rerun it unchanged. ${repro}`;
   }
   if (state === "interrupted") return `The command was interrupted. ${repro}`;
   if (status.failed || state === "failed") {
@@ -187,7 +200,7 @@ export function runBash(
       const tag = typeof status.code === "number" ? String(status.code) : status.signal ?? "error";
       let body = `${parts.filter(Boolean).join("\n") || "(no output)"}\n[exit ${tag}]`;
       const outputTruncated = stdoutResult.truncated || stderrResult.truncated;
-      const notice = bashNotice(state, status, outputTruncated, repro, narrower);
+      const notice = bashNotice(state, status, outputTruncated, repro, narrower, timeoutMs);
       if (notice) body += `\n${notice}`;
       const rendered = boundedToolResult(body, {
         maxBytes: BASH_CAP_BYTES,

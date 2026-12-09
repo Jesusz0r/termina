@@ -22,6 +22,7 @@ export interface ToolUse {
     path?: string;
     paths?: unknown;
     command?: string;
+    timeout_s?: unknown;
     content?: string;
     offset?: unknown;
     start_line?: unknown;
