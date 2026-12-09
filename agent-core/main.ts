@@ -109,8 +109,8 @@ import {
   userPromptContent as projectedUserPromptContent,
 } from "./request-projection.ts";
 import { salvageAssistantBlocks, type SalvageBlock } from "./main/stream-salvage.ts";
-import { UsageIndicators } from "./main/usage-indicators.ts";
-export { formatUsageIndicators } from "./main/usage-indicators.ts";
+import { UsageIndicators, formatTurnMeter } from "./main/usage-indicators.ts";
+export { formatTurnMeter, formatUsageIndicators } from "./main/usage-indicators.ts";
 import {
   cacheInputTokens,
   cacheWriteSupportedFor,
@@ -3120,27 +3120,39 @@ function historyHasPendingServerTools(): boolean {
 }
 
 /** Keep client results paired even when a server tool is still outstanding.
- * Claude forbids sibling user text in that case; attach harness guidance as a
- * nested text block without mutating the original tool outcome. */
+ * Claude forbids sibling user text in that case; attach non-tool notes as a
+ * nested text block on the first result without mutating the outcome. */
+export function toolResultsWithNote(
+  results: readonly ContentBlock[],
+  response: readonly Record<string, unknown>[],
+  note: string,
+  nestedPrefix = "",
+): ContentBlock[] {
+  if (!hasPendingServerTools(response)) return [...results, { type: "text", text: note }];
+  if (results.length === 0) return [...results];
+  return results.map((block, index) => index === 0 ? {
+    ...block,
+    content: [
+      ...(Array.isArray(block.content) ? block.content : [{ type: "text", text: String(block.content ?? "") }]),
+      { type: "text", text: `${nestedPrefix}${note}` },
+    ],
+  } : block);
+}
+
+/** Attach loop recovery guidance using the shared server-tool pairing path. */
 export function toolResultsWithRecovery(
   results: readonly ContentBlock[],
   response: readonly Record<string, unknown>[],
   recovery: string,
 ): ContentBlock[] {
-  if (!hasPendingServerTools(response)) return [...results, { type: "text", text: recovery }];
-  return results.map((block, index) => index === 0 ? {
-    ...block,
-    content: [
-      ...(Array.isArray(block.content) ? block.content : [{ type: "text", text: String(block.content ?? "") }]),
-      { type: "text", text: `[Harness recovery guidance]\n${recovery}` },
-    ],
-  } : block);
+  return toolResultsWithNote(results, response, recovery, "[Harness recovery guidance]\n");
 }
 
 type Usage = ProviderUsage;
 
 const usageIndicators = new UsageIndicators();
 let lastUsd: number | null = null;
+let sessionTotalUsd: number | null = null;
 
 interface CallResult {
   blocks: Block[];
@@ -4834,6 +4846,8 @@ async function runPrompt(
   let lastPlanText = "";
   let cacheCostCompactionAttempted = false;
   let toolLoopTracker = emptyToolLoopTracker();
+  let taskTurnCount = 0;
+  const taskStartedAt = Date.now();
   codexTurnState = "";
   // Mid-stream poller: a long model stream must not hold child approvals
   // hostage until the turn ends. The per-turn poll below stays as the
@@ -4961,6 +4975,7 @@ async function runPrompt(
         });
         throw new Error(admissionError);
       }
+      taskTurnCount += 1;
       if (!result.usage) resetUsageContinuity();
       const waste = result.usage
         ? reportUsage(result.usage, result.ttftMs, callStarted, result.cache)
@@ -4978,6 +4993,7 @@ async function runPrompt(
       const traceCache = waste.cache;
       usageIndicators.record(result.usage, route.provider, route.model, "main");
       lastUsd = waste.usd != null && Number.isFinite(waste.usd) && waste.usd >= 0 ? waste.usd : null;
+      if (lastUsd !== null) sessionTotalUsd = (sessionTotalUsd ?? 0) + lastUsd;
       const assistantMsg: Message = { role: "assistant", content: result.blocks as ContentBlock[], tokens: 0, sseq: 0 };
       assistantMsg.tokens = estimateReclaimTokens(assistantMsg.content);
       assistantMsg.sseq = persist({ type: "message", message: { role: "assistant", content: result.blocks } });
@@ -5135,12 +5151,20 @@ async function runPrompt(
         const decision = trackToolLoopTurn(toolLoopTracker, turnCalls);
         toolLoopTracker = decision.tracker;
         stalled = decision.stalled;
+        const responseBlocks = history.flatMap(message => Array.isArray(message.content) ? message.content : []);
         if (decision.recovery) {
           // Persist recovery in model-visible history, not just the terminal.
-          resultBlocks = toolResultsWithRecovery(resultBlocks,
-            history.flatMap(message => Array.isArray(message.content) ? message.content : []), decision.recovery);
+          resultBlocks = toolResultsWithRecovery(resultBlocks, responseBlocks, decision.recovery);
           out(`\n(${decision.recovery})\n`);
         }
+        const meterLine = formatTurnMeter({
+          turn: taskTurnCount,
+          contextTokens: statusContextTokens(),
+          maxContext: contextWindow(),
+          totalUsd: sessionTotalUsd,
+          elapsedMs: Date.now() - taskStartedAt,
+        });
+        resultBlocks = toolResultsWithNote(resultBlocks, responseBlocks, meterLine);
       }
       pushMessage("user", resultBlocks);
       // A tool moment may fork only through the persisted, paired results,
@@ -5415,6 +5439,7 @@ function resetLiveSessionState(): void {
   resetCacheContinuity();
   usageIndicators.reset();
   lastUsd = null;
+  sessionTotalUsd = null;
   postRevision = false;
   revisions = 0;
   revisionKinds = [];
