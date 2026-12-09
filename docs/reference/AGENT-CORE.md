@@ -12,7 +12,7 @@ storage + `/resume` replay, reclamation hysteresis + summarization with
 handoff chaining + emergency overflow + truncate last resort, executable
 stubs + structured inventories, waste attribution with models.dev pricing,
 two-role routing map, bounded concurrency, cwd jail, grep/glob, unique first-occurrence
-edit (replace_all), interruptible bash, web_search, fetch, skill
+edit (replace_all), interruptible bash (optional `timeout_s`), `prune_context`, per-turn `[meter]` resource line, web_search, fetch, skill
 index, prefix `cache_control` on tools and system (`{ type: "ephemeral" }` with no `ttl`; Anthropic default is 5 minutes), last history-block cache pin, GPT-5.6 explicit prompt cache, session `prompt_cache_key` by model family,
 429 and network retry, model-aware `/effort`, live provider reasoning, request-only working-set overlay,
 traces, provider auth, live model list, full-screen TUI, Termina sidecar host contract, core worldline session slice,
@@ -381,10 +381,14 @@ footprint, not these numbers.
   bypasses capacity checks or deletes unreadable locks. The wait reason is
   explicit lock state, not inferred from diagnostic wording.
 - Only consecutive `read_file`, `read_files`, `grep`, `glob`, and `fetch` calls run concurrently
-  (at most four). Writes, bash, subagents, and unknown/MCP tools are ordering
-  barriers. Identical reads share an execution only inside an uninterrupted
-  read segment of one response. Adjacent duplicate actions are explicitly
-  refused, not silently run twice. No result cache crosses a mutation or turn.
+  (at most four). Writes, bash (default 600 s, model-configurable `timeout_s` 1–1800),
+  `prune_context`, subagents, and unknown/MCP tools are ordering barriers. Identical reads
+  share an execution only inside an uninterrupted read segment of one response. Adjacent
+  duplicate actions are explicitly refused, not silently run twice. No result cache crosses
+  a mutation or turn.
+- `prune_context` lets the model reclaim older tool outputs and thinking blocks via a
+  durable `prune` revision after finishing a subtask without waiting for `HIGH_WATER`.
+  It is admitted on interactive and `/plan` turns, and excluded from read-only research children.
 - `agent-core/stall.ts` tracks exact repeats, normalized failures, and cycles up
   to eight turns using a bounded 24-turn hash window. Three repetitions produce
   model-visible recovery guidance (failed edits: re-read and copy a snippet;
@@ -398,8 +402,9 @@ footprint, not these numbers.
   tracker. That mixed-result policy is unchanged.
 - Every admitted client call gets one paired result, including calls refused
   for duplication or cancellation. Duplicate call IDs fail
-  admission. Recovery is appended after results, or nested inside a result when
-  a server tool is unresolved, preserving the provider's continuation rules.
+  admission. Recovery notes and a one-line `[meter]` resource summary (skipped on
+  `/resume` transcript display) are appended after results, or nested inside a
+  result when a server tool is unresolved, preserving the provider's continuation rules.
 - A spawned subagent is never automatically restarted after failure, crash, or
   cancellation: it may already have changed files. Only failures before a
   child launches may retry (three attempts total). Explicit resume retains the

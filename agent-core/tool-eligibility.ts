@@ -28,9 +28,9 @@ export function planTurnRejectsTool(name: string): boolean {
   return !READ_TOOLS.has(name) && name !== "prune_context";
 }
 
-/** Read-only sessions inspect local files without shell, network, or MCP access. */
+/** Read-only research children inspect local files without shell, network, MCP, or pruning. */
 export function readOnlyRejectsTool(name: string): boolean {
-  return planTurnRejectsTool(name) || name === "fetch";
+  return !READ_TOOLS.has(name) || name === "fetch";
 }
 
 /** Discovery adapters are declared only while a catalog exists. */

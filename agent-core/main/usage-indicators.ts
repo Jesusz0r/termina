@@ -81,6 +81,8 @@ function renderIndicators(
   return `tokens ${tokenDisplay(totals.input)} in/${tokenDisplay(totals.output)} out · ${cacheLabel} · context ~${compactTokenCount(context)}/${compactTokenCount(limit)} ${contextPct}%${cost}${flipCount}`;
 }
 
+export const TURN_METER_PREFIX = "[meter] ";
+
 function formatElapsed(elapsedMs: number): string {
   const safeMs = Math.max(0, knownCount(elapsedMs) ?? 0);
   if (safeMs < 60_000) return `${Math.round(safeMs / 1_000)}s`;
@@ -102,7 +104,7 @@ export function formatTurnMeter(opts: {
   const cost = opts.totalUsd !== null && Number.isFinite(opts.totalUsd) && opts.totalUsd >= 0
     ? ` | $${opts.totalUsd.toFixed(4)}`
     : "";
-  return `[meter] turn ${turn} | ctx ~${compactTokenCount(context)}/${compactTokenCount(limit)} (${pct}%)${cost} | ${formatElapsed(opts.elapsedMs)}`;
+  return `${TURN_METER_PREFIX}turn ${turn} | ctx ~${compactTokenCount(context)}/${compactTokenCount(limit)} (${pct}%)${cost} | ${formatElapsed(opts.elapsedMs)}`;
 }
 
 /** Stateless session-total formatter, also exposed by main for its test seam. */
