@@ -2268,7 +2268,7 @@ const TOOLS: Array<Record<string, unknown>> = [
   {
     name: "grep",
     description:
-      "Search file contents with a regular expression. Uses ripgrep when available. Prefer this over bash rg or grep. Groups hits by file, shows sparse files first, and caps per file. Skip ignored directories. Narrow with path or glob when a file has more hits. An empty result is exactly (no matches); broaden the pattern or try a different path/glob, or list files with glob. Edit from a grep hit only when the shown line is complete and unique; copy the hit text, not the line-number header. Otherwise read.",
+      "Search file contents with a regular expression. Uses ripgrep when available. Groups hits by file, shows sparse files first, and caps per file. Skip ignored directories. Narrow with path or glob when a file has more hits. An empty result is exactly (no matches); broaden the pattern or try a different path/glob, or list files with glob. Edit from a grep hit only when the shown line is complete and unique; copy the hit text, not the line-number header. Otherwise read.",
     input_schema: {
       type: "object",
       additionalProperties: false,
@@ -2293,7 +2293,7 @@ const TOOLS: Array<Record<string, unknown>> = [
   {
     name: "bash",
     description:
-      "Run one bash command in the working directory. Default 10 min timeout; set timeout_s (1-1800) to fail fast or wait longer. Waits for background jobs and the process group (`&` does not return early). Combined output caps near 20 KB and always ends with [exit N]. Use grep or glob for file search; do not call rg.",
+      "Run one bash command in the working directory. Default 10 min timeout; set timeout_s (1-1800) to fail fast or wait longer. Waits for background jobs and the process group (`&` does not return early). Combined output caps near 20 KB and always ends with [exit N].",
     input_schema: {
       type: "object",
       additionalProperties: false,

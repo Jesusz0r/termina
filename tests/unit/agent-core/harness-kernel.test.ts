@@ -1770,16 +1770,24 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
         !/skip a fresh typecheck/i.test(FROZEN_IDENTITY),
     );
     check(
-      "frozen identity leaves match and prefix contracts on tools",
-      FROZEN_IDENTITY.includes("Prefer grep/glob when available") &&
+      "frozen identity leaves match, prefix, and search-tool choices to tools and model",
+      !FROZEN_IDENTITY.includes("Prefer grep/glob") &&
         FROZEN_IDENTITY.includes("Reuse observed context") &&
         !FROZEN_IDENTITY.includes("old_text") &&
         !FROZEN_IDENTITY.includes("N|") &&
         !FROZEN_IDENTITY.includes("Edit miss"),
     );
+    const bashTool = builtinClientTools().find((tool) => tool.name === "bash");
     const editTool = builtinClientTools().find((tool) => tool.name === "edit");
     const readTool = builtinClientTools().find((tool) => tool.name === "read_file");
     const grepTool = builtinClientTools().find((tool) => tool.name === "grep");
+    check(
+      "bash and grep lift rigid shell search prohibitions",
+      typeof bashTool?.description === "string" &&
+        !bashTool.description.includes("do not call rg") &&
+        typeof grepTool?.description === "string" &&
+        !grepTool.description.includes("Prefer this over bash"),
+    );
     const editSchema = editTool?.input_schema as { properties?: Record<string, { description?: string }> } | undefined;
     check(
       "edit tool owns old_text uniqueness and miss retry",
