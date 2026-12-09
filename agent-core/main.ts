@@ -188,7 +188,7 @@ import {
   readBoundedRegularFile,
   shellQuote,
 } from "./main/files.ts";
-import { runBash } from "./main/bash.ts";
+import { BASH_MAX_TIMEOUT_S, BASH_MIN_TIMEOUT_S, resolveBashTimeoutMs, runBash } from "./main/bash.ts";
 export { runBash };
 import {
   DesktopSession,
@@ -2092,7 +2092,12 @@ async function executeAdmittedTool(use: ToolUse, parentTruncated: boolean): Prom
       if (sandbox && "error" in sandbox) return notExecuted(sandbox.error);
       sandboxProfile = sandbox?.profile;
     }
-    const got = await runBash(command, { cwd: canonicalCwd, shouldStop: () => interrupted, ...(sandboxProfile ? { sandboxProfile } : {}) });
+    const got = await runBash(command, {
+      cwd: canonicalCwd,
+      timeoutMs: resolveBashTimeoutMs(use.input.timeout_s),
+      shouldStop: () => interrupted,
+      ...(sandboxProfile ? { sandboxProfile } : {}),
+    });
     return done(use, got);
   }
   if (use.name === "spawn_subagent") {
@@ -2288,8 +2293,21 @@ const TOOLS: Array<Record<string, unknown>> = [
   {
     name: "bash",
     description:
-      "Run one bash command in the working directory. 10 min timeout. Waits for background jobs and the process group (`&` does not return early). Combined output caps near 20 KB and always ends with [exit N]. Use grep or glob for file search; do not call rg.",
-    input_schema: { type: "object", additionalProperties: false, properties: { command: { type: "string" } }, required: ["command"] },
+      "Run one bash command in the working directory. Default 10 min timeout; set timeout_s (1-1800) to fail fast or wait longer. Waits for background jobs and the process group (`&` does not return early). Combined output caps near 20 KB and always ends with [exit N]. Use grep or glob for file search; do not call rg.",
+    input_schema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        command: { type: "string" },
+        timeout_s: {
+          type: "integer",
+          minimum: BASH_MIN_TIMEOUT_S,
+          maximum: BASH_MAX_TIMEOUT_S,
+          description: "Optional timeout in seconds (1-1800; default 600).",
+        },
+      },
+      required: ["command"],
+    },
   },
   {
     name: "fetch",

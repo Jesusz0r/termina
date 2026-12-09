@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bashInvocation, runBash } from "../../../agent-core/main/bash.ts";
+import {
+  BASH_TIMEOUT_MS,
+  bashInvocation,
+  resolveBashTimeoutMs,
+  runBash,
+} from "../../../agent-core/main/bash.ts";
+import { builtinClientTools } from "../../../agent-core/main.ts";
+import { toolInputError } from "../../../agent-core/tool-dispatch.ts";
 
 describe("runBash process ownership", () => {
   it("wraps the command so the shell waits for its jobs on EXIT", () => {
@@ -97,7 +104,8 @@ describe("runBash process ownership", () => {
         { cwd: root, timeoutMs: 150 },
       );
       expect(result.state).toBe("timeout");
-      expect(result.continuation).toContain("The command timed out");
+      expect(result.continuation).toContain("The command timed out after 1s");
+      expect(result.continuation).toContain("raise timeout_s");
       expect(result.continuation).not.toContain("The command failed");
       expect(result.content).toContain("The command timed out");
       await new Promise((resolve) => setTimeout(resolve, 1_200));
@@ -105,5 +113,27 @@ describe("runBash process ownership", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it("resolves optional timeout_s within safe integer bounds", () => {
+    expect(resolveBashTimeoutMs(undefined)).toBe(BASH_TIMEOUT_MS);
+    expect(resolveBashTimeoutMs(1)).toBe(1_000);
+    expect(resolveBashTimeoutMs(120)).toBe(120_000);
+    expect(resolveBashTimeoutMs(1_800)).toBe(1_800_000);
+    expect(resolveBashTimeoutMs(0)).toBe(1_000);
+    expect(resolveBashTimeoutMs(9_999)).toBe(1_800_000);
+    expect(resolveBashTimeoutMs(1.5)).toBe(BASH_TIMEOUT_MS);
+    expect(resolveBashTimeoutMs("30")).toBe(BASH_TIMEOUT_MS);
+  });
+
+  it("validates timeout_s on the bash tool schema", () => {
+    const bashSchema = builtinClientTools().find((tool) => tool.name === "bash")!;
+    expect(bashSchema).toBeDefined();
+    expect(toolInputError({ name: "bash", input: { command: "pwd", timeout_s: 1 } }, [bashSchema])).toBeNull();
+    expect(toolInputError({ name: "bash", input: { command: "pwd", timeout_s: 1_800 } }, [bashSchema])).toBeNull();
+    expect(toolInputError({ name: "bash", input: { command: "pwd", timeout_s: 0 } }, [bashSchema])).toContain("at least 1");
+    expect(toolInputError({ name: "bash", input: { command: "pwd", timeout_s: 1_801 } }, [bashSchema])).toContain("at most 1800");
+    expect(toolInputError({ name: "bash", input: { command: "pwd", timeout_s: 1.5 } }, [bashSchema])).toContain("must be integer");
+    expect(toolInputError({ name: "bash", input: { command: "pwd", timeout_s: "30" } }, [bashSchema])).toContain("must be integer");
   });
 });
