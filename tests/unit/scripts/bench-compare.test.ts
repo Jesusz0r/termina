@@ -561,12 +561,17 @@ describe("bench-compare", () => {
 
     // Stub Selt entry (`node <seltEntry> -p <prompt>`) that fixes math.mjs and writes valid trace-v2
     const seltStub = join(root, "selt-stub.mjs");
+    const cwdRecord = join(root, "selt-cwd.txt");
     writeFileSync(
       seltStub,
       `
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 if (existsSync("hidden.test.mjs")) throw new Error("hidden test must not exist during agent turn");
+if (!statSync(".git").isDirectory()) throw new Error("isolated workspace must have a standalone .git directory");
+if (readFileSync(".git/config", "utf8").includes(${JSON.stringify(repo)})) throw new Error("workspace .git/config must not point back to source repo");
+if (existsSync("../../hidden-verify.patch")) throw new Error("hidden verify patch must not live near workspace parents");
+writeFileSync(${JSON.stringify(cwdRecord)}, process.cwd(), "utf8");
 writeFileSync("math.mjs", "export function add(a, b) { return a + b; }\\n");
 const traceDir = process.env.SELT_TRACE_DIR;
 mkdirSync(traceDir, { recursive: true });
@@ -661,7 +666,13 @@ echo '{"type":"step_finish","part":{"type":"step-finish","cost":0.005,"tokens":{
     expect(existsSync(join(outDir, "summary.md"))).toBe(true);
     expect(readFileSync(join(outDir, "summary.md"), "utf8")).toContain("1/1 (100.0%)");
 
-    // Worktrees must be removed cleanly after completion
+    // Isolated standalone workspace must sit outside root/outDir and be cleaned up after completion
+    const agentCwd = readFileSync(cwdRecord, "utf8").trim();
+    expect(agentCwd.startsWith(root)).toBe(false);
+    expect(agentCwd.startsWith(outDir)).toBe(false);
+    expect(existsSync(agentCwd)).toBe(false);
+
+    // Source repo retains only its main worktree
     const worktrees = git("worktree", "list", "--porcelain")
       .split("\n\n")
       .filter((block) => block.trim().length > 0);

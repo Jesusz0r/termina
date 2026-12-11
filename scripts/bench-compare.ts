@@ -14,13 +14,14 @@ import {
   constants as fsConstants,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseTraceRecord } from "../agent-core/trace/normalize.ts";
@@ -776,16 +777,23 @@ export function formatMarkdownReport(
   return lines.join("\n");
 }
 
-function removeWorktree(repo: string, worktreeDir: string): void {
+function createIsolatedWorkspace(repo: string, baseCommit: string): { rootDir: string; workspaceDir: string } {
+  const rootDir = mkdtempSync(join(tmpdir(), "selt-bench-ws-"));
+  const workspaceDir = join(rootDir, "workspace");
+  mkdirSync(workspaceDir, { recursive: true });
   try {
-    execFileSync("git", ["-C", repo, "worktree", "remove", "--force", worktreeDir], { stdio: "ignore" });
-  } catch {
-    try {
-      rmSync(worktreeDir, { recursive: true, force: true });
-      execFileSync("git", ["-C", repo, "worktree", "prune"], { stdio: "ignore" });
-    } catch {
-      /* best effort cleanup */
-    }
+    const archive = execFileSync("git", ["-C", repo, "archive", "--format=tar", baseCommit], { maxBuffer: 64 * 1024 * 1024 });
+    execFileSync("tar", ["-xf", "-", "-C", workspaceDir], { input: archive, stdio: ["pipe", "pipe", "pipe"] });
+    const git = (...args: string[]) => execFileSync("git", ["-C", workspaceDir, ...args], { stdio: "pipe" });
+    git("init", "-q");
+    git("config", "user.name", "Bench");
+    git("config", "user.email", "bench@selt.local");
+    git("add", "-A");
+    git("commit", "--allow-empty", "-qm", "bench base");
+    return { rootDir, workspaceDir };
+  } catch (err) {
+    rmSync(rootDir, { recursive: true, force: true });
+    throw err;
   }
 }
 
@@ -800,9 +808,7 @@ export async function runBenchmark(
 
   const outDir = resolve(opts.outDir);
   mkdirSync(outDir, { recursive: true });
-  const worktreesRoot = join(outDir, "worktrees");
   const runsRoot = join(outDir, "runs");
-  mkdirSync(worktreesRoot, { recursive: true });
   mkdirSync(runsRoot, { recursive: true });
 
   const seltEntry = resolve(opts.seltEntry);
@@ -828,19 +834,13 @@ export async function runBenchmark(
   for (const task of tasks) {
     for (let rep = 1; rep <= opts.runs; rep++) {
       for (const agent of opts.agents) {
-        const worktreeDir = join(worktreesRoot, `${task.id}-${agent}-r${rep}`);
         const artifactDir = join(runsRoot, task.id, `${agent}-r${rep}`);
         mkdirSync(artifactDir, { recursive: true });
 
-        rmSync(worktreeDir, { recursive: true, force: true });
-        try {
-          execFileSync("git", ["-C", task.repo, "worktree", "prune"], { stdio: "ignore" });
-        } catch {
-          /* ignore */
+        const { rootDir: workspaceRoot, workspaceDir: worktreeDir } = createIsolatedWorkspace(task.repo, task.baseCommit);
+        if (opts.keepWorktrees) {
+          writeFileSync(join(artifactDir, "worktree-path.txt"), `${worktreeDir}\n`, "utf8");
         }
-        execFileSync("git", ["-C", task.repo, "worktree", "add", "--detach", worktreeDir, task.baseCommit], {
-          stdio: "pipe",
-        });
 
         let verifyExitCode: number | null = null;
         let agentExitCode: number | null = null;
@@ -982,7 +982,7 @@ export async function runBenchmark(
         } catch (err) {
           runError = err instanceof Error ? err.message : String(err);
         } finally {
-          if (!opts.keepWorktrees) removeWorktree(task.repo, worktreeDir);
+          if (!opts.keepWorktrees) rmSync(workspaceRoot, { recursive: true, force: true });
         }
 
         results.push({
