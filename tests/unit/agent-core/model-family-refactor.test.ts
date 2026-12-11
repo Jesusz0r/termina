@@ -164,11 +164,38 @@ describe("shared model capabilities across provider protocols", () => {
       .toEqual(["off"]);
   });
 
-  it("reports catalog reasoning support only when supportedParameters declare reasoning", () => {
+  it("reports catalog reasoning support from OpenCode reasoningSupported or supportedParameters", () => {
+    expect(catalogSupportsReasoning({ id: "oc1", reasoningSupported: true })).toBe(true);
+    expect(catalogSupportsReasoning({ id: "oc2", reasoningSupported: false, supportedParameters: ["reasoning"] })).toBe(false);
     expect(catalogSupportsReasoning({ id: "r1", supportedParameters: ["tools", "reasoning"] })).toBe(true);
     expect(catalogSupportsReasoning({ id: "r2", supportedParameters: ["include_reasoning"] })).toBe(true);
     expect(catalogSupportsReasoning({ id: "plain", supportedParameters: ["tools", "temperature"] })).toBe(false);
     expect(catalogSupportsReasoning({ id: "silent" })).toBeNull();
     expect(catalogSupportsReasoning(undefined)).toBeNull();
+  });
+
+  it("maps OpenCode catalog reasoningLevels directly for arbitrary relay models", () => {
+    expect(supportedEffortLevels("opencode-go", "hy4", "openai-completions", ["none", "high"]))
+      .toEqual(["off", "high"]);
+    expect(clampEffortLevel("opencode-go", "hy4", "medium", "openai-completions", ["none", "high"]))
+      .toBe("high");
+    expect(reasoningEffortFor("opencode-go", "hy4", "off", "openai-completions", ["none", "high"]))
+      .toBe("none");
+
+    expect(supportedEffortLevels("opencode-go", "kimi-k3", "openai-completions", ["max"]))
+      .toEqual(["max"]);
+    expect(clampEffortLevel("opencode-go", "kimi-k3", "low", "openai-completions", ["max"]))
+      .toBe("max");
+  });
+
+  it("maps deepseek-v4.1-flash effort to low/high/max and clamps medium up to high", () => {
+    for (const provider of ["opencode-go", "opencode-zen", "openrouter"] as const) {
+      expect(supportedEffortLevels(provider, "deepseek-v4.1-flash", "openai-completions"))
+        .toEqual(["low", "high", "max"]);
+      expect(clampEffortLevel(provider, "deepseek-v4.1-flash", "medium", "openai-completions")).toBe("high");
+      expect(clampEffortLevel(provider, "deepseek-v4.1-flash", "minimal", "openai-completions")).toBe("low");
+      expect(clampEffortLevel(provider, "deepseek-v4.1-flash", "off", "openai-completions")).toBe("low");
+      expect(reasoningEffortFor(provider, "deepseek-v4.1-flash", "medium", "openai-completions")).toBe("high");
+    }
   });
 });

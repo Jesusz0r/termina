@@ -6,7 +6,7 @@
 import type { McpCancellationScope, McpContinuation } from "../mcp.ts";
 import { isGrepNoMatches } from "../stall.ts";
 import { genericToolText, toolResultContent, toolResultText, utf8TextSuffix, type BoundedText, type ToolOutput, type ToolResultContent } from "../tool-output.ts";
-import { isReplaceAll } from "./file-ops.ts";
+import { isReplaceAll, parseEditSpecs } from "./file-ops.ts";
 import { shellQuote } from "./files.ts";
 import { browserRequestLabel, parseBrowserRequest } from "./browser.ts";
 import { desktopRequestLabel, parseDesktopRequest } from "./desktop.ts";
@@ -33,6 +33,7 @@ export interface ToolUse {
     keep_recent?: unknown;
     old_text?: string;
     new_text?: string;
+    edits?: unknown;
     [key: string]: unknown;
   };
 }
@@ -170,7 +171,7 @@ export function reproFor(use: ToolUse): string | undefined {
 export function sidecarStartFor(use: {
   name: string;
   id: string;
-  input: { path?: string; old_text?: string; new_text?: string; replace_all?: unknown };
+  input: { path?: string; old_text?: string; new_text?: string; replace_all?: unknown; edits?: unknown };
 }): Record<string, unknown> {
   if (use.name === "write_file") {
     return { t: "tool", toolName: "write", path: use.input.path, toolCallId: use.id };
@@ -182,7 +183,15 @@ export function sidecarStartFor(use: {
       path: use.input.path,
       toolCallId: use.id,
     };
-    if (!isReplaceAll(use.input.replace_all)) {
+    const parsed = parseEditSpecs(use.input as Record<string, unknown>);
+    if (!("error" in parsed) && parsed.mode === "batch") {
+      if (!parsed.edits.some((e) => e.replace_all)) {
+        Object.assign(
+          start,
+          boundedSidecarEdits(parsed.edits.map((e) => ({ oldText: e.old_text, newText: e.new_text }))),
+        );
+      }
+    } else if (!("error" in parsed) && parsed.mode === "single" && !isReplaceAll(use.input.replace_all)) {
       Object.assign(start, boundedSidecarEdits([{ oldText: use.input.old_text ?? "", newText: use.input.new_text ?? "" }]));
     }
     return start;
@@ -263,6 +272,13 @@ export function toolTranscriptOutput(use: ToolUse, outcome: ToolOutcome): string
     return shown === text ? text : `…[preview truncated]\n${shown}`;
   };
   if (use.name === "edit") {
+    const parsed = parseEditSpecs(use.input as Record<string, unknown>);
+    if (!("error" in parsed) && parsed.mode === "batch") {
+      const sections = parsed.edits.map(
+        (e, idx) => `Edit ${idx + 1} Before:\n${preview(e.old_text)}\n\nEdit ${idx + 1} After:\n${preview(e.new_text)}`,
+      );
+      return `${output}\n\n${sections.join("\n\n")}`;
+    }
     return `${output}\n\nBefore:\n${preview(use.input.old_text ?? "")}\n\nAfter:\n${preview(use.input.new_text ?? "")}`;
   }
   if (use.name === "write_file") return `${output}\n\nWritten content:\n${preview(use.input.content ?? "")}`;

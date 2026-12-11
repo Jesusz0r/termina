@@ -48,6 +48,18 @@ export function relayCompletionsEffortLevelMap(): EffortLevelMap {
   return { minimal: null, xhigh: null, max: "max" };
 }
 
+/**
+ * DeepSeek V4.1 Flash exposes `low`, `high`, and `max` on OpenCode Go / Zen / OpenRouter
+ * without `medium`, so `medium` clamps cleanly up to `high`.
+ */
+export function deepseekFlashReasoningFamily(model: string): boolean {
+  return modelLeaf(model).toLowerCase().startsWith("deepseek-v4.1-flash");
+}
+
+export function deepseekFlashEffortLevelMap(): EffortLevelMap {
+  return { off: null, minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" };
+}
+
 /** GLM effort: restricted subset, xhigh on Responses, max otherwise. */
 export function glmEffortLevelMap(protocol: ProviderProtocol): EffortLevelMap {
   const map: EffortLevelMap = { off: null, minimal: null, low: null, medium: null };

@@ -53,4 +53,68 @@ describe("catalog provider policy composition", () => {
     expect(models[0]).toEqual({ id: "big-pickle" });
     expect(models.at(-1)).toEqual({ id: `custom-${MODEL_LIST_CAP - 2}` });
   });
+
+  it("parses OpenCode Go and Zen metadata and filters non-chat rows", () => {
+    const models = parseModelsPayload({
+      data: [
+        { id: "jev-1.14", type: "decision" },
+        { id: "text-emb-v1", type: "embedding" },
+        { id: "img-gen-1", type: "image" },
+        {
+          id: "deepseek-v4.1-flash",
+          type: "chat",
+          recommended_api: "chat-completions",
+          limit: { context: 1_000_000, output: 384_000 },
+          capabilities: { reasoning: { supported: true, effort: ["low", "high", "max"] } },
+        },
+        {
+          id: "muse-ember-1.1-free",
+          type: "chat",
+          recommended_api: "responses",
+          limit: { context: 262_144, output: 131_072 },
+          capabilities: { reasoning: { supported: true, effort: ["minimal", "low", "medium", "high", "xhigh", "max"] } },
+        },
+        {
+          id: "mimo-v2.6-flash",
+          recommended_api: "interactions",
+          capabilities: { reasoning: { supported: true } },
+        },
+        {
+          id: "claude-sonnet-4-6",
+          type: "chat",
+          recommended_api: "messages",
+          capabilities: { reasoning: { supported: false } },
+        },
+      ],
+    }, "opencode-zen");
+
+    expect(models).toEqual([
+      {
+        id: "deepseek-v4.1-flash",
+        context: 1_000_000,
+        outputLimit: 384_000,
+        supportedEndpoints: ["/chat/completions"],
+        reasoningLevels: ["low", "high", "max"],
+        reasoningSupported: true,
+      },
+      {
+        id: "muse-ember-1.1-free",
+        context: 262_144,
+        outputLimit: 131_072,
+        supportedEndpoints: ["/responses"],
+        reasoningLevels: ["minimal", "low", "medium", "high", "xhigh", "max"],
+        reasoningSupported: true,
+      },
+      {
+        id: "mimo-v2.6-flash",
+        supportedEndpoints: ["/generateContent"],
+        reasoningSupported: true,
+      },
+      {
+        id: "claude-sonnet-4-6",
+        supportedEndpoints: ["/messages"],
+        reasoningSupported: false,
+      },
+    ]);
+  });
 });

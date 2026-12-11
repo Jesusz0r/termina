@@ -10,7 +10,7 @@
  */
 import { errorCode } from "../../shared/guards.ts";
 
-const RETRY_STATUSES = new Set([429, 529, 500, 502, 503]);
+const RETRY_STATUSES = new Set([408, 409, 429, 529, 500, 502, 503]);
 const RETRY_AFTER_CAP_S = 10;
 const RATE_LIMIT_BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;
 const RATE_LIMIT_RETRY_AFTER_CAP_S = 30;
@@ -46,16 +46,30 @@ export function retryAfter(
   headers: { get(name: string): string | null },
   attempt: number,
 ): number | null {
-  if (!RETRY_STATUSES.has(status)) return null;
+  const shouldRetry = headers.get("x-should-retry")?.trim().toLowerCase();
+  if (shouldRetry === "false") return null;
+  if (shouldRetry !== "true" && !RETRY_STATUSES.has(status)) return null;
   const maxAttempts = status === 429 ? RATE_LIMIT_BACKOFF_MS.length : 2;
   if (attempt < 0 || attempt >= maxAttempts) return null;
   const capSeconds = status === 429 ? RATE_LIMIT_RETRY_AFTER_CAP_S : RETRY_AFTER_CAP_S;
+  const rawMs = headers.get("retry-after-ms");
+  if (rawMs !== null && rawMs.trim() !== "") {
+    const ms = Number(rawMs);
+    if (Number.isFinite(ms) && ms >= 0 && ms <= capSeconds * 1000) return Math.ceil(ms);
+  }
   const raw = headers.get("retry-after");
   if (raw !== null && raw !== "") {
     const secs = Number(raw);
     if (Number.isInteger(secs) && secs >= 0 && secs <= capSeconds) return secs * 1000;
   }
   return status === 429 ? RATE_LIMIT_BACKOFF_MS[attempt]! : attempt === 0 ? 1_000 : 2_000;
+}
+
+/** Apply bounded negative jitter (up to -25%) for live retry sleeps. */
+export function jitterRetryDelayMs(ms: number, random: () => number = Math.random): number {
+  if (!Number.isFinite(ms) || ms <= 0) return 0;
+  const r = Math.min(1, Math.max(0, random()));
+  return Math.max(1, Math.round(ms * (1 - r * 0.25)));
 }
 
 function errorChain(error: unknown): unknown[] {

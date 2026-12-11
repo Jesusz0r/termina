@@ -221,9 +221,11 @@ import { policyRequest } from "./main/policy-fetch.ts";
 import { grepFiles } from "./main/grep.ts";
 import {
   editProjectFile,
+  editProjectFileBatch,
   expandFileTags,
   fileMutationKey,
   isReplaceAll,
+  parseEditSpecs,
   readProjectFile,
   readProjectFiles,
   withFileMutation,
@@ -263,7 +265,7 @@ import {
   type HostContextTrace,
   type TraceCacheDiagnostics,
 } from "./main/cache-diagnostics.ts";
-import { formatNetworkError, isRetryableNetworkError, retryAfter, retryNetworkAfter } from "./main/retry-after.ts";
+import { formatNetworkError, isRetryableNetworkError, jitterRetryDelayMs, retryAfter, retryNetworkAfter } from "./main/retry-after.ts";
 import { planSidecarText, planSlashSubmit } from "./main/plan-slash.ts";
 import { planListPresent } from "../shared/plan-task.ts";
 import { parseSkillCommand, skillSlashSubmit } from "./main/skill-slash.ts";
@@ -416,11 +418,11 @@ function routeReasoningLevels(provider: ProviderId = route.provider, model: stri
 // Resolve model metadata from the existing catalog for every request role,
 // endpoint, serializer, and effort decision. auth.ts remains the mapper.
 function providerProtocol(provider: ProviderId, model = "") {
-  return configuredProviderProtocol(provider, model, catalogs.get(provider)?.find((entry) => entry.id === model)?.supportedEndpoints);
+  return configuredProviderProtocol(provider, model, findCatalogModel(catalogs.get(provider), model)?.supportedEndpoints);
 }
 
 function usesResponsesApi(provider: ProviderId, model = "") {
-  return configuredUsesResponsesApi(provider, model, catalogs.get(provider)?.find((entry) => entry.id === model)?.supportedEndpoints);
+  return configuredUsesResponsesApi(provider, model, findCatalogModel(catalogs.get(provider), model)?.supportedEndpoints);
 }
 /** Set only after a successful catalog proves the configured/default model is unavailable. */
 let modelAvailabilityError: string | null = null;
@@ -2054,18 +2056,22 @@ async function executeAdmittedTool(use: ToolUse, parentTruncated: boolean): Prom
   if (use.name === "edit") {
     return withFileMutation(fileMutationKey(canonicalCwd, use.input.path), async () => {
       if (interrupted) return notExecuted("(interrupted by user; tool not executed)");
+      const parsed = parseEditSpecs(use.input as Record<string, unknown>);
+      if ("error" in parsed) return done(use, parsed.error, true);
       const confined = confinePath(canonicalCwd, use.input.path, { mustExist: true });
       if (confined.ok) {
         const blocked = subagentClaimError(confined.abs);
         if (blocked) return notExecuted(blocked);
       }
-      const got = editProjectFile(
-        canonicalCwd,
-        use.input.path,
-        use.input.old_text ?? "",
-        use.input.new_text ?? "",
-        isReplaceAll(use.input.replace_all),
-      );
+      const got = parsed.mode === "batch"
+        ? editProjectFileBatch(canonicalCwd, use.input.path, parsed.edits)
+        : editProjectFile(
+            canonicalCwd,
+            use.input.path,
+            use.input.old_text ?? "",
+            use.input.new_text ?? "",
+            isReplaceAll(use.input.replace_all),
+          );
       return done(use, attachPathRules(canonicalCwd, frontMatter.skills, [use.input.path ?? ""], { ...genericToolText(got.content, got.isError), repro: reproFor(use) ?? null }));
     });
   }
@@ -2281,7 +2287,7 @@ const TOOLS: Array<Record<string, unknown>> = [
   {
     name: "edit",
     description:
-      "Replace old_text with new_text in an existing file. Prefer this over write_file when the file already exists. Default: one unique occurrence (fails if missing or repeated). Set replace_all to replace every occurrence. Miss errors include occurrence count and nearby lines; copy a corrected unique old_text from those lines and retry. Do not re-read unless the nearby lines are not enough.",
+      "Replace old_text with new_text in an existing file, or pass edits for multiple disjoint changes to one file atomically in a single call. Prefer this over write_file when the file already exists. Default: one unique occurrence (fails if missing or repeated). Set replace_all to replace every occurrence. Miss errors include occurrence count and nearby lines; copy a corrected unique old_text from those lines and retry. Do not re-read unless the nearby lines are not enough.",
     input_schema: {
       type: "object",
       additionalProperties: false,
@@ -2294,8 +2300,22 @@ const TOOLS: Array<Record<string, unknown>> = [
         },
         new_text: { type: "string", description: "Replacement text. Preserve the file's indentation and whitespace style." },
         replace_all: { type: "boolean", description: "When true, replace every occurrence of old_text instead of requiring a unique match." },
+        edits: {
+          type: "array",
+          description: "Batch multiple disjoint edits against the original file atomically. Do not mix with top-level old_text/new_text.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              old_text: { type: "string", description: "Exact current text to replace in the original file." },
+              new_text: { type: "string", description: "Replacement text." },
+              replace_all: { type: "boolean", description: "When true, replace every occurrence of old_text." },
+            },
+            required: ["old_text", "new_text"],
+          },
+        },
       },
-      required: ["path", "old_text", "new_text"],
+      required: ["path"],
     },
   },
   {
@@ -3307,7 +3327,7 @@ async function providerPost(
         await onRetry?.({ status: 0, kind: "network", retryCount: retries });
         // Tests already force HTTP Retry-After to 0; keep network waits off the
         // spawn clock the same way without changing the production budget.
-        await sleep(process.env.SELT_CORE_TEST === "1" ? 0 : wait, signal);
+        await sleep(process.env.SELT_CORE_TEST === "1" ? 0 : jitterRetryDelayMs(wait), signal);
         continue;
       }
       throw isRetryableNetworkError(err) ? new Error(formatNetworkError(err)) : err;
@@ -3332,7 +3352,7 @@ async function providerPost(
       await readBoundedResponseBody(res, { maxBytes: PROVIDER_ERROR_BODY_CAP_BYTES });
       retries++;
       await onRetry?.({ status: res.status, kind: "retryable-status", retryCount: retries });
-      await sleep(wait, signal);
+      await sleep(process.env.SELT_CORE_TEST === "1" ? wait : jitterRetryDelayMs(wait), signal);
       continue;
     }
     return res;

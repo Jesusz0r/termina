@@ -73,10 +73,15 @@ export function completionsReasoningField(provider?: string): "reasoning_content
 }
 
 
+function modelLooksDeepSeek(model: string): boolean {
+  return /(?:^|\/)deepseek(?:[.-]|$)/i.test(model);
+}
+
+
 export function toCompletionsMessages(
   system: string,
   messages: KernelMessage[],
-  opts?: { reasoningField?: "reasoning_content" },
+  opts?: { reasoningField?: "reasoning_content"; requireReasoningContent?: boolean },
 ): CompletionMessage[] {
   const out: CompletionMessage[] = [];
   if (system) out.push({ role: "system", content: system });
@@ -90,7 +95,11 @@ export function toCompletionsMessages(
   for (const m of messages) {
     if (typeof m.content === "string") {
       flushOpenToolCalls();
-      out.push({ role: m.role as CompletionMessage["role"], content: m.content });
+      const msg: CompletionMessage = { role: m.role as CompletionMessage["role"], content: m.content };
+      if (m.role === "assistant" && opts?.reasoningField === "reasoning_content" && opts.requireReasoningContent === true) {
+        msg.reasoning_content = "";
+      }
+      out.push(msg);
       continue;
     }
     if (m.role === "assistant") {
@@ -142,6 +151,9 @@ export function toCompletionsMessages(
         }
       } else {
         msg = { role: "assistant", content: text || (toolCalls.length ? null : "") };
+        if (opts?.reasoningField === "reasoning_content" && opts.requireReasoningContent === true) {
+          msg.reasoning_content = "";
+        }
       }
       if (toolCalls.length) msg.tool_calls = toolCalls;
       out.push(msg);
@@ -197,12 +209,22 @@ export function completionsBody(
 ): Record<string, unknown> {
   const maxTokens = opts?.maxTokens ?? 16_384;
   const reasoningField = completionsReasoningField(opts?.provider);
+  const requireReasoningContent = Boolean(
+    reasoningField === "reasoning_content" &&
+      modelLooksDeepSeek(model) &&
+      opts?.reasoningEffort &&
+      opts.reasoningEffort !== "none",
+  );
   const body: Record<string, unknown> = {
     model,
     stream: true,
     stream_options: { include_usage: true },
     [limitKey]: maxTokens,
-    messages: toCompletionsMessages(system, messages, reasoningField ? { reasoningField } : undefined),
+    messages: toCompletionsMessages(
+      system,
+      messages,
+      reasoningField ? { reasoningField, requireReasoningContent } : undefined,
+    ),
     tools: toCompletionsTools(tools),
   };
   applyCacheOpts(body, opts);
@@ -222,6 +244,13 @@ export function completionsBody(
           },
         },
       };
+    }
+  } else if (modelLooksDeepSeek(model) && opts?.reasoningEffort) {
+    if (opts.reasoningEffort === "none") {
+      body.thinking = { type: "disabled" };
+    } else {
+      body.thinking = { type: "enabled" };
+      body.reasoning_effort = opts.reasoningEffort;
     }
   } else if (opts?.reasoningEffort) {
     body.reasoning_effort = opts.reasoningEffort;

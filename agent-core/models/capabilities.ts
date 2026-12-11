@@ -5,7 +5,14 @@ import type { ModelInfo } from "../models.ts";
 import { gptVersion, modelLeaf, oSeriesModel } from "./families/identity.ts";
 import { claudeThinkingApi, claudeEffortLevelMap, opus45ComposesEffort } from "./families/anthropic.ts";
 import { gemini25Model, gemini3Model, geminiEffortLevelMap, modelLooksGemini } from "./families/google.ts";
-import { glmEffortLevelMap, glmReasoningFamily, relayCompletionsEffortLevelMap, relayCompletionsFamily } from "./families/relay.ts";
+import {
+  deepseekFlashEffortLevelMap,
+  deepseekFlashReasoningFamily,
+  glmEffortLevelMap,
+  glmReasoningFamily,
+  relayCompletionsEffortLevelMap,
+  relayCompletionsFamily,
+} from "./families/relay.ts";
 import { museSparkEffortLevelMap, museSparkReasoningFamily } from "./families/muse-spark.ts";
 
 export const EFFORT_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
@@ -115,6 +122,13 @@ const EFFORT_MAP_RULES: readonly EffortMapRule[] = [
   {
     match: (_provider, model, protocol) => glmReasoningFamily(model) && wireEffortProtocol(protocol),
     map: (_provider, _model, protocol) => glmEffortLevelMap(protocol),
+  },
+  {
+    match: (provider, model, protocol) =>
+      (provider === "opencode-go" || provider === "opencode-zen" || provider === "openrouter") &&
+      protocol === "openai-completions" &&
+      deepseekFlashReasoningFamily(model),
+    map: () => deepseekFlashEffortLevelMap(),
   },
   {
     match: (provider, model, protocol) => usesRelayCompletionsEffort(provider, model, protocol),
@@ -315,7 +329,9 @@ export function catalogSupportsTools(entry: ModelInfo | undefined): boolean | nu
 
 /** Catalog-reported reasoning support, or null when the catalog is silent. */
 export function catalogSupportsReasoning(entry: ModelInfo | undefined): boolean | null {
-  if (!entry || !Array.isArray(entry.supportedParameters)) return null;
+  if (!entry) return null;
+  if (typeof entry.reasoningSupported === "boolean") return entry.reasoningSupported;
+  if (!Array.isArray(entry.supportedParameters)) return null;
   return (
     entry.supportedParameters.includes("reasoning") ||
     entry.supportedParameters.includes("include_reasoning")

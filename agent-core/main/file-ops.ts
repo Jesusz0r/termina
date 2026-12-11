@@ -809,16 +809,50 @@ function findFuzzyEditSpan(body: string, oldText: string): { at: number; len: nu
   return null;
 }
 
-/** First unique occurrence of oldText, or every occurrence when replaceAll is set.
- *  Does not write when the match is missing. Unique mode also fails when repeated. */
-export function editProjectFile(
-  cwd: string,
-  path: string | undefined,
-  oldText: string,
-  newText: string,
-  replaceAll = false,
-): EditResult {
-  if (oldText === "") return { content: "error: old_text must not be empty", isError: true };
+export interface FileEditSpec {
+  old_text: string;
+  new_text: string;
+  replace_all?: boolean;
+}
+
+export function parseEditSpecs(
+  input: Record<string, unknown>,
+): { mode: "single" } | { mode: "batch"; edits: FileEditSpec[] } | { error: string } {
+  if (input.edits === undefined) return { mode: "single" };
+  if (input.old_text !== undefined || input.new_text !== undefined) {
+    return { error: "error: provide either edits or old_text/new_text, not both" };
+  }
+  if (!Array.isArray(input.edits) || input.edits.length === 0) {
+    return { error: "error: edits must be a non-empty array" };
+  }
+  const edits: FileEditSpec[] = [];
+  for (let i = 0; i < input.edits.length; i++) {
+    const raw = input.edits[i];
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return { error: `error: edits[${i}] must be an object` };
+    }
+    const rec = raw as Record<string, unknown>;
+    if (typeof rec.old_text !== "string" || typeof rec.new_text !== "string") {
+      return { error: `error: edits[${i}] requires string old_text and new_text` };
+    }
+    edits.push({
+      old_text: rec.old_text,
+      new_text: rec.new_text,
+      ...(rec.replace_all !== undefined ? { replace_all: isReplaceAll(rec.replace_all) } : {}),
+    });
+  }
+  return { mode: "batch", edits };
+}
+
+type EditableFile = {
+  abs: string;
+  rel: string;
+  fileMode: number;
+  body: string;
+  ending: "\r\n" | "\n";
+};
+
+function readEditableFile(cwd: string, path: string | undefined): EditableFile | EditResult {
   const confined = confinePath(cwd, path ?? "", { mustExist: true });
   if (!confined.ok) return { content: confined.error, isError: true };
   const opened = openRegularFile(confined.abs);
@@ -848,12 +882,46 @@ export function editProjectFile(
   }
   if (body.charCodeAt(0) === 0xfeff) body = body.slice(1);
   const ending = body.includes("\r\n") ? "\r\n" : "\n";
+  return {
+    abs: confined.abs,
+    rel: posixRel(freezeCwd(cwd), confined.abs),
+    fileMode,
+    body,
+    ending,
+  };
+}
+
+function normalizeEditTerms(
+  oldText: string,
+  newText: string,
+  ending: "\r\n" | "\n",
+): { old: string; replacement: string } | EditResult {
+  if (oldText === "") return { content: "error: old_text must not be empty", isError: true };
   const old = oldText.replace(/\r\n/g, "\n").replace(/\n/g, ending).replace(/^\uFEFF/, "");
   const replacement = newText.replace(/\r\n/g, "\n").replace(/\n/g, ending);
   // A BOM-only search passes the pre-read empty check, then normalizes to
   // "". indexOf("", from) always matches without advancing, which hangs
   // both search modes. Reject the normalized empty term before matching.
   if (old === "") return { content: "error: old_text must not be empty", isError: true };
+  return { old, replacement };
+}
+
+/** First unique occurrence of oldText, or every occurrence when replaceAll is set.
+ *  Does not write when the match is missing. Unique mode also fails when repeated. */
+export function editProjectFile(
+  cwd: string,
+  path: string | undefined,
+  oldText: string,
+  newText: string,
+  replaceAll = false,
+): EditResult {
+  if (oldText === "") return { content: "error: old_text must not be empty", isError: true };
+  const file = readEditableFile(cwd, path);
+  if ("content" in file) return file;
+  const terms = normalizeEditTerms(oldText, newText, file.ending);
+  if ("content" in terms) return terms;
+  const { body } = file;
+  const { old, replacement } = terms;
   if (!replaceAll) {
     let count = 0;
     let idx = 0;
@@ -869,12 +937,12 @@ export function editProjectFile(
       if (fuzzy && !("ambiguous" in fuzzy)) {
         const next = body.slice(0, fuzzy.at) + replacement + body.slice(fuzzy.at + fuzzy.len);
         try {
-          atomicWrite(confined.abs, next, fileMode);
+          atomicWrite(file.abs, next, file.fileMode);
         } catch (err) {
           return { content: `error: ${(err as Error).message}`, isError: true };
         }
         return {
-          content: `ok: edited ${posixRel(freezeCwd(cwd), confined.abs)} (whitespace/indent-tolerant match)`,
+          content: `ok: edited ${file.rel} (whitespace/indent-tolerant match)`,
           isError: false,
           edits: [{ oldText, newText }],
         };
@@ -884,12 +952,12 @@ export function editProjectFile(
     const at = body.indexOf(old);
     const next = body.slice(0, at) + replacement + body.slice(at + old.length);
     try {
-      atomicWrite(confined.abs, next, fileMode);
+      atomicWrite(file.abs, next, file.fileMode);
     } catch (err) {
       return { content: `error: ${(err as Error).message}`, isError: true };
     }
     return {
-      content: `ok: edited ${posixRel(freezeCwd(cwd), confined.abs)}`,
+      content: `ok: edited ${file.rel}`,
       isError: false,
       edits: [{ oldText, newText }],
     };
@@ -906,13 +974,96 @@ export function editProjectFile(
   }
   if (n === 0) return { content: editMissDiagnostic(body, old), isError: true };
   try {
-    atomicWrite(confined.abs, next, fileMode);
+    atomicWrite(file.abs, next, file.fileMode);
   } catch (err) {
     return { content: `error: ${(err as Error).message}`, isError: true };
   }
   return {
-    content: `ok: edited ${posixRel(freezeCwd(cwd), confined.abs)} (${n} replacements)`,
+    content: `ok: edited ${file.rel} (${n} replacements)`,
     isError: false,
+  };
+}
+
+/** Apply multiple disjoint edits against the original file atomically in one write. */
+export function editProjectFileBatch(
+  cwd: string,
+  path: string | undefined,
+  edits: readonly FileEditSpec[],
+): EditResult {
+  if (edits.length === 0) return { content: "error: edits must be a non-empty array", isError: true };
+  for (let i = 0; i < edits.length; i++) {
+    if (edits[i]!.old_text === "") {
+      return { content: `error: edit #${i + 1}: old_text must not be empty`, isError: true };
+    }
+  }
+  const file = readEditableFile(cwd, path);
+  if ("content" in file) return file;
+  const { body } = file;
+  const spans: Array<{ at: number; len: number; replacement: string }> = [];
+  let usedFuzzy = false;
+
+  for (let i = 0; i < edits.length; i++) {
+    const spec = edits[i]!;
+    const terms = normalizeEditTerms(spec.old_text, spec.new_text, file.ending);
+    if ("content" in terms) {
+      return { content: `error: edit #${i + 1}: ${terms.content.replace(/^error:\s*/, "")}`, isError: true };
+    }
+    const { old, replacement } = terms;
+    if (spec.replace_all) {
+      let from = 0;
+      let count = 0;
+      while (from <= body.length) {
+        const at = body.indexOf(old, from);
+        if (at < 0) break;
+        spans.push({ at, len: old.length, replacement });
+        from = at + old.length;
+        count++;
+      }
+      if (count === 0) {
+        return { content: `error: edit #${i + 1}: ${editMissDiagnostic(body, old).replace(/^error:\s*/, "")}`, isError: true };
+      }
+      continue;
+    }
+    const first = body.indexOf(old);
+    if (first >= 0) {
+      const second = body.indexOf(old, first + old.length);
+      if (second >= 0) {
+        return { content: `error: edit #${i + 1}: ${editMissDiagnostic(body, old).replace(/^error:\s*/, "")}`, isError: true };
+      }
+      spans.push({ at: first, len: old.length, replacement });
+      continue;
+    }
+    const fuzzy = findFuzzyEditSpan(body, old);
+    if (fuzzy && !("ambiguous" in fuzzy)) {
+      spans.push({ at: fuzzy.at, len: fuzzy.len, replacement });
+      usedFuzzy = true;
+      continue;
+    }
+    return { content: `error: edit #${i + 1}: ${editMissDiagnostic(body, old).replace(/^error:\s*/, "")}`, isError: true };
+  }
+
+  const asc = [...spans].sort((a, b) => a.at - b.at);
+  for (let i = 1; i < asc.length; i++) {
+    const prev = asc[i - 1]!;
+    const curr = asc[i]!;
+    if (prev.at + prev.len > curr.at) {
+      return { content: "error: edits overlap; combine neighboring changes into one edit", isError: true };
+    }
+  }
+
+  let next = body;
+  for (const span of asc.reverse()) {
+    next = next.slice(0, span.at) + span.replacement + next.slice(span.at + span.len);
+  }
+  try {
+    atomicWrite(file.abs, next, file.fileMode);
+  } catch (err) {
+    return { content: `error: ${(err as Error).message}`, isError: true };
+  }
+  return {
+    content: `ok: edited ${file.rel} (${edits.length} edits${usedFuzzy ? ", whitespace/indent-tolerant match" : ""})`,
+    isError: false,
+    edits: edits.map((e) => ({ oldText: e.old_text, newText: e.new_text })),
   };
 }
 

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { editProjectFile } from "../../../agent-core/main/file-ops.ts";
+import { editProjectFile, editProjectFileBatch, parseEditSpecs } from "../../../agent-core/main/file-ops.ts";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -73,5 +73,47 @@ describe("edit search-term validation (#157)", () => {
   it("rejects empty search terms before touching the filesystem", () => {
     const root = project();
     expect(editProjectFile(root, "missing.txt", "", "x").content).toContain("old_text must not be empty");
+  });
+
+  it("applies batched disjoint edits atomically in one write", () => {
+    const root = project();
+    writeFileSync(join(root, "multi.ts"), "const a = 1;\nconst b = 2;\nconst c = 3;\n");
+    const got = editProjectFileBatch(root, "multi.ts", [
+      { old_text: "const a = 1;", new_text: "const a = 10;" },
+      { old_text: "const c = 3;", new_text: "const c = 30;" },
+    ]);
+    expect(got.isError).toBe(false);
+    expect(readFileSync(join(root, "multi.ts"), "utf8")).toBe("const a = 10;\nconst b = 2;\nconst c = 30;\n");
+  });
+
+  it("rejects overlapping or missing batch edits without modifying disk", () => {
+    const root = project();
+    const initial = "alpha\nbeta\ngamma\n";
+    writeFileSync(join(root, "atomic.ts"), initial);
+
+    const overlap = editProjectFileBatch(root, "atomic.ts", [
+      { old_text: "alpha\nbeta", new_text: "A\nB" },
+      { old_text: "beta\ngamma", new_text: "B\nC" },
+    ]);
+    expect(overlap.isError).toBe(true);
+    expect(overlap.content).toContain("overlap");
+    expect(readFileSync(join(root, "atomic.ts"), "utf8")).toBe(initial);
+
+    const missSecond = editProjectFileBatch(root, "atomic.ts", [
+      { old_text: "alpha", new_text: "A" },
+      { old_text: "missing-line", new_text: "X" },
+    ]);
+    expect(missSecond.isError).toBe(true);
+    expect(missSecond.content).toContain("edit #2:");
+    expect(readFileSync(join(root, "atomic.ts"), "utf8")).toBe(initial);
+  });
+
+  it("rejects mixing edits with top-level old_text or new_text", () => {
+    const mixed = parseEditSpecs({
+      path: "a.ts",
+      old_text: "x",
+      edits: [{ old_text: "x", new_text: "y" }],
+    });
+    expect("error" in mixed && mixed.error).toContain("not both");
   });
 });

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import * as compat from "../../../agent-core/openai-compat.ts";
 import * as capabilities from "../../../agent-core/models/capabilities.ts";
+import { jitterRetryDelayMs, retryAfter } from "../../../agent-core/main/retry-after.ts";
 import { claudeThinkingApi } from "../../../agent-core/models/families/anthropic.ts";
 
 // Refs #203: models/protocol hardening batch.
@@ -174,6 +175,28 @@ describe("opus 4.5 composes effort with budget (refs #203 item 11)", () => {
   it("keeps other budget models on budget alone", () => {
     expect(capabilities.adaptiveEffortFor("anthropic", "claude-sonnet-4-5", "high", "anthropic-messages")).toBeUndefined();
     expect(capabilities.adaptiveEffortFor("anthropic", "claude-haiku-4-5", "high", "anthropic-messages")).toBeUndefined();
+  });
+});
+
+describe("retry-after hardening (408/409, retry-after-ms, x-should-retry, jitter)", () => {
+  const hdrs = (map: Record<string, string>) => ({
+    get: (name: string) => map[name.toLowerCase()] ?? null,
+  });
+
+  it("retries 408 and 409 and honors retry-after-ms and x-should-retry", () => {
+    expect(retryAfter(408, hdrs({}), 0)).toBe(1_000);
+    expect(retryAfter(409, hdrs({}), 1)).toBe(2_000);
+    expect(retryAfter(409, hdrs({}), 2)).toBeNull();
+    expect(retryAfter(429, hdrs({ "retry-after-ms": "250.4", "retry-after": "5" }), 0)).toBe(251);
+    expect(retryAfter(429, hdrs({ "x-should-retry": "false" }), 0)).toBeNull();
+    expect(retryAfter(418, hdrs({ "x-should-retry": "true" }), 0)).toBe(1_000);
+  });
+
+  it("applies bounded negative jitter without zeroing positive delays", () => {
+    expect(jitterRetryDelayMs(0, () => 0.5)).toBe(0);
+    expect(jitterRetryDelayMs(1_000, () => 0)).toBe(1_000);
+    expect(jitterRetryDelayMs(1_000, () => 1)).toBe(750);
+    expect(jitterRetryDelayMs(1, () => 1)).toBe(1);
   });
 });
 

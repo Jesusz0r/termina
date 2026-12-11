@@ -38,6 +38,8 @@ export type ModelInfo = {
   aliases?: string[];
   /** Raw provider-reported parameter list (OpenRouter `supported_parameters`). */
   supportedParameters?: string[];
+  /** Provider-reported reasoning capability when effort levels may be omitted (`capabilities.reasoning.supported`). */
+  reasoningSupported?: boolean;
 };
 
 export const MODEL_LIST_CAP = 200;
@@ -160,13 +162,17 @@ function parseModelRow(value: unknown, provider: ProviderId): ModelInfo | null {
   const policy = providerDefinition(provider).catalog;
   const capabilities = isRecord(row.capabilities) ? row.capabilities : undefined;
   const limits = isRecord(capabilities?.limits) ? capabilities.limits : undefined;
-  const genericContext = row.context_length ?? row.context_window ?? row.max_input_tokens ?? row.context;
+  const limit = isRecord(row.limit) ? row.limit : undefined;
+  const reasoning = isRecord(capabilities?.reasoning) ? capabilities.reasoning : undefined;
+  const genericContext = row.context_length ?? row.context_window ?? row.max_input_tokens ?? row.context ?? limit?.context;
   const policyRow: CatalogRow = {
     visibility: typeof row.visibility === "string" ? row.visibility : undefined,
     copilotContext: provider === "github-copilot" && genericContext == null
       ? acceptedContextWindow(limits?.max_context_window_tokens ?? limits?.max_prompt_tokens) : undefined,
     supportedEndpoints: Array.isArray(row.supported_endpoints)
       ? row.supported_endpoints.filter((endpoint): endpoint is string => typeof endpoint === "string") : undefined,
+    type: typeof row.type === "string" ? row.type.trim().toLowerCase() : undefined,
+    recommendedApi: typeof row.recommended_api === "string" ? row.recommended_api.trim().toLowerCase() : undefined,
   };
   if (policy.acceptsRow?.(policyRow) === false) return null;
   const codex = provider === "openai-codex"
@@ -181,12 +187,18 @@ function parseModelRow(value: unknown, provider: ProviderId): ModelInfo | null {
   // xAI `capabilities.reasoning_effort`
   // (https://docs.x.ai/developers/rest-api-reference/inference/models);
   // Anthropic `capabilities.effort`
-  // (https://platform.claude.com/docs/en/api/models/list).
+  // (https://platform.claude.com/docs/en/api/models/list);
+  // OpenCode Go/Zen `/models` (`type`, `limit`, `capabilities.reasoning`,
+  // `recommended_api`, docs https://opencode.ai/docs/zen).
+  const isOpenCodeRelay = provider === "opencode-go" || provider === "opencode-zen";
   const topProvider = isRecord(row.top_provider) ? row.top_provider : undefined;
-  const outputLimit = acceptedOutputLimit(topProvider?.max_completion_tokens);
+  const outputLimit = acceptedOutputLimit(topProvider?.max_completion_tokens ?? limit?.output);
   const reasoningLevels = provider === "anthropic" ? anthropicEffortLevels(capabilities?.effort)
     : catalogReasoningLevels(provider === "openai-codex" ? row.supported_reasoning_levels
-      : provider === "xai" ? capabilities?.reasoning_effort : undefined);
+      : provider === "xai" ? capabilities?.reasoning_effort
+      : isOpenCodeRelay ? reasoning?.effort : undefined);
+  const reasoningSupported = isOpenCodeRelay && typeof reasoning?.supported === "boolean"
+    ? reasoning.supported : undefined;
   const aliases = provider === "xai" ? catalogAliases(row.aliases, id) : undefined;
   const supportedParameters = Array.isArray(row.supported_parameters)
     ? row.supported_parameters.filter((param): param is string => typeof param === "string")
@@ -199,6 +211,7 @@ function parseModelRow(value: unknown, provider: ProviderId): ModelInfo | null {
     ...(supportedEndpoints ? { supportedEndpoints } : {}),
     ...(outputLimit ? { outputLimit } : {}),
     ...(reasoningLevels?.length ? { reasoningLevels } : {}),
+    ...(reasoningSupported !== undefined ? { reasoningSupported } : {}),
     ...(aliases?.length ? { aliases } : {}),
     ...(supportedParameters?.length ? { supportedParameters } : {}),
   };

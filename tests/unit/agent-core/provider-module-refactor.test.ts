@@ -17,4 +17,14 @@ describe("provider and protocol composition", () => {
     expect(headers.authorization).toBe("Bearer test-token");
     expect(protocolEndpoint("https://opencode.ai/zen/v1/", "google/gemini-3.7-flash", "google-generate", false)).toBe("https://opencode.ai/zen/v1/models/gemini-3.7-flash:generateContent");
   });
+
+  it("prefers catalog supportedEndpoints for OpenCode Go and Zen while preserving no-catalog fallbacks", () => {
+    expect(providerProtocol("opencode-go", "minimax-m3.1-flash", ["/chat/completions"])).toBe("openai-completions");
+    expect(providerProtocol("opencode-go", "minimax-m3")).toBe("anthropic-messages");
+    expect(providerProtocol("opencode-zen", "muse-ember-1.1-free", ["/responses"])).toBe("openai-responses");
+    expect(providerProtocol("opencode-zen", "subq-savant-1.4-free", ["/responses"])).toBe("openai-responses");
+    expect(providerProtocol("opencode-zen", "qwen3.8-max", ["/chat/completions"])).toBe("openai-completions");
+    expect(providerProtocol("opencode-zen", "gemini-3.7-flash", ["/generateContent"])).toBe("google-generate");
+    expect(providerProtocol("opencode-zen", "claude-sonnet-4-6", ["/messages"])).toBe("anthropic-messages");
+  });
 });

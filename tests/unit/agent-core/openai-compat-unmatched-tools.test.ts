@@ -139,6 +139,43 @@ describe("openai-compat unmatched tool calls (refs #268)", () => {
     }
   });
 
+  it("sends DeepSeek thinking mode and empty reasoning_content on zero-reasoning assistant turns", () => {
+    const zeroThinkingHistory: compat.KernelMessage[] = [
+      { role: "assistant", content: [toolUse("call_1", "read_file")] },
+      { role: "user", content: [toolResult("call_1", "file body")] },
+    ];
+    const enabled = compat.completionsBody("deepseek-v4.1-flash", "sys", zeroThinkingHistory, [], "max_tokens", {
+      provider: "opencode-go",
+      reasoningEffort: "high",
+    });
+    expect(enabled.thinking).toEqual({ type: "enabled" });
+    expect(enabled.reasoning_effort).toBe("high");
+    const msgs = enabled.messages as Array<Record<string, unknown>>;
+    expect(msgs[1]).toMatchObject({
+      role: "assistant",
+      content: null,
+      reasoning_content: "",
+    });
+
+    const disabled = compat.completionsBody("deepseek-v4.1-flash", "sys", zeroThinkingHistory, [], "max_tokens", {
+      provider: "opencode-go",
+      reasoningEffort: "none",
+    });
+    expect(disabled.thinking).toEqual({ type: "disabled" });
+    expect(disabled.reasoning_effort).toBeUndefined();
+    const disabledMsgs = disabled.messages as Array<Record<string, unknown>>;
+    expect(disabledMsgs[1]?.reasoning_content).toBeUndefined();
+
+    const glmEnabled = compat.completionsBody("glm-5.3", "sys", zeroThinkingHistory, [], "max_tokens", {
+      provider: "opencode-go",
+      reasoningEffort: "high",
+    });
+    expect(glmEnabled.thinking).toBeUndefined();
+    expect(glmEnabled.reasoning_effort).toBe("high");
+    const glmMsgs = glmEnabled.messages as Array<Record<string, unknown>>;
+    expect(glmMsgs[1]?.reasoning_content).toBeUndefined();
+  });
+
   it("fails closed on Anthropic server_tool_use without inventing OpenAI output", () => {
     const server = {
       type: "server_tool_use",

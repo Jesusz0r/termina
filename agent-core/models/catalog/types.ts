@@ -3,6 +3,8 @@ export type CatalogRow = {
   visibility?: string;
   copilotContext?: number;
   supportedEndpoints?: string[];
+  type?: string;
+  recommendedApi?: string;
 };
 
 export type CatalogPolicy = {
