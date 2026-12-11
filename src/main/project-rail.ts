@@ -11,11 +11,13 @@ function projectMonogram(name: string): string {
 
 /** Persistent navigation only. Main owns projects and their factual work counts. */
 export function createProjectRail(bindings: {
+  container?: HTMLElement;
   list: HTMLElement;
   newProject: HTMLButtonElement;
   onActivate(projectId: string): void;
   onClose(projectId: string): void;
   onReorder(ids: string[]): void;
+  onEmptyFocus?: () => void;
 }): {
   upsert(project: { id: string; cwd: string }): HTMLElement;
   remove(projectId: string): void;
@@ -25,7 +27,8 @@ export function createProjectRail(bindings: {
   setOrder(ids: string[]): void;
   dispose(): void;
 } {
-  const { list, newProject } = bindings;
+  const { container, list, newProject } = bindings;
+  if (container) container.hidden = true;
   const rows = new Map<string, {
     row: HTMLElement; select: HTMLButtonElement; monogram: HTMLElement; name: HTMLElement; path: HTMLElement;
     working: HTMLElement; attention: HTMLElement; close: HTMLButtonElement;
@@ -134,6 +137,7 @@ export function createProjectRail(bindings: {
         entry = { row, select, monogram, name, path, working, attention, close };
         rows.set(project.id, entry);
       }
+      if (container) container.hidden = false;
       const name = pathBasename(project.cwd) || project.cwd;
       entry.monogram.textContent = projectMonogram(name);
       entry.name.textContent = name;
@@ -151,7 +155,13 @@ export function createProjectRail(bindings: {
       entry.row.remove();
       rows.delete(id);
       facts.delete(id);
-      if (focused) (rows.get(orderedIds()[0] ?? "")?.select ?? newProject).focus();
+      if (container) container.hidden = rows.size === 0;
+      if (focused) {
+        const surviving = rows.get(orderedIds()[0] ?? "")?.select;
+        if (surviving) surviving.focus();
+        else if (!container?.hidden) newProject.focus();
+        else bindings.onEmptyFocus?.();
+      }
     },
     setActive: (id) => { activeId = id; for (const id of rows.keys()) paint(id); },
     setOverview: (overview) => {

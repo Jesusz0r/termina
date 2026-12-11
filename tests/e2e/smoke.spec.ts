@@ -75,4 +75,70 @@ test.describe("Selt Desktop Application Smoke Test", () => {
     expect(metrics.metaWidth).toBeLessThanOrEqual(161);
     expect(metrics.metaOverflow).toBe(true);
   });
+
+  test("hides the projects sidebar, panel toggles, and swaps empty-state actions to Open project when no project is open", async ({ page, projectRoot }) => {
+    await expect(page.locator("#splash")).toBeHidden({ timeout: 15_000 });
+    const [initial] = await page.evaluate(() => window.selt.projectList());
+    expect(initial).toBeTruthy();
+
+    await page.locator("#btn-topbar-explorer").click();
+    await page.locator("#btn-topbar-editor").click();
+    await expect(page.locator("#project-bar")).toBeVisible();
+    await expect(page.locator("#explorer")).toBeVisible();
+    await expect(page.locator("#right-pane")).toBeVisible();
+    await expect(page.locator("#btn-topbar-explorer")).toBeVisible();
+    await expect(page.locator("#btn-topbar-editor")).toBeVisible();
+    await expect(page.locator("#btn-min-explorer")).toBeVisible();
+    await expect(page.locator("#btn-min-terminal")).toBeVisible();
+    await expect(page.locator("#btn-min-editor")).toBeVisible();
+    await expect(page.locator("#btn-open-preview")).toBeVisible();
+    await expect(page.locator("#btn-new-terminal")).toBeVisible();
+
+    expect(await page.evaluate((id) => window.selt.projectClose(id), initial!.id)).toMatchObject({ ok: true });
+
+    await expect(page.locator("#project-bar")).toBeHidden();
+    await expect(page.locator("#explorer")).toBeHidden();
+    await expect(page.locator("#right-pane")).toBeHidden();
+    await expect(page.locator("#btn-topbar-explorer")).toBeHidden();
+    await expect(page.locator("#btn-topbar-editor")).toBeHidden();
+    await expect(page.locator("#btn-min-explorer")).toBeHidden();
+    await expect(page.locator("#btn-min-terminal")).toBeHidden();
+    await expect(page.locator("#btn-min-editor")).toBeHidden();
+    await expect(page.locator("#btn-open-preview")).toBeHidden();
+    await expect(page.locator("#btn-new-terminal")).toBeHidden();
+    await expect(page.locator("#terminal-empty")).toBeVisible();
+    await expect(page.locator("#terminal-empty-welcome")).toBeVisible();
+    await expect(page.locator("#terminal-empty-terminal")).toBeHidden();
+    await expect(page.locator("#terminal-empty-welcome .empty-logo")).toBeVisible();
+    await expect(page.locator("#terminal-empty-welcome .empty-title")).toHaveText("Selt");
+    await expect(page.locator("#terminal-empty-welcome .empty-hints")).toBeVisible();
+    await expect(page.locator("#btn-empty-open-project")).toBeVisible();
+    await expect(page.locator("#btn-empty-open-project")).toHaveText("Open folder");
+    await expect(page.locator("#btn-empty-create-agent")).toBeHidden();
+    await expect(page.locator("#btn-empty-open-shell")).toBeHidden();
+
+    // Compact viewport: CTA stays visible inside the container without horizontal overflow.
+    await page.setViewportSize({ width: 480, height: 320 });
+    const compact = await page.evaluate(() => {
+      const container = document.getElementById("terminal-container")!.getBoundingClientRect();
+      const empty = document.getElementById("terminal-empty")!;
+      const btn = document.getElementById("btn-empty-open-project")!.getBoundingClientRect();
+      return {
+        scrollWidth: empty.scrollWidth,
+        clientWidth: empty.clientWidth,
+        btnVisible: btn.width > 0 && btn.height > 0 && btn.left >= container.left - 1 && btn.right <= container.right + 1 && btn.top >= container.top - 1 && btn.bottom <= container.bottom + 1,
+      };
+    });
+    expect(compact.scrollWidth).toBeLessThanOrEqual(compact.clientWidth + 1);
+    expect(compact.btnVisible).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    await page.evaluate((cwd) => window.selt.projectOpenPath(cwd), projectRoot);
+    await expect(page.locator("#project-bar")).toBeVisible();
+    await expect(page.locator("#btn-topbar-explorer")).toBeVisible();
+    await expect(page.locator("#btn-topbar-editor")).toBeVisible();
+    await expect(page.locator("#btn-min-terminal")).toBeVisible();
+    await expect(page.locator("#btn-new-terminal")).toBeVisible();
+    await expect(page.locator("#terminal-empty")).toBeHidden();
+  });
 });

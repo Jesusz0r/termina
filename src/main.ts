@@ -144,9 +144,11 @@ Object.defineProperty(window, "__editorMgr", {
   get: () => activeEditor(),
   configurable: true,
 });
+const projectBarEl = document.getElementById("project-bar")!;
 const projectTabsEl = document.getElementById("project-tabs")!;
 const btnNewProject = document.getElementById("btn-new-project") as HTMLButtonElement;
 const projectRail = createProjectRail({
+  container: projectBarEl,
   list: projectTabsEl,
   newProject: btnNewProject,
   onActivate: (projectId) => {
@@ -161,6 +163,10 @@ const projectRail = createProjectRail({
     }).catch((err) => toast(`could not close the project: ${(err as Error).message}`, "warning"));
   },
   onReorder: (ids) => { void persistProjectOrder(ids); },
+  onEmptyFocus: () => {
+    terminalEmpty.sync("no-project");
+    (document.getElementById("btn-empty-open-project") as HTMLButtonElement | null)?.focus();
+  },
 });
 let projectOrderRequest = 0;
 
@@ -294,6 +300,10 @@ function removeProjectView(projectId: string): void {
   for (const pane of [...panes.values()]) {
     if (pane.projectId === projectId) disposePane(pane);
   }
+  if (!activeProjectId) {
+    projectTerminalTarget = null;
+    activateProjectPane();
+  }
 }
 
 /** The active project's editor manager (the tab in front). */
@@ -375,6 +385,11 @@ function setActiveProject(projectId: string | null): void {
     }
   }
   projectRail.setActive(activeProjectId);
+  syncProjectPanelControls(!noProject);
+  if (noProject) {
+    layout.setExplorerMinimized(true);
+    layout.revealTerminal();
+  }
   topbarProjectName.textContent = view ? (pathBasename(view.cwd) || view.cwd) : "Selt";
   paintTopbarProjectMeta(view);
   void refreshTopbarBranch(view?.id ?? null);
@@ -578,6 +593,22 @@ window.setInterval(() => {
   if (!document.hidden && activeProjectId) refreshTopbarBranch();
 }, 5000);
 const btnTopbarExplorer = document.getElementById("btn-topbar-explorer") as HTMLButtonElement;
+const btnTopbarEditor = document.getElementById("btn-topbar-editor") as HTMLButtonElement | null;
+const btnMinExplorer = document.getElementById("btn-min-explorer") as HTMLButtonElement;
+const btnMinTerminal = document.getElementById("btn-min-terminal") as HTMLButtonElement;
+const btnMinEditor = document.getElementById("btn-min-editor") as HTMLButtonElement;
+const btnOpenPreview = document.getElementById("btn-open-preview") as HTMLButtonElement | null;
+
+function syncProjectPanelControls(hasProject: boolean): void {
+  const hidden = !hasProject;
+  btnNewTerminal.hidden = hidden;
+  btnTopbarExplorer.hidden = hidden;
+  if (btnTopbarEditor) btnTopbarEditor.hidden = hidden;
+  btnMinExplorer.hidden = hidden;
+  btnMinTerminal.hidden = hidden;
+  btnMinEditor.hidden = hidden;
+  if (btnOpenPreview) btnOpenPreview.hidden = hidden;
+}
 const btnAppUpdate = document.getElementById("btn-app-update") as HTMLButtonElement;
 const modifiedList = document.getElementById("modified-list")!;
 const modifiedPanel = document.getElementById("modified-panel")!;
@@ -1551,7 +1582,7 @@ function updatePaneTab(pane: Pane): void {
 function renderChrome(): void {
   checksPanel.syncContext();
   const pane = activeId ? panes.get(activeId) : undefined;
-  terminalEmpty.sync(!!activeProjectId && !pane);
+  terminalEmpty.sync(!activeProjectId ? "no-project" : pane ? "hidden" : "no-terminal");
   if (!pane) {
     statusState.textContent = "no terminal";
     statusCwd.textContent = "";
@@ -1972,8 +2003,14 @@ async function createProjectTerminal(type: "agent" | "shell", shell?: string): P
   }
 }
 
+const terminalEmptyEl = document.getElementById("terminal-empty")!;
+applyEmptyStateShortcutHints(terminalEmptyEl);
 const terminalEmpty = createTerminalEmpty({
-  element: document.getElementById("terminal-empty")!,
+  element: terminalEmptyEl,
+  onOpenProject: async () => {
+    await window.selt.projectOpen();
+    return { ok: true };
+  },
   onCreateAgent: () => createProjectTerminal("agent"),
   onOpenShell: () => createProjectTerminal("shell"),
 });
@@ -2058,9 +2095,9 @@ layout = createLayout({
     modifiedResizeEl: document.getElementById("modified-resize")!,
     termContainer,
     divider: document.getElementById("divider")!,
-    btnMinExplorer: document.getElementById("btn-min-explorer") as HTMLButtonElement,
-    btnMinTerminal: document.getElementById("btn-min-terminal") as HTMLButtonElement,
-    btnMinEditor: document.getElementById("btn-min-editor") as HTMLButtonElement,
+    btnMinExplorer,
+    btnMinTerminal,
+    btnMinEditor,
   },
   editorOccupied: editorPaneOccupied,
   layoutEditors: () => {
@@ -2493,17 +2530,18 @@ commands.register("layout-terminal-left", () => layout.applyLayout("terminal-lef
 commands.register("layout-terminal-right", () => layout.applyLayout("terminal-right"));
 commands.register("layout-terminal-top", () => layout.applyLayout("terminal-top"));
 commands.register("layout-terminal-bottom", () => layout.applyLayout("terminal-bottom"));
-commands.register("toggle-explorer", () => layout.toggleExplorer());
-commands.register("toggle-terminal", () => layout.requestMinimize("terminal"));
-commands.register("toggle-editor", () => layout.requestMinimize("editor"));
+commands.register("toggle-explorer", () => { if (activeProjectId) layout.toggleExplorer(); });
+commands.register("toggle-terminal", () => { if (activeProjectId) layout.requestMinimize("terminal"); });
+commands.register("toggle-editor", () => { if (activeProjectId) layout.requestMinimize("editor"); });
 commands.register("toggle-modified", () => layout.toggleModified());
 commands.register("open-web-preview", () => {
+  if (!activeProjectId) return;
   void showInput("Open Web Preview", "http://localhost:3000", "http://localhost:3000").then((result) => {
     if (result.cancelled) return;
     openWebPreview(result.value ?? "");
   });
 });
-document.getElementById("btn-open-preview")?.addEventListener("click", () => commands.execute("open-web-preview"));
+btnOpenPreview?.addEventListener("click", () => commands.execute("open-web-preview"));
 commands.register("attention", () => setAttentionPopoverOpen(true));
 commands.register("session-search", () => sessionSearch.open());
 quickOpen.bind({
@@ -2535,14 +2573,13 @@ commands.register("open-settings", () => prefs.openSettings());
 // ---- top command bar ----
 applyEmptyStateShortcutHints(document.getElementById("topbar")!);
 document.getElementById("btn-topbar-omnibar")?.addEventListener("click", () => quickOpen.open("all"));
-const btnTopbarEditor = document.getElementById("btn-topbar-editor") as HTMLButtonElement | null;
 function syncTopbarEditor(): void {
   if (!btnTopbarEditor) return;
   const open = !rightPaneEl.classList.contains("minimized") && !layout.isFullscreenLayout();
   btnTopbarEditor.classList.toggle("active", open);
   btnTopbarEditor.setAttribute("aria-pressed", String(open));
 }
-btnTopbarEditor?.addEventListener("click", () => layout.requestMinimize("editor"));
+btnTopbarEditor?.addEventListener("click", () => { if (activeProjectId) layout.requestMinimize("editor"); });
 document.getElementById("btn-topbar-settings")?.addEventListener("click", () => commands.execute("open-settings"));
 function syncTopbarExplorer(): void {
   const open = !explorerEl.classList.contains("minimized") && !layout.isFullscreenLayout();

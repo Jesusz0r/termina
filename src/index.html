@@ -173,7 +173,7 @@
     <div id="app">
       <header id="topbar">
         <div class="topbar-cluster topbar-left">
-          <button type="button" id="btn-topbar-explorer" class="topbar-btn" title="Toggle Files (Cmd+B)" aria-label="Toggle files" aria-pressed="false">
+          <button type="button" id="btn-topbar-explorer" class="topbar-btn" title="Toggle Files (Cmd+B)" aria-label="Toggle files" aria-pressed="false" hidden>
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
           </button>
           <div id="topbar-project-pill" class="project-pill" title="Active project">
@@ -194,7 +194,7 @@
             <span id="topbar-attention-count" class="attention-pill-count" aria-hidden="true">…</span>
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
-          <button type="button" id="btn-topbar-editor" class="topbar-btn" title="Toggle Editor (Cmd+E)" aria-label="Toggle editor" aria-pressed="false">
+          <button type="button" id="btn-topbar-editor" class="topbar-btn" title="Toggle Editor (Cmd+E)" aria-label="Toggle editor" aria-pressed="false" hidden>
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
           </button>
           <button type="button" id="btn-topbar-settings" class="topbar-btn" title="Settings (Cmd+,)" aria-label="Settings">
@@ -210,7 +210,7 @@
         </section>
       </header>
       <main id="main">
-        <aside id="project-bar" aria-label="Project navigation">
+        <aside id="project-bar" aria-label="Project navigation" hidden>
           <div class="project-rail-heading">Projects</div>
           <nav id="project-tabs" aria-label="Open projects"></nav>
           <button type="button" id="btn-new-project" title="Open a project folder" aria-label="New project"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="newtab-label">New project</span></button>
@@ -219,7 +219,7 @@
           <div class="explorer-header">
             <svg class="header-logo brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#selt-mark" /></svg>
             <span class="explorer-title">Files</span>
-            <button type="button" id="btn-min-explorer" class="pane-toggle" title="Minimize explorer" aria-label="Minimize explorer">–</button>
+            <button type="button" id="btn-min-explorer" class="pane-toggle" title="Minimize explorer" aria-label="Minimize explorer" hidden>–</button>
           </div>
           <div class="explorer-filter">
             <svg class="ui-icon explorer-filter-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -244,16 +244,33 @@
           <section id="left-pane">
             <div id="terminal-tabs">
               <div id="terminal-tabs-list"></div>
-              <button type="button" id="btn-new-terminal" title="New terminal (Cmd+T / Ctrl+T)" aria-label="New terminal" aria-haspopup="menu" aria-controls="terminal-shell-menu" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="newtab-label">New terminal</span></button>
-              <button type="button" id="btn-min-terminal" class="pane-toggle" title="Minimize terminal" aria-label="Minimize terminal">–</button>
+              <button type="button" id="btn-new-terminal" title="New terminal (Cmd+T / Ctrl+T)" aria-label="New terminal" aria-haspopup="menu" aria-controls="terminal-shell-menu" aria-expanded="false" hidden><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="newtab-label">New terminal</span></button>
+              <button type="button" id="btn-min-terminal" class="pane-toggle" title="Minimize terminal" aria-label="Minimize terminal" hidden>–</button>
             </div>
             <div id="terminal-container">
               <section id="terminal-empty" class="terminal-empty" aria-label="Start a terminal" hidden>
-                <h3>No terminal open</h3>
-                <p>Create an agent or open a shell in this project.</p>
-                <div class="terminal-empty-actions">
-                  <button id="btn-empty-create-agent" type="button">Create agent</button>
-                  <button id="btn-empty-open-shell" type="button">Open shell</button>
+                <div id="terminal-empty-welcome" class="terminal-empty-welcome" hidden>
+                  <svg class="empty-logo brand-mark" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#selt-mark" /></svg>
+                  <div class="empty-title">Selt</div>
+                  <div class="empty-sub empty-welcome">
+                    Open a folder to start — the agent edits live beside its terminal.
+                    <div class="empty-hints">
+                      <span><kbd data-shortcut-mod>⌘</kbd><kbd>O</kbd> open folder</span>
+                      <span><kbd>@</kbd> attach file</span>
+                      <span><kbd>/</kbd> commands</span>
+                      <span><kbd>^J</kbd> newline</span>
+                    </div>
+                  </div>
+                  <button id="btn-empty-open-project" type="button" class="empty-open-folder" hidden>Open folder</button>
+                  <div class="empty-foot muted">Drop files onto the terminal to attach them · Drag the divider to resize panes</div>
+                </div>
+                <div id="terminal-empty-terminal" class="terminal-empty-terminal" hidden>
+                  <h3 id="terminal-empty-title">No terminal open</h3>
+                  <p id="terminal-empty-copy">Create an agent or open a shell in this project.</p>
+                  <div class="terminal-empty-actions">
+                    <button id="btn-empty-create-agent" type="button">Create agent</button>
+                    <button id="btn-empty-open-shell" type="button">Open shell</button>
+                  </div>
                 </div>
                 <p id="terminal-empty-status" role="status" aria-live="polite" aria-atomic="true"></p>
               </section>
@@ -330,8 +347,8 @@
           <section id="right-pane" class="minimized">
             <div id="editor-chrome" class="pane-chrome">
               <div id="editor-tabs"></div>
-              <button type="button" id="btn-open-preview" class="preview-open-btn" title="Open Web Preview (Cmd/Ctrl+Shift+L)" aria-label="Open Web Preview"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg></button>
-              <button type="button" id="btn-min-editor" class="pane-toggle" title="Minimize editor" aria-label="Minimize editor">–</button>
+              <button type="button" id="btn-open-preview" class="preview-open-btn" title="Open Web Preview (Cmd/Ctrl+Shift+L)" aria-label="Open Web Preview" hidden><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg></button>
+              <button type="button" id="btn-min-editor" class="pane-toggle" title="Minimize editor" aria-label="Minimize editor" hidden>–</button>
             </div>
             <div id="editor-container"></div>
             <div id="review-container" style="display:none">

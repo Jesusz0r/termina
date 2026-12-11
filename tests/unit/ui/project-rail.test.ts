@@ -250,4 +250,30 @@ describe("persistent project rail", () => {
     expect(h.onClose).not.toHaveBeenCalled();
     expect(h.onReorder).not.toHaveBeenCalled();
   });
+
+  it("hides the project sidebar until at least one project is open and routes empty focus", () => {
+    const container = dom.document.createElement("aside");
+    const list = dom.document.createElement("div");
+    const newProject = dom.document.createElement("button");
+    dom.document.body.append(container, list, newProject);
+    const onEmptyFocus = vi.fn();
+    const scoped = createProjectRail({
+      container: container as unknown as HTMLElement,
+      list: list as unknown as HTMLElement,
+      newProject: newProject as unknown as HTMLButtonElement,
+      onActivate: vi.fn(),
+      onClose: vi.fn(),
+      onReorder: vi.fn(),
+      onEmptyFocus,
+    });
+    expect(container.hidden).toBe(true);
+    const row = scoped.upsert({ id: "p1", cwd: "/projects/p1" }) as unknown as FakeEl;
+    expect(container.hidden).toBe(false);
+    control(row, ".tab-close").focus();
+    scoped.remove("p1");
+    expect(container.hidden).toBe(true);
+    expect(onEmptyFocus).toHaveBeenCalledTimes(1);
+    expect(dom.document.activeElement).not.toBe(newProject);
+    scoped.dispose();
+  });
 });
