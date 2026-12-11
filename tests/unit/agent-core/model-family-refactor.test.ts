@@ -6,6 +6,7 @@ import {
   clampEffortLevel,
   effectiveEffortFor,
   effortControlFor,
+  postVerificationEffort,
   reasoningEffortFor,
   supportedEffortLevels,
   thinkingRequestFor,
@@ -205,5 +206,14 @@ describe("shared model capabilities across provider protocols", () => {
     expect(effectiveEffortFor("opencode-go", "hy4", "medium", "openai-completions", ["none", "high"], false)).toBe("provider-default");
     expect(reasoningEffortFor("opencode-go", "kimi-k3", "medium", "openai-completions", ["max"], false)).toBeUndefined();
     expect(effectiveEffortFor("openai-codex", "gpt-5.6-sol", "medium", "openai-codex-responses", undefined, false)).toBe("medium");
+  });
+
+  it("downshifts implicit reasoning effort after verification without overriding explicit effort or turning off reasoning", () => {
+    expect(postVerificationEffort("opencode-go", "deepseek-v4.1-flash", "medium", "openai-completions", undefined, false)).toBe("low");
+    expect(postVerificationEffort("openai-codex", "gpt-5.6-sol", "medium", "openai-codex-responses", undefined, false)).toBe("low");
+    expect(postVerificationEffort("anthropic", "claude-sonnet-4-6", "medium", "anthropic-messages", undefined, false)).toBe("low");
+    expect(postVerificationEffort("opencode-go", "deepseek-v4.1-flash", "medium", "openai-completions", undefined, true)).toBe("medium");
+    expect(postVerificationEffort("opencode-go", "hy4", "medium", "openai-completions", ["none", "high"], false)).toBe("medium");
+    expect(postVerificationEffort("opencode-go", "kimi-k3", "medium", "openai-completions", ["max"], false)).toBe("medium");
   });
 });

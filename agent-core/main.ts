@@ -32,6 +32,7 @@ import {
   supportedEffortLevels,
   clampEffortLevel,
   effectiveEffortFor,
+  postVerificationEffort,
   thinkingEnabledFor,
   thinkingRequestFor,
   adaptiveEffortFor,
@@ -618,6 +619,16 @@ let lastRunOutcome: { status: string; failure: string | null } | null = null;
 const envEffortValue = (process.env.SELT_CORE_EFFORT ?? "").trim().toLowerCase();
 let effortExplicit = (EFFORT_LEVELS as readonly string[]).includes(envEffortValue);
 let effortWanted: EffortLevel = effortExplicit ? (envEffortValue as EffortLevel) : "medium";
+let activeRunVerifiedClean = false;
+
+function activeTurnEffort(
+  proto: ProviderProtocol = providerProtocol(route.provider, route.model),
+  levels: readonly string[] | undefined = routeReasoningLevels(),
+): { effort: EffortLevel; explicit: boolean } {
+  if (!activeRunVerifiedClean || effortExplicit) return { effort: effortWanted, explicit: effortExplicit };
+  const effort = postVerificationEffort(route.provider, route.model, effortWanted, proto, levels, false);
+  return { effort, explicit: effort !== effortWanted };
+}
 let currentHostContext: HostContextTrace | null = null;
 let activeRequestOverlay: RequestOverlay | null = null;
 
@@ -926,9 +937,15 @@ async function writeTraceAttempt(
     model: attempt.model,
     taskClass: attempt.task.taskClass,
     requestedEffort: attempt.role === "main" ? effortWanted : "off",
-    effectiveEffort: attempt.role === "main"
-      ? effectiveEffortFor(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels(), effortExplicit)
-      : clampEffortLevel(summaryRoute.provider, summaryRoute.model, "off", providerProtocol(summaryRoute.provider, summaryRoute.model), routeReasoningLevels(summaryRoute.provider, summaryRoute.model)),
+    effectiveEffort: (() => {
+      if (attempt.role !== "main") {
+        return clampEffortLevel(summaryRoute.provider, summaryRoute.model, "off", providerProtocol(summaryRoute.provider, summaryRoute.model), routeReasoningLevels(summaryRoute.provider, summaryRoute.model));
+      }
+      const proto = providerProtocol(route.provider, route.model);
+      const levels = routeReasoningLevels();
+      const { effort: turnEffort, explicit: turnEffortExplicit } = activeTurnEffort(proto, levels);
+      return effectiveEffortFor(route.provider, route.model, turnEffort, proto, levels, turnEffortExplicit);
+    })(),
     status: fields.status,
     retryCount: attempt.retryCount,
     fallbackReason: attempt.fallbackReason,
@@ -3859,11 +3876,12 @@ async function callModel(
   const maxTokens = catalogLimit === null ? budgeted : Math.max(1_024, Math.min(budgeted, catalogLimit));
   const mainProtocol = providerProtocol(route.provider, route.model);
   const mainReasoningLevels = routeReasoningLevels();
-  const thinking = thinkingRequestFor(route.provider, route.model, effortWanted, mainProtocol, mainReasoningLevels);
-  const adaptiveEffort = adaptiveEffortFor(route.provider, route.model, effortWanted, mainProtocol, mainReasoningLevels);
-  const reasoningEffort = reasoningEffortFor(route.provider, route.model, effortWanted, mainProtocol, mainReasoningLevels, effortExplicit);
+  const { effort: turnEffort, explicit: turnEffortExplicit } = activeTurnEffort(mainProtocol, mainReasoningLevels);
+  const thinking = thinkingRequestFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels);
+  const adaptiveEffort = adaptiveEffortFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels);
+  const reasoningEffort = reasoningEffortFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels, turnEffortExplicit);
   const completionsThinkingEnabled = mainProtocol === "openai-completions"
-    && thinkingEnabledFor(route.provider, route.model, effortWanted, mainProtocol, mainReasoningLevels);
+    && thinkingEnabledFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels);
   const cacheIdentity = cacheIdentityForRole("main", route.provider, route.model);
   const cacheKey = cacheIdentity?.key;
   const sendCacheKey = Boolean(cacheKey) && cacheCapabilitySupported(route.provider, route.model, CACHE_CAPABILITY_FEATURE.promptCacheKey);
@@ -4970,6 +4988,8 @@ async function runPrompt(
   let pauseTurnContinuations = 0;
   let emptyTruncatedContinuations = 0;
   let runEditedSinceCheck = false;
+  let runHasEdited = false;
+  activeRunVerifiedClean = false;
   let unverifiedEditNudges = 0;
   let lastPlanText = "";
   let cacheCostCompactionAttempted = false;
@@ -5362,13 +5382,19 @@ async function runPrompt(
       const traceOutcomes = outcomes.map((outcome, index) => toolOutcomeTraceInput(uses[index]!, outcome));
       for (const traceOutcome of traceOutcomes) {
         if ((traceOutcome.toolName === "edit" || traceOutcome.toolName === "write_file") && traceOutcome.isError !== true) {
+          runHasEdited = true;
           runEditedSinceCheck = true;
-        } else if (
-          traceOutcome.toolName === "bash" &&
-          traceOutcome.isError !== true &&
-          (traceOutcome.exitCode === 0 || traceOutcome.exitCode === null || traceOutcome.exitCode === undefined)
-        ) {
-          runEditedSinceCheck = false;
+          activeRunVerifiedClean = false;
+        } else if (traceOutcome.toolName === "bash") {
+          if (
+            traceOutcome.isError !== true &&
+            (traceOutcome.exitCode === 0 || traceOutcome.exitCode === null || traceOutcome.exitCode === undefined)
+          ) {
+            runEditedSinceCheck = false;
+            if (runHasEdited) activeRunVerifiedClean = true;
+          } else {
+            activeRunVerifiedClean = false;
+          }
         }
       }
       await writeMainTrace({
@@ -5413,6 +5439,7 @@ async function runPrompt(
       out(`\nerror: ${taskFailure}${terminatedDiagnostics ? ` (${terminatedDiagnostics})` : ""}\n`);
     }
   } finally {
+    activeRunVerifiedClean = false;
     currentAbort = null;
   }
   if (interrupted) {
