@@ -73,8 +73,8 @@ describe("tool batch admission and ordering", () => {
     expect(waves.flat().map((entry) => entry.index)).toEqual(calls.map((_, i) => i));
   });
 
-  it("places bash, mutations, prune_context, subagents and unknown MCP actions behind barriers", () => {
-    for (const action of ["bash", "write_file", "edit", "prune_context", "spawn_subagent", "message_subagent", "mcp_anything"]) {
+  it("places bash, same-file mutations, prune_context, subagents and unknown MCP actions behind barriers", () => {
+    for (const action of ["bash", "prune_context", "spawn_subagent", "message_subagent", "mcp_anything"]) {
       const waves = toolExecutionWaves([call("read_file"), call("grep"), call(action), call("read_file"), call("glob")]);
       expect(waves.map((wave) => wave.map((entry) => entry.index))).toEqual([[0, 1], [2], [3, 4]]);
     }
@@ -84,6 +84,40 @@ describe("tool batch admission and ordering", () => {
     expect(toolInputError(call("prune_context", { keep_recent: 4 }), [pruneSchema])).toBeNull();
     expect(toolInputError(call("prune_context", { keep_recent: 0 }), [pruneSchema])).toContain("at least 1");
     expect(toolInputError(call("prune_context", { keep_recent: 21 }), [pruneSchema])).toContain("at most 20");
+  });
+
+  it("batches disjoint write_file and edit calls up to four while keeping same-file and unsafe paths sequential", () => {
+    const disjoint = toolExecutionWaves([
+      call("write_file", { path: "src/a.ts", content: "a" }),
+      call("write_file", { path: "src/b.ts", content: "b" }),
+      call("edit", { path: "src/c.ts", old_text: "1", new_text: "2" }),
+      call("write_file", { path: "src/d.ts", content: "d" }),
+      call("edit", { path: "src/e.ts", old_text: "1", new_text: "2" }),
+    ]);
+    expect(disjoint.map((wave) => wave.map((entry) => entry.index))).toEqual([[0, 1, 2, 3], [4]]);
+
+    const colliding = toolExecutionWaves([
+      call("write_file", { path: "./src/App.ts", content: "1" }),
+      call("edit", { path: "src/app.ts", old_text: "1", new_text: "2" }),
+      call("write_file", { path: "src/other.ts", content: "3" }),
+    ]);
+    expect(colliding.map((wave) => wave.map((entry) => entry.index))).toEqual([[0], [1, 2]]);
+
+    const unsafe = toolExecutionWaves([
+      call("write_file", { path: "src/a.ts", content: "a" }),
+      call("write_file", { path: "../escape.ts", content: "b" }),
+      call("edit", { old_text: "x", new_text: "y" }),
+      call("write_file", { path: "src/c.ts", content: "c" }),
+    ]);
+    expect(unsafe.map((wave) => wave.map((entry) => entry.index))).toEqual([[0], [1], [2], [3]]);
+
+    const rwBarrier = toolExecutionWaves([
+      call("read_file", { path: "src/a.ts" }),
+      call("write_file", { path: "src/a.ts", content: "a" }),
+      call("write_file", { path: "src/b.ts", content: "b" }),
+      call("read_file", { path: "src/a.ts" }),
+    ]);
+    expect(rwBarrier.map((wave) => wave.map((entry) => entry.index))).toEqual([[0], [1, 2], [3]]);
   });
 
   it("coalesces exact read arguments regardless of key ordering but not across a state change", () => {

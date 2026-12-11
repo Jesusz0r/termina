@@ -24,6 +24,7 @@ const TOOL_CONCURRENCY = 4;
 // Only these built-ins are known to be observational. MCP annotations are not
 // a trust boundary, and bash can mutate anything regardless of its command name.
 export const READ_TOOLS = new Set(["read_file", "read_files", "grep", "glob", "fetch"]);
+const FILE_WRITE_TOOLS = new Set(["write_file", "edit"]);
 
 export const TOOL_CALL_ARGUMENT_ERROR = "provider protocol error: tool call arguments must be a JSON object";
 
@@ -171,30 +172,72 @@ function callKey(call: ToolCall): string | null {
   }
 }
 
-/** Preserve model order. Consecutive reads can overlap; any possible mutation
- * is a barrier on both sides. Reuse reads only inside an uninterrupted read
- * segment; never reuse a result across an action or across model turns. */
+function disjointWriteTarget(call: ToolCall): string | null {
+  if (!FILE_WRITE_TOOLS.has(call.name) || !isRecord(call.input) || typeof call.input.path !== "string") return null;
+  const trimmed = call.input.path.trim();
+  if (!trimmed || trimmed.includes("\0")) return null;
+  const slashNormalized = trimmed.replaceAll("\\", "/");
+  if (slashNormalized.startsWith("/") || /^[A-Za-z]:\//.test(slashNormalized)) return null;
+  const stripped = slashNormalized.replace(/^(?:\.\/)+/, "");
+  const segments = stripped.split("/").filter((segment) => segment.length > 0 && segment !== ".");
+  if (segments.length === 0 || segments.some((segment) => segment === "..")) return null;
+  return segments.join("/").toLowerCase();
+}
+
+/** Preserve model order. Consecutive reads can overlap and disjoint file writes
+ *  can batch concurrently; same-target writes and non-file actions are barriers.
+ *  Reuse reads only inside an uninterrupted read segment; never across mutations. */
 export function toolExecutionWaves(calls: readonly ToolCall[]): ToolExecutionEntry[][] {
   const waves: ToolExecutionEntry[][] = [];
   let reads: ToolExecutionEntry[] = [];
   const readKeys = new Map<string, number>();
+  let writes: ToolExecutionEntry[] = [];
+  const writeTargets = new Set<string>();
   let previousActionKey: string | null = null;
   let previousActionIndex = 0;
   const flushReads = (): void => {
     if (reads.length) waves.push(reads);
     reads = [];
   };
+  const flushWrites = (): void => {
+    if (writes.length) waves.push(writes);
+    writes = [];
+    writeTargets.clear();
+  };
   for (let index = 0; index < calls.length; index++) {
     const call = calls[index]!;
     const key = callKey(call);
     if (READ_TOOLS.has(call.name)) {
+      flushWrites();
       previousActionKey = null;
       const duplicateOf = key === null ? undefined : readKeys.get(key);
       reads.push({ index, ...(duplicateOf === undefined ? {} : { duplicateOf, reuseResult: true }) });
       if (key !== null && duplicateOf === undefined) readKeys.set(key, index);
       if (reads.length === TOOL_CONCURRENCY) flushReads();
+    } else if (FILE_WRITE_TOOLS.has(call.name)) {
+      flushReads();
+      readKeys.clear();
+      const duplicateOf: number | undefined = key !== null && key === previousActionKey ? previousActionIndex : undefined;
+      if (duplicateOf !== undefined) {
+        flushWrites();
+        waves.push([{ index, duplicateOf, reuseResult: false }]);
+        previousActionIndex = duplicateOf;
+      } else {
+        const target = disjointWriteTarget(call);
+        if (target === null) {
+          flushWrites();
+          waves.push([{ index }]);
+        } else {
+          if (writeTargets.has(target) || writes.length === TOOL_CONCURRENCY) flushWrites();
+          writes.push({ index });
+          writeTargets.add(target);
+        }
+        previousActionKey = key;
+        previousActionIndex = index;
+      }
     } else {
       flushReads();
+      flushWrites();
       readKeys.clear();
       const duplicateOf: number | undefined = key !== null && key === previousActionKey ? previousActionIndex : undefined;
       waves.push([{ index, ...(duplicateOf === undefined ? {} : { duplicateOf, reuseResult: false }) }]);
@@ -203,5 +246,6 @@ export function toolExecutionWaves(calls: readonly ToolCall[]): ToolExecutionEnt
     }
   }
   flushReads();
+  flushWrites();
   return waves;
 }

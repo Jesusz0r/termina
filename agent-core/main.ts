@@ -2277,7 +2277,7 @@ const TOOLS: Array<Record<string, unknown>> = [
   {
     name: "write_file",
     description:
-      "Create or overwrite a file relative to the working directory. Parent directories are created. Paths stay inside the project. After you have a template or the contents, call this with the file body. For a large new file, write a complete first version, then edit to append; do not re-read a template instead of writing.",
+      "Create or overwrite a file relative to the working directory. Parent directories are created. Paths stay inside the project. After you have a template or the contents, call this with the file body. For a large new file, write a complete first version, then edit to append; do not re-read a template instead of writing. You may call write_file for multiple independent files in a single turn.",
     input_schema: {
       type: "object",
       additionalProperties: false,
@@ -2288,7 +2288,7 @@ const TOOLS: Array<Record<string, unknown>> = [
   {
     name: "edit",
     description:
-      "Replace old_text with new_text in an existing file, or pass edits for multiple disjoint changes to one file atomically in a single call. Prefer this over write_file when the file already exists. Default: one unique occurrence (fails if missing or repeated). Set replace_all to replace every occurrence. Miss errors include occurrence count and nearby lines; copy a corrected unique old_text from those lines and retry. Do not re-read unless the nearby lines are not enough.",
+      "Replace old_text with new_text in an existing file, or pass edits for multiple disjoint changes to one file atomically in a single call. Prefer this over write_file when the file already exists. Default: one unique occurrence (fails if missing or repeated). Set replace_all to replace every occurrence. Miss errors include occurrence count and nearby lines; copy a corrected unique old_text from those lines and retry. Do not re-read unless the nearby lines are not enough. You may call edit on multiple independent files in a single turn.",
     input_schema: {
       type: "object",
       additionalProperties: false,
