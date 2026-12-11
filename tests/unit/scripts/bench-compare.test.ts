@@ -6,10 +6,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   aggregateResults,
   buildOpencodeCommand,
+  buildPiCommand,
   buildSeltCommand,
   collectSeltMetrics,
   formatMarkdownReport,
   parseOpencodeJsonl,
+  parsePiJsonl,
   parseTasksFile,
   runBenchmark,
   sanitizeBenchEnv,
@@ -198,6 +200,102 @@ describe("bench-compare", () => {
       opencodeModel: "openrouter/anthropic/claude-sonnet-4-6#fast",
     });
     expect(ocExplicit.args).toContain("openrouter/anthropic/claude-sonnet-4-6#fast");
+
+    const piCmd = buildPiCommand({
+      prompt: "fix bug",
+      piBin: "/home/u/.local/bin/pi",
+      provider: "opencode-go",
+      model: "deepseek-v4.1-flash",
+      effort: "medium",
+      baseEnv: { PATH: "/usr/bin", PI_CODING_AGENT_DIR: "/stale", SELT_EVENTS_DIR: "/host" },
+    });
+    expect(piCmd.args).toEqual([
+      "--mode",
+      "json",
+      "-p",
+      "--no-session",
+      "--provider",
+      "opencode-go",
+      "--model",
+      "deepseek-v4.1-flash",
+      "--thinking",
+      "medium",
+      "--",
+      "fix bug",
+    ]);
+    expect(piCmd.env.PI_CODING_AGENT_DIR).toBeUndefined();
+    expect(piCmd.env.SELT_EVENTS_DIR).toBeUndefined();
+
+    const piOverride = buildPiCommand({
+      prompt: "fix bug",
+      piBin: "pi",
+      provider: "opencode-go",
+      model: "deepseek-v4.1-flash",
+      piModel: "openrouter/deepseek/deepseek-v4.1-flash:high",
+    });
+    expect(piOverride.args).toEqual([
+      "--mode",
+      "json",
+      "-p",
+      "--no-session",
+      "--model",
+      "openrouter/deepseek/deepseek-v4.1-flash:high",
+      "--",
+      "fix bug",
+    ]);
+  });
+
+  it("parses Pi JSONL turn_end usage without double-counting message_end or agent_end", () => {
+    const assistantMsg = {
+      role: "assistant",
+      content: [{ type: "toolCall", id: "t1", name: "read" }],
+      usage: {
+        input: 2000,
+        output: 40,
+        cacheRead: 500,
+        cacheWrite: 100,
+        reasoning: 15,
+        cost: { total: 0.0021 },
+      },
+    };
+    const jsonl = [
+      JSON.stringify({ type: "message_end", message: assistantMsg }),
+      JSON.stringify({ type: "turn_end", message: assistantMsg }),
+      JSON.stringify({
+        type: "turn_end",
+        message: {
+          role: "assistant",
+          content: [
+            { type: "toolCall", id: "t2", name: "edit" },
+            { type: "toolCall", id: "t3", name: "bash" },
+          ],
+          usage: {
+            input: 400,
+            output: 60,
+            cacheRead: 2100,
+            cacheWrite: 0,
+            reasoning: 25,
+            cost: { total: 0.0009 },
+          },
+        },
+      }),
+      JSON.stringify({ type: "agent_end", messages: [assistantMsg] }),
+    ].join("\n");
+
+    expect(parsePiJsonl(jsonl)).toEqual({
+      turns: 2,
+      toolCalls: 3,
+      input: 2400,
+      cacheRead: 2600,
+      cacheWrite: 100,
+      output: 100,
+      reasoning: 40,
+      costUsd: 0.003,
+      editsWithoutCheck: null,
+      settledFailures: null,
+      nqwFailures: null,
+      malformedLines: 0,
+    });
   });
 
   it("aggregates Pass@1, medians, cache hit rate, and formats markdown report", () => {

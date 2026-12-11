@@ -29,7 +29,7 @@ import { isRecord } from "../shared/guards.ts";
 import { DEFAULT_LAZINESS_OPTIONS, readLaziness } from "./laziness-metrics.ts";
 import { DEFAULT_BASELINE_OPTIONS, readBaseline } from "./trace-baseline.ts";
 
-export type AgentName = "selt" | "opencode";
+export type AgentName = "selt" | "opencode" | "pi";
 
 export interface BenchTask {
   readonly id: string;
@@ -49,9 +49,11 @@ export interface BenchOptions {
   readonly provider?: string;
   readonly model?: string;
   readonly opencodeModel?: string;
+  readonly piModel?: string;
   readonly effort?: string;
   readonly seltEntry: string;
   readonly opencodeBin?: string;
+  readonly piBin?: string;
   readonly keepWorktrees?: boolean;
   readonly defaultTimeoutS?: number;
   readonly baseEnv?: NodeJS.ProcessEnv;
@@ -281,6 +283,35 @@ export function buildOpencodeCommand(opts: {
   };
 }
 
+export function buildPiCommand(opts: {
+  readonly prompt: string;
+  readonly piBin: string;
+  readonly provider?: string;
+  readonly model?: string;
+  readonly piModel?: string;
+  readonly effort?: string;
+  readonly baseEnv?: NodeJS.ProcessEnv;
+}): CommandSpec {
+  const env = sanitizeBenchEnv(opts.baseEnv);
+  const args: string[] = ["--mode", "json", "-p", "--no-session"];
+  if (opts.piModel?.trim()) {
+    args.push("--model", opts.piModel.trim());
+  } else if (opts.provider?.trim() && opts.model?.trim()) {
+    args.push("--provider", opts.provider.trim(), "--model", opts.model.trim());
+  } else if (opts.model?.trim()) {
+    args.push("--model", opts.model.trim());
+  }
+  if (opts.effort?.trim()) {
+    args.push("--thinking", opts.effort.trim());
+  }
+  args.push("--", opts.prompt);
+  return {
+    command: opts.piBin,
+    args,
+    env,
+  };
+}
+
 function finiteNonNegNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
@@ -349,6 +380,76 @@ export function parseOpencodeJsonl(raw: string): AgentMetrics {
           }
         }
       }
+    }
+  }
+
+  return {
+    turns,
+    toolCalls,
+    input: input.seen ? input.sum : null,
+    cacheRead: cacheRead.seen ? cacheRead.sum : null,
+    cacheWrite: cacheWrite.seen ? cacheWrite.sum : null,
+    output: output.seen ? output.sum : null,
+    reasoning: reasoning.seen ? reasoning.sum : null,
+    costUsd: costUsd.seen ? Math.round(costUsd.sum * 1e8) / 1e8 : null,
+    editsWithoutCheck: null,
+    settledFailures: null,
+    nqwFailures: null,
+    malformedLines,
+  };
+}
+
+/**
+ * Parse Pi `--mode json` JSONL output into `AgentMetrics`.
+ * Aggregates only `turn_end` records for `assistant` messages to avoid
+ * double-counting `message_end` / `agent_end`.
+ */
+export function parsePiJsonl(raw: string): AgentMetrics {
+  let turns = 0;
+  let toolCalls = 0;
+  let malformedLines = 0;
+  const input: NullableCounterAcc = { seen: false, sum: 0 };
+  const cacheRead: NullableCounterAcc = { seen: false, sum: 0 };
+  const cacheWrite: NullableCounterAcc = { seen: false, sum: 0 };
+  const output: NullableCounterAcc = { seen: false, sum: 0 };
+  const reasoning: NullableCounterAcc = { seen: false, sum: 0 };
+  const costUsd: NullableCounterAcc = { seen: false, sum: 0 };
+
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      malformedLines += 1;
+      continue;
+    }
+    if (!isRecord(parsed)) {
+      malformedLines += 1;
+      continue;
+    }
+    if (parsed.type !== "turn_end") continue;
+    const message = isRecord(parsed.message) ? parsed.message : null;
+    if (!message || message.role !== "assistant") continue;
+
+    turns += 1;
+    if (Array.isArray(message.content)) {
+      for (const block of message.content) {
+        if (isRecord(block) && (block.type === "toolCall" || block.type === "tool_use")) {
+          toolCalls += 1;
+        }
+      }
+    }
+    const usage = isRecord(message.usage) ? message.usage : null;
+    if (usage) {
+      addNullable(input, usage.input);
+      addNullable(cacheRead, usage.cacheRead);
+      addNullable(cacheWrite, usage.cacheWrite);
+      addNullable(output, usage.output);
+      addNullable(reasoning, usage.reasoning);
+      const cost = isRecord(usage.cost) ? usage.cost : null;
+      if (cost) addNullable(costUsd, cost.total);
     }
   }
 
@@ -448,6 +549,16 @@ export function resolveDefaultOpencodeBin(env: NodeJS.ProcessEnv = process.env):
     if (isExecutableFile(candidate)) return candidate;
   }
   const fallback = join(homedir(), ".opencode", "bin", "opencode");
+  return isExecutableFile(fallback) ? fallback : null;
+}
+
+export function resolveDefaultPiBin(env: NodeJS.ProcessEnv = process.env): string | null {
+  const pathDirs = (env.PATH ?? "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
+  for (const dir of pathDirs) {
+    const candidate = join(dir, "pi");
+    if (isExecutableFile(candidate)) return candidate;
+  }
+  const fallback = join(homedir(), ".local", "bin", "pi");
   return isExecutableFile(fallback) ? fallback : null;
 }
 
@@ -630,7 +741,8 @@ export function formatMarkdownReport(
   runs: readonly TaskRunResult[],
 ): string {
   const lines: string[] = [];
-  lines.push("# Selt vs OpenCode Benchmark Summary");
+  const label = summary.length > 0 ? ` (${summary.map((s) => s.agent).join(" vs ")})` : "";
+  lines.push(`# Agent Benchmark Summary${label}`);
   lines.push("");
   lines.push("## Overall");
   lines.push("");
@@ -702,6 +814,12 @@ export async function runBenchmark(
     : null;
   if (opts.agents.includes("opencode") && !opencodeBin) {
     throw new Error("OpenCode executable not found on PATH or ~/.opencode/bin/opencode (pass --opencode-bin)");
+  }
+  const piBin = opts.agents.includes("pi")
+    ? (opts.piBin ?? resolveDefaultPiBin(opts.baseEnv))
+    : null;
+  if (opts.agents.includes("pi") && !piBin) {
+    throw new Error("Pi executable not found on PATH or ~/.local/bin/pi (pass --pi-bin)");
   }
 
   const results: TaskRunResult[] = [];
@@ -788,7 +906,7 @@ export async function runBenchmark(
             writeFileSync(join(artifactDir, "stdout.log"), outcome.stdout, "utf8");
             writeFileSync(join(artifactDir, "stderr.log"), outcome.stderr, "utf8");
             metrics = await collectSeltMetrics(traceDir);
-          } else {
+          } else if (agent === "opencode") {
             const spec = buildOpencodeCommand({
               prompt: task.prompt,
               opencodeBin: opencodeBin!,
@@ -810,6 +928,29 @@ export async function runBenchmark(
             writeFileSync(join(artifactDir, "stdout.jsonl"), outcome.stdout, "utf8");
             writeFileSync(join(artifactDir, "stderr.log"), outcome.stderr, "utf8");
             metrics = parseOpencodeJsonl(outcome.stdout);
+          } else {
+            const spec = buildPiCommand({
+              prompt: task.prompt,
+              piBin: piBin!,
+              provider: opts.provider,
+              model: opts.model,
+              piModel: opts.piModel,
+              effort: opts.effort,
+              baseEnv: opts.baseEnv,
+            });
+            const outcome = await spawnBounded({
+              command: spec.command,
+              args: spec.args,
+              cwd: worktreeDir,
+              env: spec.env,
+              timeoutMs,
+            });
+            agentExitCode = outcome.exitCode;
+            timedOut = outcome.timedOut;
+            durationMs = outcome.durationMs;
+            writeFileSync(join(artifactDir, "stdout.jsonl"), outcome.stdout, "utf8");
+            writeFileSync(join(artifactDir, "stderr.log"), outcome.stderr, "utf8");
+            metrics = parsePiJsonl(outcome.stdout);
           }
 
           // Measure only agent edits before hidden verifyPatch is applied.
@@ -872,19 +1013,21 @@ function printHelp(): void {
   const lines = [
     "Usage: node --experimental-strip-types --no-warnings scripts/bench-compare.ts --tasks <tasks.json> [options]",
     "",
-    "Compare Selt (agent-core.mjs -p) vs OpenCode (opencode run --format json) on identical tasks in isolated Git worktrees.",
+    "Compare Selt (`agent-core.mjs -p`), OpenCode (`opencode run --format json`), and Pi (`pi --mode json -p`) on identical tasks in isolated Git worktrees.",
     "",
     "Options:",
     "  --tasks <path>           JSON file containing BenchTask[] or { tasks: BenchTask[] } (required)",
-    "  --agents <list>          Comma-separated agents: selt,opencode (default: selt,opencode)",
-    "  --provider <id>          Provider name passed to Selt (and prefix for OpenCode if --opencode-model unset)",
-    "  --model <id>             Model ID for Selt (e.g. claude-sonnet-4-6)",
+    "  --agents <list>          Comma-separated agents: selt,opencode,pi (default: selt,opencode)",
+    "  --provider <id>          Provider name passed to Selt/Pi (and prefix for OpenCode if --opencode-model unset)",
+    "  --model <id>             Model ID for Selt/Pi (e.g. claude-sonnet-4-6)",
     "  --opencode-model <id>    Explicit OpenCode model (provider/model#variant); overrides --provider/--model",
-    "  --effort <level>         Selt effort level (e.g. low, medium, high)",
+    "  --pi-model <id>          Explicit Pi --model pattern/id; overrides --provider/--model",
+    "  --effort <level>         Reasoning effort level passed to Selt/Pi (e.g. low, medium, high)",
     "  --runs <n>               Repetitions per task and agent (default: 1)",
     "  --out <dir>              Output directory for logs, results.json, summary.md (default: ./bench-out)",
     "  --selt-entry <path>      Path to built agent-core entry (default: dist-electron/agent-core.mjs)",
     "  --opencode-bin <path>    Path to opencode CLI binary (default: auto-detect PATH or ~/.opencode/bin/opencode)",
+    "  --pi-bin <path>          Path to pi CLI binary (default: auto-detect PATH or ~/.local/bin/pi)",
     "  --keep-worktrees         Keep detached worktrees after the run for inspection",
     "  --help, -h               Show this help text",
   ];
@@ -902,11 +1045,13 @@ export function parseCliArgs(argv: readonly string[]): {
   let provider: string | undefined;
   let model: string | undefined;
   let opencodeModel: string | undefined;
+  let piModel: string | undefined;
   let effort: string | undefined;
   let runs = 1;
   let outDir = resolve("bench-out");
   let seltEntry = resolve("dist-electron", "agent-core.mjs");
   let opencodeBin: string | undefined;
+  let piBin: string | undefined;
   let keepWorktrees = false;
 
   const takeValue = (index: number, flag: string): string => {
@@ -928,7 +1073,7 @@ export function parseCliArgs(argv: readonly string[]): {
         .map((s) => s.trim())
         .filter(Boolean);
       for (const a of parsed) {
-        if (a !== "selt" && a !== "opencode") throw new Error(`unknown agent '${a}'`);
+        if (a !== "selt" && a !== "opencode" && a !== "pi") throw new Error(`unknown agent '${a}'`);
       }
       agents = parsed as AgentName[];
     } else if (arg === "--provider") {
@@ -937,6 +1082,8 @@ export function parseCliArgs(argv: readonly string[]): {
       model = takeValue(i++, arg);
     } else if (arg === "--opencode-model") {
       opencodeModel = takeValue(i++, arg);
+    } else if (arg === "--pi-model") {
+      piModel = takeValue(i++, arg);
     } else if (arg === "--effort") {
       effort = takeValue(i++, arg);
     } else if (arg === "--runs") {
@@ -949,6 +1096,8 @@ export function parseCliArgs(argv: readonly string[]): {
       seltEntry = resolve(takeValue(i++, arg));
     } else if (arg === "--opencode-bin") {
       opencodeBin = takeValue(i++, arg);
+    } else if (arg === "--pi-bin") {
+      piBin = takeValue(i++, arg);
     } else if (arg === "--keep-worktrees") {
       keepWorktrees = true;
     } else {
@@ -966,9 +1115,11 @@ export function parseCliArgs(argv: readonly string[]): {
       provider,
       model,
       opencodeModel,
+      piModel,
       effort,
       seltEntry,
       opencodeBin,
+      piBin,
       keepWorktrees,
     },
   };
