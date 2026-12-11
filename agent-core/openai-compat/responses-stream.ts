@@ -316,6 +316,7 @@ export function responsesResultFromEvents(
       // output, usage, and stop reason survive the terminal envelope.
       if (type !== "response.failed") {
         if (typeof response.status === "string") stopReason = response.status === "completed" ? "stop" : response.status;
+        else if (type === "response.incomplete") stopReason = "incomplete";
         for (const item of response.output ?? []) {
           if (!item || typeof item !== "object") continue;
           const rec = item as {

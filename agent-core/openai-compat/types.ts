@@ -53,6 +53,7 @@ export type CallResultLike = {
 export type CompletionMessage = {
   role: string;
   content?: string | null | Array<Record<string, unknown>>;
+  reasoning_content?: string;
   tool_calls?: Array<{
     id: string;
     type: "function";

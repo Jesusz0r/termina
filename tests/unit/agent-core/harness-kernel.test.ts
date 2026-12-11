@@ -4478,8 +4478,13 @@ describe("Agent Core Kernel & TUI Harness Suite", () => {
     check("retryAfter 400 is null", retryAfter(400, hdr(null), 0) === null);
     check("retryAfter 429 first wait 1s", retryAfter(429, hdr(null), 0) === 1_000);
     check("retryAfter 429 second wait 2s", retryAfter(429, hdr(null), 1) === 2_000);
-    check("retryAfter 429 third is null", retryAfter(429, hdr(null), 2) === null);
+    check("retryAfter 429 third wait 4s", retryAfter(429, hdr(null), 2) === 4_000);
+    check("retryAfter 429 fourth wait 8s", retryAfter(429, hdr(null), 3) === 8_000);
+    check("retryAfter 429 fifth wait 15s", retryAfter(429, hdr(null), 4) === 15_000);
+    check("retryAfter 429 sixth is null", retryAfter(429, hdr(null), 5) === null);
+    check("retryAfter 503 third is null", retryAfter(503, hdr(null), 2) === null);
     check("retryAfter honors small Retry-After", retryAfter(503, hdr("3"), 0) === 3_000);
+    check("retryAfter 429 honors Retry-After up to 30s", retryAfter(429, hdr("25"), 0) === 25_000);
     check("retryAfter ignores large Retry-After", retryAfter(429, hdr("120"), 0) === 1_000);
     check("retryAfter ignores http-date", retryAfter(429, hdr("Wed, 21 Oct 2015 07:28:00 GMT"), 0) === 1_000);
     check("retryAfter 529 retries", retryAfter(529, hdr(null), 0) === 1_000);

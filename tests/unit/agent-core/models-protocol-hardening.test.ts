@@ -121,6 +121,45 @@ describe("sse eof tails (refs #203 item 10)", () => {
   it("still requires a terminal event when only garbage arrives", async () => {
     await expect(compat.readSseJson(streamFromString("event: unfinished\n"))).rejects.toThrow(/terminal/i);
   });
+
+  it("aborts an idle SSE stream and preserves already parsed events for salvage", async () => {
+    const encoder = new TextEncoder();
+    const stalled = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"reasoning_content":"step 1"}}]}\n'));
+      },
+    });
+    let caught: unknown;
+    try {
+      await compat.readSseJson(stalled, undefined, undefined, 30);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(compat.ProviderSseError);
+    expect((caught as Error).message).toBe(compat.SSE_IDLE_TIMEOUT_MESSAGE);
+    expect((caught as InstanceType<typeof compat.ProviderSseError>).events).toHaveLength(1);
+  });
+
+  it("resets the SSE idle timeout on every arriving chunk", async () => {
+    const encoder = new TextEncoder();
+    const active = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const chunks = [
+          'data: {"choices":[{"delta":{"content":"a"}}]}\n',
+          'data: {"choices":[{"delta":{"content":"b"}}]}\n',
+          'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n',
+          "data: [DONE]\n",
+        ];
+        for (const chunk of chunks) {
+          await new Promise((r) => setTimeout(r, 15));
+          controller.enqueue(encoder.encode(chunk));
+        }
+        controller.close();
+      },
+    });
+    const events = await compat.readSseJson(active, undefined, undefined, 40);
+    expect(events).toHaveLength(3);
+  });
 });
 
 describe("opus 4.5 composes effort with budget (refs #203 item 11)", () => {

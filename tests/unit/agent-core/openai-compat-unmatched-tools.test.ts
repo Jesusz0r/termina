@@ -86,6 +86,59 @@ describe("openai-compat unmatched tool calls (refs #268)", () => {
     });
   });
 
+  it("emits reasoning_content for reasoning-capable completions relays only", () => {
+    const history: compat.KernelMessage[] = [
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "check files first" },
+          toolUse("call_1", "read_file"),
+        ],
+      },
+      { role: "user", content: [toolResult("call_1", "file body")] },
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "ready to answer" },
+          { type: "text", text: "Done." },
+        ],
+      },
+      { role: "user", content: "continue" },
+      {
+        role: "assistant",
+        content: [{ type: "thinking", thinking: "salvaged plan only" }],
+      },
+    ];
+
+    for (const provider of ["opencode-go", "opencode-zen", "openrouter"] as const) {
+      const body = compat.completionsBody("deepseek-v4.1-flash", "sys", history, [], "max_tokens", { provider });
+      const msgs = body.messages as Array<Record<string, unknown>>;
+      expect(msgs[1]).toMatchObject({
+        role: "assistant",
+        content: null,
+        reasoning_content: "check files first",
+      });
+      expect(msgs[3]).toMatchObject({
+        role: "assistant",
+        content: "Done.",
+        reasoning_content: "ready to answer",
+      });
+      expect(msgs[5]).toMatchObject({
+        role: "assistant",
+        content: "salvaged plan only",
+      });
+      expect(msgs[5]?.reasoning_content).toBeUndefined();
+    }
+
+    for (const provider of ["google", "github-copilot"] as const) {
+      const body = compat.completionsBody("model-x", "sys", history.slice(0, 4), [], "max_tokens", { provider });
+      const msgs = body.messages as Array<Record<string, unknown>>;
+      expect(msgs[1]?.reasoning_content).toBeUndefined();
+      expect(msgs[3]?.reasoning_content).toBeUndefined();
+      expect(msgs[3]?.content).toBe("ready to answer\nDone.");
+    }
+  });
+
   it("fails closed on Anthropic server_tool_use without inventing OpenAI output", () => {
     const server = {
       type: "server_tool_use",

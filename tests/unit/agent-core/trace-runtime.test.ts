@@ -925,6 +925,11 @@ describe("Agent Core Trace Runtime Invariants", () => {
     const { isRetriableProviderTermination } = await import("../../../agent-core/trace.ts");
     assert.equal(isRetriableProviderTermination("terminated"), true);
     assert.equal(isRetriableProviderTermination("  Terminated  "), true);
+    assert.equal(isRetriableProviderTermination("JSON error injected into SSE stream"), true);
+    assert.equal(isRetriableProviderTermination("provider SSE ended before a terminal event"), true);
+    assert.equal(isRetriableProviderTermination("provider output incomplete: provider SSE ended before a terminal event"), true);
+    assert.equal(isRetriableProviderTermination("provider SSE stream idle timeout"), true);
+    assert.equal(isRetriableProviderTermination("provider output incomplete: provider SSE stream idle timeout"), true);
     assert.equal(isRetriableProviderTermination("terminated (extra)"), false);
     assert.equal(isRetriableProviderTermination("API 500: terminated"), false);
     assert.equal(isRetriableProviderTermination("aborted"), false);

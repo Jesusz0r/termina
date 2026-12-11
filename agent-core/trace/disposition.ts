@@ -39,9 +39,16 @@ export function isTerminalTraceAttemptStatus(status: string): boolean {
 
 /**
  * Bare provider stream terminations (observed as `response.failed` with the
- * message `terminated`, e.g. on the Codex relay) carry no actionable detail
- * and are worth exactly one immediate retry with identical bytes.
+ * message `terminated`, e.g. on the Codex relay, or OpenRouter mid-stream
+ * SSE error injections / premature EOF before a terminal event) carry no
+ * actionable detail and are worth one immediate retry with identical bytes.
  */
 export function isRetriableProviderTermination(message: string): boolean {
-  return /^terminated$/i.test(message.trim());
+  const trimmed = message.trim();
+  return (
+    /^terminated$/i.test(trimmed) ||
+    /^JSON error injected into SSE stream$/i.test(trimmed) ||
+    /^(?:provider output incomplete:\s*)?provider SSE ended before a terminal event$/i.test(trimmed) ||
+    /^(?:provider output incomplete:\s*)?provider SSE stream idle timeout$/i.test(trimmed)
+  );
 }

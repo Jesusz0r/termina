@@ -25,6 +25,7 @@ import {
   EFFORT_LEVELS,
   acceptedContextWindow,
   catalogOutputLimit,
+  catalogSupportsReasoning,
   catalogSupportsTools,
   defaultContextWindow,
   effortControlFor,
@@ -75,13 +76,16 @@ import {
 } from "./auth.ts";
 import {
   completionsBody,
+  completionsReasoningField,
   completionLiveDelta,
   completionResultFromEvents,
+  DEFAULT_SSE_IDLE_TIMEOUT_MS,
   googleGenerateBody,
   googleLiveDelta,
   googleResultFromEvents,
   isTruncatedStopReason,
   ProviderSseError,
+  readChunkWithIdleTimeout,
   readSseJson,
   responsesBody,
   responsesLiveDelta,
@@ -425,6 +429,8 @@ const OUTPUT_CAP = 16_384;
 const THINKING_OUTPUT_CAP = 64_000;
 /** Consecutive server-tool pause_turn resumptions before treating the stream as wedged. */
 const MAX_PAUSE_TURN_CONTINUATIONS = 5;
+/** Single continuation when output_tokens cut off before any visible text or tool calls. */
+const MAX_EMPTY_TRUNCATED_CONTINUATIONS = 1;
 /** Single verification nudge when the model stops after file edits without a passing bash check. */
 const MAX_UNVERIFIED_EDIT_NUDGES = 1;
 /** Trailing tool-output span never reclaimed (fraction of usable, clamped). */
@@ -472,8 +478,24 @@ function contextWindow(): number {
   });
 }
 
+let observedReasoningRoute: string | null = null;
+
+function routeUsesReasoningBudget(
+  providerId: ProviderId = route.provider,
+  model: string = route.model,
+  effort: EffortLevel = effortWanted,
+): boolean {
+  const proto = providerProtocol(providerId, model);
+  const levels = routeReasoningLevels(providerId, model);
+  if (clampEffortLevel(providerId, model, effort, proto, levels) !== "off") return true;
+  if (effort === "off") return false;
+  const entry = findCatalogModel(catalogs.get(providerId), model);
+  if (catalogSupportsReasoning(entry) === true) return true;
+  return observedReasoningRoute === `${providerId}\0${model}`;
+}
+
 function usableTokens(window = contextWindow()): number {
-  const thinking = clampEffortLevel(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels()) !== "off";
+  const thinking = routeUsesReasoningBudget();
   const reserved = Math.min(outputTokenBudget({ thinking }), Math.max(0, window - 1));
   return Math.max(1, window - reserved);
 }
@@ -3221,6 +3243,9 @@ type ProviderRetryEvent = {
 
 type ProviderRetryHook = (event: ProviderRetryEvent, cache?: TraceCacheDiagnostics | null) => Promise<void>;
 
+const PROVIDER_HEADERS_TIMEOUT_MS = 25_000;
+const PROVIDER_NON_STREAM_TIMEOUT_MS = 120_000;
+
 async function providerPost(
   providerId: ProviderId,
   body: unknown,
@@ -3247,15 +3272,35 @@ async function providerPost(
     }
     if (stream && protocol === "google-generate") headers.accept = "text/event-stream";
     let res: Response;
+    const timeoutAc = new AbortController();
+    let headersTimedOut = false;
+    const timeoutMs = stream ? PROVIDER_HEADERS_TIMEOUT_MS : PROVIDER_NON_STREAM_TIMEOUT_MS;
+    const fetchSignal = signal ? AbortSignal.any([signal, timeoutAc.signal]) : timeoutAc.signal;
     try {
-      res = await fetch(protocolEndpoint(auth.baseUrl, model, protocol, stream), {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-        signal,
-      });
+      const timer = setTimeout(() => {
+        headersTimedOut = true;
+        timeoutAc.abort();
+      }, timeoutMs);
+      try {
+        res = await fetch(protocolEndpoint(auth.baseUrl, model, protocol, stream), {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal: fetchSignal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
     } catch (err) {
-      if (signal?.aborted || (err instanceof Error && err.message === "aborted")) throw new Error("aborted");
+      if (signal?.aborted) throw new Error("aborted");
+      if (headersTimedOut) {
+        const timeoutErr = new Error("fetch failed: UND_ERR_HEADERS_TIMEOUT") as NodeJS.ErrnoException;
+        timeoutErr.name = "HeadersTimeoutError";
+        timeoutErr.code = "UND_ERR_HEADERS_TIMEOUT";
+        err = timeoutErr;
+      } else if (err instanceof Error && err.message === "aborted") {
+        throw new Error("aborted");
+      }
       const wait = retryNetworkAfter(err, retries);
       if (wait != null) {
         retries++;
@@ -3766,7 +3811,14 @@ async function callModel(
   const anthropicMarkersProbed = anthropicCacheSupported && anthropicMarkers.supported !== true;
   const prefix = proto === "anthropic-messages" ? anthropicRequestPrefixFor(sys, anthropicCacheSupported) : null;
   const imageRoots = [sessionFile ? dirname(sessionFile) : "", eventsDir].filter(Boolean);
-  const projection = projectRequest({ messages, imageRoots, overlays: requestOverlays, allowPendingServerTools: proto === "anthropic-messages" });
+  const preserveUnsignedThinking = proto === "openai-completions" && completionsReasoningField(route.provider) !== undefined;
+  const projection = projectRequest({
+    messages,
+    imageRoots,
+    overlays: requestOverlays,
+    allowPendingServerTools: proto === "anthropic-messages",
+    preserveUnsignedThinking,
+  });
   if (!projection.ok) throw new Error(`request projection failed: ${projection.error}`);
   const prefixMarkerCount = prefix && anthropicCacheSupported
     ? (prefix.staticMarkerCount >= 4 ? prefix.staticMarkerCount : prefix.staticMarkerCount + cacheMarkerDetails(projection.messages).count)
@@ -3780,9 +3832,8 @@ async function callModel(
     content: m.content as string | Array<Record<string, unknown>>,
   }));
   const toolsForProvider = clientTools as ToolDef[];
-  const actualEffort = clampEffortLevel(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels());
   const catalogLimit = catalogOutputLimit(catalogs.get(route.provider)?.find((m) => m.id === route.model));
-  const budgeted = outputTokenBudget({ thinking: actualEffort !== "off" });
+  const budgeted = outputTokenBudget({ thinking: routeUsesReasoningBudget() });
   // Never request more output than the catalog-reported completion ceiling.
   const maxTokens = catalogLimit === null ? budgeted : Math.max(1_024, Math.min(budgeted, catalogLimit));
   const thinking = thinkingRequestFor(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels());
@@ -4165,7 +4216,7 @@ async function callModel(
   };
   try {
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await readChunkWithIdleTimeout(reader, DEFAULT_SSE_IDLE_TIMEOUT_MS, currentAbort?.signal);
     if (done) break;
     const decoded = decoder.decode(value, { stream: true });
     if (Buffer.byteLength(buffer, "utf8") + Buffer.byteLength(decoded, "utf8") > ANTHROPIC_SSE_BUFFER_BYTES) {
@@ -4890,6 +4941,7 @@ async function runPrompt(
   let resumePaused = false;
   let pendingServerTools = false;
   let pauseTurnContinuations = 0;
+  let emptyTruncatedContinuations = 0;
   let runEditedSinceCheck = false;
   let unverifiedEditNudges = 0;
   let lastPlanText = "";
@@ -5025,6 +5077,9 @@ async function runPrompt(
         throw new Error(admissionError);
       }
       taskTurnCount += 1;
+      if ((result.usage?.reasoning ?? 0) > 0 || result.blocks.some((b) => b.type === "thinking")) {
+        observedReasoningRoute = `${route.provider}\0${route.model}`;
+      }
       if (!result.usage) resetUsageContinuity();
       const waste = result.usage
         ? reportUsage(result.usage, result.ttftMs, callStarted, result.cache)
@@ -5043,12 +5098,51 @@ async function runPrompt(
       usageIndicators.record(result.usage, route.provider, route.model, "main");
       lastUsd = waste.usd != null && Number.isFinite(waste.usd) && waste.usd >= 0 ? waste.usd : null;
       if (lastUsd !== null) sessionTotalUsd = (sessionTotalUsd ?? 0) + lastUsd;
+      const assistantText = visibleAssistantText(result.blocks);
+      const uses = (result.blocks.filter((b) => b.type === "tool_use") as Extract<Block, { type: "tool_use" }>[]).map(
+        (b): ToolUse => ({ id: b.id, name: b.name, input: b.input }),
+      );
+      const hasPendingToolsInTurn =
+        pendingServerTools ||
+        historyHasPendingServerTools() ||
+        result.blocks.some((b) => b.type === "server_tool_use" || b.type === "web_search_tool_result");
+      if (
+        !interrupted &&
+        uses.length === 0 &&
+        result.stopReason !== "pause_turn" &&
+        !hasPendingToolsInTurn &&
+        isTruncatedStopReason(result.stopReason) &&
+        !assistantText.trim()
+      ) {
+        observedReasoningRoute = `${route.provider}\0${route.model}`;
+        const limitReached = emptyTruncatedContinuations >= MAX_EMPTY_TRUNCATED_CONTINUATIONS;
+        const limitError = "model hit output token limit with no visible output or tool calls";
+        await writeMainTrace({
+          status: limitReached ? "error" : "ok",
+          seqBefore,
+          toolNames: [],
+          usage: result.usage,
+          waste,
+          cache: traceCache,
+          started: callStarted,
+          attempt: result.traceAttempt,
+          providerError: limitReached ? limitError : null,
+        });
+        if (!limitReached) {
+          emptyTruncatedContinuations += 1;
+          out("\n(response hit output token limit with no visible output; retrying once)\n");
+          continue;
+        }
+        taskFailure = limitError;
+        taskOutcomeStatus = "failure";
+        out(`\n(${taskFailure})\n`);
+        break;
+      }
       const assistantMsg: Message = { role: "assistant", content: result.blocks as ContentBlock[], tokens: 0, sseq: 0 };
       assistantMsg.tokens = estimateReclaimTokens(assistantMsg.content);
       assistantMsg.sseq = persist({ type: "message", message: { role: "assistant", content: result.blocks } });
       history.push(assistantMsg);
       syncIndicators();
-      const assistantText = visibleAssistantText(result.blocks);
       const plan = planTurn ? planSidecarText(assistantText, lastPlanText) : null;
       if (plan) {
         lastPlanText = plan;
@@ -5059,9 +5153,6 @@ async function runPrompt(
       }
       const serverNames = renderServerTools(result.blocks);
       pendingServerTools = historyHasPendingServerTools();
-      const uses = (result.blocks.filter((b) => b.type === "tool_use") as Extract<Block, { type: "tool_use" }>[]).map(
-        (b): ToolUse => ({ id: b.id, name: b.name, input: b.input }),
-      );
       if (uses.length === 0) {
         const pauseTurn = (result.stopReason === "pause_turn" || pendingServerTools) && !interrupted;
         const pauseLimitReached = pauseTurn && pauseTurnContinuations >= MAX_PAUSE_TURN_CONTINUATIONS;
@@ -5110,8 +5201,9 @@ async function runPrompt(
         }
         break;
       }
-      // Client tools are progress: only a consecutive pause streak is a wedge.
+      // Client tools are progress: only a consecutive pause or empty truncation streak is a wedge.
       pauseTurnContinuations = 0;
+      emptyTruncatedContinuations = 0;
       const outcomes: ToolOutcome[] = [];
       const pendingOutcomes = new Map<number, Promise<ToolOutcome>>();
       const inputErrors = uses.map((use) => toolInputError(use, clientTools));

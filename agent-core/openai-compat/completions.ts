@@ -65,7 +65,19 @@ function appendReasoningText(existing: string, next: string): string {
 }
 
 
-export function toCompletionsMessages(system: string, messages: KernelMessage[]): CompletionMessage[] {
+export function completionsReasoningField(provider?: string): "reasoning_content" | undefined {
+  if (provider === "opencode-go" || provider === "opencode-zen" || provider === "openrouter") {
+    return "reasoning_content";
+  }
+  return undefined;
+}
+
+
+export function toCompletionsMessages(
+  system: string,
+  messages: KernelMessage[],
+  opts?: { reasoningField?: "reasoning_content" },
+): CompletionMessage[] {
   const out: CompletionMessage[] = [];
   if (system) out.push({ role: "system", content: system });
   const openToolCalls: string[] = [];
@@ -84,11 +96,15 @@ export function toCompletionsMessages(system: string, messages: KernelMessage[])
     if (m.role === "assistant") {
       flushOpenToolCalls();
       let text = "";
+      const reasoningParts: string[] = [];
       const toolCalls: NonNullable<CompletionMessage["tool_calls"]> = [];
       for (const b of m.content) {
         if (b.type === "thinking") {
           const thinking = typeof b.thinking === "string" ? b.thinking : "";
-          if (thinking) text = appendReasoningText(text, thinking);
+          if (thinking) {
+            if (opts?.reasoningField === "reasoning_content") reasoningParts.push(thinking);
+            else text = appendReasoningText(text, thinking);
+          }
           continue;
         }
         if (b.type === "text") text += blockText(b);
@@ -110,7 +126,23 @@ export function toCompletionsMessages(system: string, messages: KernelMessage[])
           });
         }
       }
-      const msg: CompletionMessage = { role: "assistant", content: text || (toolCalls.length ? null : "") };
+      const reasoning = reasoningParts.join("\n");
+      let msg: CompletionMessage;
+      if (opts?.reasoningField === "reasoning_content" && reasoning) {
+        if (toolCalls.length > 0 || text) {
+          msg = {
+            role: "assistant",
+            content: text || (toolCalls.length ? null : ""),
+            reasoning_content: reasoning,
+          };
+        } else {
+          // Salvaged thinking-only turn after a failed stream: preserve as visible text
+          // so the next user prompt can still continue from the shown plan.
+          msg = { role: "assistant", content: reasoning };
+        }
+      } else {
+        msg = { role: "assistant", content: text || (toolCalls.length ? null : "") };
+      }
       if (toolCalls.length) msg.tool_calls = toolCalls;
       out.push(msg);
       continue;
@@ -164,12 +196,13 @@ export function completionsBody(
   opts?: CompletionsOpts,
 ): Record<string, unknown> {
   const maxTokens = opts?.maxTokens ?? 16_384;
+  const reasoningField = completionsReasoningField(opts?.provider);
   const body: Record<string, unknown> = {
     model,
     stream: true,
     stream_options: { include_usage: true },
     [limitKey]: maxTokens,
-    messages: toCompletionsMessages(system, messages),
+    messages: toCompletionsMessages(system, messages, reasoningField ? { reasoningField } : undefined),
     tools: toCompletionsTools(tools),
   };
   applyCacheOpts(body, opts);

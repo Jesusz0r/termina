@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { zenWireProtocol } from "../../../agent-core/auth/providers/opencode-zen.ts";
 import {
   adaptiveEffortFor,
+  catalogSupportsReasoning,
   clampEffortLevel,
   effortControlFor,
   reasoningEffortFor,
@@ -163,5 +164,11 @@ describe("shared model capabilities across provider protocols", () => {
       .toEqual(["off"]);
   });
 
-  
+  it("reports catalog reasoning support only when supportedParameters declare reasoning", () => {
+    expect(catalogSupportsReasoning({ id: "r1", supportedParameters: ["tools", "reasoning"] })).toBe(true);
+    expect(catalogSupportsReasoning({ id: "r2", supportedParameters: ["include_reasoning"] })).toBe(true);
+    expect(catalogSupportsReasoning({ id: "plain", supportedParameters: ["tools", "temperature"] })).toBe(false);
+    expect(catalogSupportsReasoning({ id: "silent" })).toBeNull();
+    expect(catalogSupportsReasoning(undefined)).toBeNull();
   });
+});

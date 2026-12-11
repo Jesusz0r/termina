@@ -17,7 +17,10 @@ function jsonLines(path: string): Row[] {
  * belongs to this fixture, including HOME, authentication, events and traces. */
 async function scenario(toolProgram: string, check: (result: {
   root: string; output: string; messages: Row[]; requests: Row[]; traces: Row[]; events: Row[]; sessionRecords: Row[];
-}) => void, timeoutMs = 40_000, extraFiles: Record<string, string> = {}, textProgram = 'return "finished";', setup?: (ctx: { project: string; home: string }) => void, prompt = "tool lifecycle regression"): Promise<void> {
+}) => void, timeoutMs = 40_000, extraFiles: Record<string, string> = {}, textProgram = 'return "finished";', setup?: (ctx: { project: string; home: string }) => void, prompt = "tool lifecycle regression", mockOpts: {
+  extraEnv?: Record<string, string>;
+  customFetch?: string;
+} = {}): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), "selt-tool-loop-"));
   const project = join(root, "project");
   const home = join(root, "home");
@@ -31,6 +34,17 @@ async function scenario(toolProgram: string, check: (result: {
   const sessionFile = join(events, sessionId, "current", "session.jsonl");
   const requestsFile = join(root, "requests.jsonl");
   const mainUrl = new URL("../../../agent-core/main.ts", import.meta.url).href;
+  const fetchImpl = mockOpts.customFetch ?? `
+    const tools = toolsFor(turn);
+    const items = tools.map((tool, i) => ({ type: "function_call", id: "item-" + turn + "-" + i,
+      call_id: tool.id ?? "call-" + turn + "-" + i, name: tool.name, arguments: JSON.stringify(tool.input) }));
+    const events = items.map((item) => ({ type: "response.output_item.done", item }));
+    if (!items.length) events.push({ type: "response.output_text.delta", delta: textFor(turn) });
+    events.push({ type: "response.completed", response: { status: "completed", output: items,
+      usage: { input_tokens: 3000 + turn, output_tokens: 5, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 } } } });
+    return new Response(events.map((event) => "data: " + JSON.stringify(event) + "\\n\\n").join(""),
+      { status: 200, headers: { "content-type": "text/event-stream" } });
+  `;
   const script = `
     import { appendFileSync } from "node:fs";
     let turn = 0;
@@ -38,28 +52,25 @@ async function scenario(toolProgram: string, check: (result: {
     const textFor = (turn) => { ${textProgram} };
     globalThis.fetch = async (input, init) => {
       if (String(input) === "https://models.dev/api.json") return new Response("{}", { status: 200 });
+      const urlStr = String(input);
+      if (urlStr.startsWith("http://127.0.0.1:19999/models") && globalThis.__testModelsPayload) {
+        return new Response(JSON.stringify(globalThis.__testModelsPayload), { status: 200, headers: { "content-type": "application/json" } });
+      }
       if (++turn > ${TEST_PROVIDER_TURN_CAP}) throw new Error("test provider request safety bound");
       appendFileSync(${JSON.stringify(requestsFile)}, JSON.stringify(JSON.parse(init.body)) + "\\n");
-      const tools = toolsFor(turn);
-      const items = tools.map((tool, i) => ({ type: "function_call", id: "item-" + turn + "-" + i,
-        call_id: tool.id ?? "call-" + turn + "-" + i, name: tool.name, arguments: JSON.stringify(tool.input) }));
-      const events = items.map((item) => ({ type: "response.output_item.done", item }));
-      if (!items.length) events.push({ type: "response.output_text.delta", delta: textFor(turn) });
-      events.push({ type: "response.completed", response: { status: "completed", output: items,
-        usage: { input_tokens: 3000 + turn, output_tokens: 5, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 } } } });
-      return new Response(events.map((event) => "data: " + JSON.stringify(event) + "\\n\\n").join(""),
-        { status: 200, headers: { "content-type": "text/event-stream" } });
+      ${fetchImpl}
     };
     process.argv = [process.execPath, new URL(${JSON.stringify(mainUrl)}).pathname, "-p", ${JSON.stringify(prompt)}];
     await import(${JSON.stringify(mainUrl)});
   `;
   const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(SELT_|PI_SESSION_|OPENAI_|ANTHROPIC_)/.test(key)) delete env[key];
+  for (const key of Object.keys(env)) if (/^(SELT_|PI_SESSION_|OPENAI_|ANTHROPIC_|OPENROUTER_)/.test(key)) delete env[key];
   Object.assign(env, {
     HOME: home, SELT_AUTH_PATH: join(home, "auth.json"), SELT_CORE_TEST: "1",
     SELT_CORE_PROVIDER: "openai", SELT_CORE_MODEL: "gpt-5.6-sol", OPENAI_API_KEY: "test-only",
     SELT_CORE_APPROVE: "all", SELT_EVENTS_DIR: events, SELT_TERMINAL_ID: terminalId,
     SELT_CORE_SESSION_ID: sessionId, SELT_CORE_SESSION_FILE: sessionFile,
+    ...mockOpts.extraEnv,
   });
   const child = spawn(process.execPath, ["--input-type=module", "--experimental-strip-types", "--no-warnings", "-e", script], {
     cwd: project, env, stdio: ["ignore", "pipe", "pipe"],
@@ -468,5 +479,50 @@ describe("real tool loop regressions", () => {
       expect(serializedTurn4).not.toContain("x".repeat(2_000));
       expectPaired(messages);
     }, 40_000, { "big.txt": "x".repeat(2_600) });
+  });
+
+  it("retries once on empty max-output truncation, raises reasoning budget, and fails closed if still empty", async () => {
+    const mockStream = (failTwice: boolean) => `
+      const truncatedSse = [
+        { type: "response.incomplete", response: { status: "incomplete", output: [{ type: "reasoning", id: "rs_1", summary: [{ text: "thinking" }] }], usage: { input_tokens: 3000 + turn, output_tokens: 16384, output_tokens_details: { reasoning_tokens: 16382 }, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 } } } }
+      ];
+      if (turn === 1 || (${failTwice} && turn === 2)) {
+        return new Response(truncatedSse.map((ev) => "data: " + JSON.stringify(ev) + "\\n\\n").join(""), { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      const events = [
+        { type: "response.output_text.delta", delta: "recovered cleanly" },
+        { type: "response.completed", response: { status: "completed", output: [], usage: { input_tokens: 3000 + turn, output_tokens: 10, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 } } } },
+      ];
+      return new Response(events.map((ev) => "data: " + JSON.stringify(ev) + "\\n\\n").join(""), { status: 200, headers: { "content-type": "text/event-stream" } });
+    `;
+    const openrouterEnv = {
+      SELT_CORE_PROVIDER: "openrouter",
+      SELT_CORE_MODEL: "vendor/unlisted-reasoner",
+      OPENROUTER_API_KEY: "test-only",
+    };
+
+    // Case 1: first turn truncates empty, upgrades max_output_tokens to 64_000, retries without persisting empty turn, and succeeds
+    await scenario("", ({ requests, messages, traces }) => {
+      expect(requests).toHaveLength(2);
+      expect(requests[0]!.max_output_tokens).toBe(16_384);
+      expect(requests[1]!.max_output_tokens).toBe(64_000);
+      expect(messages.filter((m) => m.role === "assistant")).toHaveLength(1);
+      const settled = traces.find((t) => t.recordType === "task-settled");
+      expect(settled?.outcome?.status).toBe("success");
+    }, 40_000, {}, 'return "ok";', undefined, "empty truncation recovery", {
+      extraEnv: openrouterEnv,
+      customFetch: mockStream(false),
+    });
+
+    // Case 2: two consecutive empty truncated turns fail closed rather than settling "success"
+    await scenario("", ({ requests, messages, traces }) => {
+      expect(requests).toHaveLength(2);
+      expect(messages.filter((m) => m.role === "assistant")).toHaveLength(0);
+      const settled = traces.find((t) => t.recordType === "task-settled");
+      expect(settled?.outcome?.status).toBe("failure");
+    }, 40_000, {}, 'return "ok";', undefined, "empty truncation fail-closed", {
+      extraEnv: openrouterEnv,
+      customFetch: mockStream(true),
+    });
   });
 });

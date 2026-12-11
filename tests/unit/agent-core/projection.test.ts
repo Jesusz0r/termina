@@ -183,6 +183,22 @@ describe("Agent Core Request Projection & Volatile Overlays", () => {
     });
     expect(empty.ok).toBe(true);
     expect(empty.messages[0]?.content).toEqual([]);
+
+    const preserved = projectPersistedMessages({
+      messages: [
+        message("assistant", [
+          { type: "thinking", thinking: "internal reasoning" },
+          { type: "thinking", thinking: "" },
+          { type: "text", text: "Answer." },
+        ], 4),
+      ],
+      preserveUnsignedThinking: true,
+    });
+    expect(preserved.ok).toBe(true);
+    expect(preserved.messages[0]?.content).toEqual([
+      { type: "thinking", thinking: "internal reasoning" },
+      { type: "text", text: "Answer." },
+    ]);
   });
 
   it("rejects persisted context blocks", () => {

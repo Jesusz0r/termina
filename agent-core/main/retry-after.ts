@@ -12,6 +12,8 @@ import { errorCode } from "../../shared/guards.ts";
 
 const RETRY_STATUSES = new Set([429, 529, 500, 502, 503]);
 const RETRY_AFTER_CAP_S = 10;
+const RATE_LIMIT_BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;
+const RATE_LIMIT_RETRY_AFTER_CAP_S = 30;
 
 const NETWORK_RETRY_CODES = new Set([
   "ECONNRESET",
@@ -44,14 +46,16 @@ export function retryAfter(
   headers: { get(name: string): string | null },
   attempt: number,
 ): number | null {
-  if (attempt >= 2) return null;
   if (!RETRY_STATUSES.has(status)) return null;
+  const maxAttempts = status === 429 ? RATE_LIMIT_BACKOFF_MS.length : 2;
+  if (attempt < 0 || attempt >= maxAttempts) return null;
+  const capSeconds = status === 429 ? RATE_LIMIT_RETRY_AFTER_CAP_S : RETRY_AFTER_CAP_S;
   const raw = headers.get("retry-after");
   if (raw !== null && raw !== "") {
     const secs = Number(raw);
-    if (Number.isInteger(secs) && secs >= 0 && secs <= RETRY_AFTER_CAP_S) return secs * 1000;
+    if (Number.isInteger(secs) && secs >= 0 && secs <= capSeconds) return secs * 1000;
   }
-  return attempt === 0 ? 1_000 : 2_000;
+  return status === 429 ? RATE_LIMIT_BACKOFF_MS[attempt]! : attempt === 0 ? 1_000 : 2_000;
 }
 
 function errorChain(error: unknown): unknown[] {

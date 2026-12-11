@@ -16,6 +16,11 @@ const MAX_SSE_EVENT_COUNT = 32_768;
 /** Bound parsed JSON retained by a single provider stream. */
 export const MAX_SSE_PAYLOAD_BYTES = 32 * 1024 * 1024;
 
+/** Maximum silent gap between SSE chunks before treating a stream as stalled. */
+export const DEFAULT_SSE_IDLE_TIMEOUT_MS = 60_000;
+
+export const SSE_IDLE_TIMEOUT_MESSAGE = "provider SSE stream idle timeout";
+
 
 type SseParseState = {
   events: Array<Record<string, unknown>>;
@@ -232,10 +237,67 @@ function pushSseLine(
 }
 
 
+/** Read one stream chunk while bounding idle silence between chunks. */
+export function readChunkWithIdleTimeout(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  idleTimeoutMs: number,
+  signal?: AbortSignal,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  if (signal?.aborted) {
+    void reader.cancel("aborted").catch(() => undefined);
+    return Promise.reject(new Error("aborted"));
+  }
+  if (!(idleTimeoutMs > 0) || !Number.isFinite(idleTimeoutMs)) {
+    return reader.read();
+  }
+  return new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const cleanup = (): void => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const settleResolve = (value: ReadableStreamReadResult<Uint8Array>): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(value);
+    };
+    const settleReject = (err: unknown): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+    const onAbort = (): void => {
+      void reader.cancel("aborted").catch(() => undefined);
+      settleReject(new Error("aborted"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    timer = setTimeout(() => {
+      if (signal?.aborted) {
+        onAbort();
+        return;
+      }
+      void reader.cancel(SSE_IDLE_TIMEOUT_MESSAGE).catch(() => undefined);
+      settleReject(new ProviderSseError(SSE_IDLE_TIMEOUT_MESSAGE));
+    }, idleTimeoutMs);
+    const readPromise = reader.read();
+    readPromise.then(settleResolve, settleReject);
+    // Avoid unhandled rejection if the underlying read rejects after timeout/abort.
+    readPromise.catch(() => undefined);
+  });
+}
+
+
 export async function readSseJson(
   body: ReadableStream<Uint8Array>,
   signal?: AbortSignal,
   filter?: (event: Record<string, unknown>) => boolean,
+  idleTimeoutMs = DEFAULT_SSE_IDLE_TIMEOUT_MS,
 ): Promise<Array<Record<string, unknown>>> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -255,7 +317,7 @@ export async function readSseJson(
         await reader.cancel();
         break;
       }
-      const { done, value } = await reader.read();
+      const { done, value } = await readChunkWithIdleTimeout(reader, idleTimeoutMs, signal);
       if (done) {
         const tail = decoder.decode();
         buffer += tail;
@@ -292,7 +354,12 @@ export async function readSseJson(
     } catch {
       /* Preserve the original parser failure if cancellation also fails. */
     }
-    if (error instanceof ProviderSseError) throw error;
+    if (error instanceof ProviderSseError) {
+      if (error.events.length === 0 && state.events.length > 0) {
+        throw new ProviderSseError(error.message, state.events);
+      }
+      throw error;
+    }
     const message = error instanceof Error ? error.message : String(error);
     if (state.events.length > 0) throw new ProviderSseError(message, state.events);
     throw error;

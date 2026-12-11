@@ -313,6 +313,15 @@ export function catalogSupportsTools(entry: ModelInfo | undefined): boolean | nu
   return entry.supportedParameters.includes("tools");
 }
 
+/** Catalog-reported reasoning support, or null when the catalog is silent. */
+export function catalogSupportsReasoning(entry: ModelInfo | undefined): boolean | null {
+  if (!entry || !Array.isArray(entry.supportedParameters)) return null;
+  return (
+    entry.supportedParameters.includes("reasoning") ||
+    entry.supportedParameters.includes("include_reasoning")
+  );
+}
+
 /**
  * Documented context windows for the OpenAI families, largest generation first.
  *

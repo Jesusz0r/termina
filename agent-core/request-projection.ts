@@ -52,6 +52,8 @@ type ProjectRequestOptions = {
   allowToolResultImages?: boolean;
   /** Claude continues server calls itself; client calls must always be paired. */
   allowPendingServerTools?: boolean;
+  /** Keep unsigned thinking blocks structured when the downstream completions route emits `reasoning_content`. */
+  preserveUnsignedThinking?: boolean;
 };
 
 type ProjectRequestResult =
@@ -220,12 +222,17 @@ function providerBlock(
 }
 
 /** Providers reject thinking without a signature. Keep the text so the next
- *  turn still sees plans that the TUI already showed. */
-function projectContentBlock(block: Record<string, unknown>): Record<string, unknown> | null {
+ *  turn still sees plans that the TUI already showed, unless the downstream
+ *  completions route preserves unsigned thinking via `reasoning_content`. */
+function projectContentBlock(
+  block: Record<string, unknown>,
+  preserveUnsignedThinking = false,
+): Record<string, unknown> | null {
   if (block.type !== "thinking") return block;
   if (typeof block.signature === "string" && block.signature) return block;
   const thinking = typeof block.thinking === "string" ? block.thinking : "";
   if (!thinking) return null;
+  if (preserveUnsignedThinking) return { type: "thinking", thinking };
   return { type: "text", text: thinking.endsWith("\n") ? thinking : `${thinking}\n` };
 }
 
@@ -233,11 +240,12 @@ function projectMessages(
   messages: readonly ProjectionMessage[],
   imageRoots: readonly string[],
   allowToolResultImages: boolean,
+  preserveUnsignedThinking = false,
 ): RequestMessage[] {
   return messages.map((message) => {
     if (typeof message.content === "string") return { role: message.role, content: message.content };
     const content = message.content
-      .map((block) => projectContentBlock(providerBlock(block, imageRoots, allowToolResultImages)))
+      .map((block) => projectContentBlock(providerBlock(block, imageRoots, allowToolResultImages), preserveUnsignedThinking))
       .filter((block): block is Record<string, unknown> => block !== null);
     return { role: message.role, content };
   });
@@ -262,12 +270,20 @@ function normalizeOverlay(
 
 /** Project only durable session content without changing session records. */
 export function projectPersistedMessages(
-  opts: Pick<ProjectRequestOptions, "messages" | "imageRoots" | "allowPendingServerTools" | "allowToolResultImages">,
+  opts: Pick<ProjectRequestOptions, "messages" | "imageRoots" | "allowPendingServerTools" | "allowToolResultImages" | "preserveUnsignedThinking">,
 ): ProjectPersistedResult {
   const sequenceError = validateToolSequences(opts.messages, opts.allowPendingServerTools);
   if (sequenceError) return { ok: false, error: sequenceError };
   try {
-    return { ok: true, messages: projectMessages(opts.messages, opts.imageRoots ?? [], opts.allowToolResultImages === true) };
+    return {
+      ok: true,
+      messages: projectMessages(
+        opts.messages,
+        opts.imageRoots ?? [],
+        opts.allowToolResultImages === true,
+        opts.preserveUnsignedThinking === true,
+      ),
+    };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "request image projection failed" };
   }
