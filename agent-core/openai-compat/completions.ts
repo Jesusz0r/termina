@@ -209,11 +209,11 @@ export function completionsBody(
 ): Record<string, unknown> {
   const maxTokens = opts?.maxTokens ?? 16_384;
   const reasoningField = completionsReasoningField(opts?.provider);
+  const deepseekThinkingEnabled = Boolean(
+    modelLooksDeepSeek(model) && (opts?.thinkingEnabled === true || (opts?.reasoningEffort && opts.reasoningEffort !== "none")),
+  );
   const requireReasoningContent = Boolean(
-    reasoningField === "reasoning_content" &&
-      modelLooksDeepSeek(model) &&
-      opts?.reasoningEffort &&
-      opts.reasoningEffort !== "none",
+    reasoningField === "reasoning_content" && deepseekThinkingEnabled,
   );
   const body: Record<string, unknown> = {
     model,
@@ -245,12 +245,12 @@ export function completionsBody(
         },
       };
     }
-  } else if (modelLooksDeepSeek(model) && opts?.reasoningEffort) {
-    if (opts.reasoningEffort === "none") {
+  } else if (modelLooksDeepSeek(model) && (opts?.reasoningEffort || opts?.thinkingEnabled)) {
+    if (opts?.reasoningEffort === "none") {
       body.thinking = { type: "disabled" };
     } else {
       body.thinking = { type: "enabled" };
-      body.reasoning_effort = opts.reasoningEffort;
+      if (opts?.reasoningEffort) body.reasoning_effort = opts.reasoningEffort;
     }
   } else if (opts?.reasoningEffort) {
     body.reasoning_effort = opts.reasoningEffort;

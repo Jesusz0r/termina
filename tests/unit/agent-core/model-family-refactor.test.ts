@@ -4,6 +4,7 @@ import {
   adaptiveEffortFor,
   catalogSupportsReasoning,
   clampEffortLevel,
+  effectiveEffortFor,
   effortControlFor,
   reasoningEffortFor,
   supportedEffortLevels,
@@ -196,6 +197,13 @@ describe("shared model capabilities across provider protocols", () => {
       expect(clampEffortLevel(provider, "deepseek-v4.1-flash", "minimal", "openai-completions")).toBe("low");
       expect(clampEffortLevel(provider, "deepseek-v4.1-flash", "off", "openai-completions")).toBe("low");
       expect(reasoningEffortFor(provider, "deepseek-v4.1-flash", "medium", "openai-completions")).toBe("high");
+      expect(reasoningEffortFor(provider, "deepseek-v4.1-flash", "medium", "openai-completions", undefined, false)).toBeUndefined();
+      expect(effectiveEffortFor(provider, "deepseek-v4.1-flash", "medium", "openai-completions", undefined, false)).toBe("provider-default");
+      expect(effectiveEffortFor(provider, "deepseek-v4.1-flash", "medium", "openai-completions", undefined, true)).toBe("high");
     }
+    expect(reasoningEffortFor("opencode-go", "hy4", "medium", "openai-completions", ["none", "high"], false)).toBeUndefined();
+    expect(effectiveEffortFor("opencode-go", "hy4", "medium", "openai-completions", ["none", "high"], false)).toBe("provider-default");
+    expect(reasoningEffortFor("opencode-go", "kimi-k3", "medium", "openai-completions", ["max"], false)).toBeUndefined();
+    expect(effectiveEffortFor("openai-codex", "gpt-5.6-sol", "medium", "openai-codex-responses", undefined, false)).toBe("medium");
   });
 });

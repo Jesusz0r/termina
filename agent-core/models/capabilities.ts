@@ -238,12 +238,41 @@ export function reasoningEffortFor(
   effort: EffortLevel,
   protocol: ProviderProtocol,
   reasoningLevels?: readonly string[],
+  explicit = true,
 ): ReasoningEffort | undefined {
   if (usesAnthropicThinking(provider, model, protocol) || !usesModelEffort(provider, model, protocol, reasoningLevels)) return undefined;
+  if (
+    !explicit &&
+    effort === "medium" &&
+    !supportedEffortLevels(provider, model, protocol, reasoningLevels).includes("medium")
+  ) {
+    return undefined;
+  }
   const actual = clampEffortLevel(provider, model, effort, protocol, reasoningLevels);
   const mapped = effortLevelMap(provider, model, protocol, reasoningLevels)[actual];
   if (typeof mapped === "string") return mapped as ReasoningEffort;
   return actual === "off" ? "none" : actual;
+}
+
+/** Reported wire/effective effort for status and traces, reflecting provider-default deferral when implicit medium is not natively offered. */
+export function effectiveEffortFor(
+  provider: ProviderId,
+  model: string,
+  effort: EffortLevel,
+  protocol: ProviderProtocol,
+  reasoningLevels?: readonly string[],
+  explicit = true,
+): EffortLevel | "provider-default" {
+  if (!usesModelEffort(provider, model, protocol, reasoningLevels)) return "provider-default";
+  if (
+    !explicit &&
+    effort === "medium" &&
+    !usesAnthropicThinking(provider, model, protocol) &&
+    !supportedEffortLevels(provider, model, protocol, reasoningLevels).includes("medium")
+  ) {
+    return "provider-default";
+  }
+  return clampEffortLevel(provider, model, effort, protocol, reasoningLevels);
 }
 
 export function thinkingRequestFor(

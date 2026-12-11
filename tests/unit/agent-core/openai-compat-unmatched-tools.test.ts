@@ -166,6 +166,15 @@ describe("openai-compat unmatched tool calls (refs #268)", () => {
     const disabledMsgs = disabled.messages as Array<Record<string, unknown>>;
     expect(disabledMsgs[1]?.reasoning_content).toBeUndefined();
 
+    const providerDefaultDeepSeek = compat.completionsBody("deepseek-v4.1-flash", "sys", zeroThinkingHistory, [], "max_tokens", {
+      provider: "opencode-go",
+      thinkingEnabled: true,
+    });
+    expect(providerDefaultDeepSeek.thinking).toEqual({ type: "enabled" });
+    expect(providerDefaultDeepSeek.reasoning_effort).toBeUndefined();
+    const defaultDsMsgs = providerDefaultDeepSeek.messages as Array<Record<string, unknown>>;
+    expect(defaultDsMsgs[1]?.reasoning_content).toBe("");
+
     const glmEnabled = compat.completionsBody("glm-5.3", "sys", zeroThinkingHistory, [], "max_tokens", {
       provider: "opencode-go",
       reasoningEffort: "high",

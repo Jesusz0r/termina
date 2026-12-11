@@ -31,6 +31,8 @@ import {
   effortControlFor,
   supportedEffortLevels,
   clampEffortLevel,
+  effectiveEffortFor,
+  thinkingEnabledFor,
   thinkingRequestFor,
   adaptiveEffortFor,
   reasoningEffortFor,
@@ -613,10 +615,9 @@ let activeSubagent: { task: SubagentTaskFile; inboxSeq: number; inboxInvalid?: b
 /** Last settled run outcome, for the subagent result frame. Set at the single settle point. */
 let lastRunOutcome: { status: string; failure: string | null } | null = null;
 
-let effortWanted: EffortLevel = ((value) => {
-  const wanted = value.trim().toLowerCase();
-  return (EFFORT_LEVELS as readonly string[]).includes(wanted) ? (wanted as EffortLevel) : "medium";
-})(process.env.SELT_CORE_EFFORT ?? "");
+const envEffortValue = (process.env.SELT_CORE_EFFORT ?? "").trim().toLowerCase();
+let effortExplicit = (EFFORT_LEVELS as readonly string[]).includes(envEffortValue);
+let effortWanted: EffortLevel = effortExplicit ? (envEffortValue as EffortLevel) : "medium";
 let currentHostContext: HostContextTrace | null = null;
 let activeRequestOverlay: RequestOverlay | null = null;
 
@@ -926,7 +927,7 @@ async function writeTraceAttempt(
     taskClass: attempt.task.taskClass,
     requestedEffort: attempt.role === "main" ? effortWanted : "off",
     effectiveEffort: attempt.role === "main"
-      ? clampEffortLevel(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels())
+      ? effectiveEffortFor(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels(), effortExplicit)
       : clampEffortLevel(summaryRoute.provider, summaryRoute.model, "off", providerProtocol(summaryRoute.provider, summaryRoute.model), routeReasoningLevels(summaryRoute.provider, summaryRoute.model)),
     status: fields.status,
     retryCount: attempt.retryCount,
@@ -3856,9 +3857,13 @@ async function callModel(
   const budgeted = outputTokenBudget({ thinking: routeUsesReasoningBudget() });
   // Never request more output than the catalog-reported completion ceiling.
   const maxTokens = catalogLimit === null ? budgeted : Math.max(1_024, Math.min(budgeted, catalogLimit));
-  const thinking = thinkingRequestFor(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels());
-  const adaptiveEffort = adaptiveEffortFor(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels());
-  const reasoningEffort = reasoningEffortFor(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels());
+  const mainProtocol = providerProtocol(route.provider, route.model);
+  const mainReasoningLevels = routeReasoningLevels();
+  const thinking = thinkingRequestFor(route.provider, route.model, effortWanted, mainProtocol, mainReasoningLevels);
+  const adaptiveEffort = adaptiveEffortFor(route.provider, route.model, effortWanted, mainProtocol, mainReasoningLevels);
+  const reasoningEffort = reasoningEffortFor(route.provider, route.model, effortWanted, mainProtocol, mainReasoningLevels, effortExplicit);
+  const completionsThinkingEnabled = mainProtocol === "openai-completions"
+    && thinkingEnabledFor(route.provider, route.model, effortWanted, mainProtocol, mainReasoningLevels);
   const cacheIdentity = cacheIdentityForRole("main", route.provider, route.model);
   const cacheKey = cacheIdentity?.key;
   const sendCacheKey = Boolean(cacheKey) && cacheCapabilitySupported(route.provider, route.model, CACHE_CAPABILITY_FEATURE.promptCacheKey);
@@ -3917,6 +3922,7 @@ async function callModel(
             maxTokens,
             ...(sendCacheKey ? { cacheKey } : {}),
             ...(sendSessionId ? { sessionId: sendSessionId } : {}),
+            ...(completionsThinkingEnabled ? { thinkingEnabled: true } : {}),
             ...(reasoningEffort
               ? route.provider === "google"
                 ? { reasoningEffort, googleThinking: true }
@@ -4696,6 +4702,7 @@ async function runSubagentTask(taskPath: string): Promise<never> {
   const task = (checked as { ok: true; file: SubagentTaskFile }).file;
   route = { provider: task.provider, model: task.model };
   effortWanted = task.effort;
+  effortExplicit = true;
   permissionMode = resolveSubagentPermissionMode(task.permissionMode, process.env.SELT_CORE_APPROVE);
   if (!process.env.SELT_CORE_SUMMARY_MODEL) {
     summaryRoute = parseModelRef(DEFAULT_MODELS[task.provider].summary, task.provider);
@@ -5559,6 +5566,7 @@ async function resumeSessionBody(overrides?: {
   }
   const savedEffort = replayed.state.effort;
   if (typeof savedEffort === "string" && (EFFORT_LEVELS as readonly string[]).includes(savedEffort)) {
+    effortExplicit = true;
     effortWanted = clampEffortLevel(route.provider, route.model, savedEffort as EffortLevel, providerProtocol(route.provider, route.model), routeReasoningLevels());
   }
   try {
@@ -6412,11 +6420,13 @@ function startAuthCommand(line: string): void {
 }
 
 function syncStatus(): void {
-  effortWanted = clampEffortLevel(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels());
-  surface?.setEffortLevels(supportedEffortLevels(route.provider, route.model, providerProtocol(route.provider, route.model), routeReasoningLevels()));
+  const proto = providerProtocol(route.provider, route.model);
+  const levels = routeReasoningLevels();
+  if (effortExplicit) effortWanted = clampEffortLevel(route.provider, route.model, effortWanted, proto, levels);
+  surface?.setEffortLevels(supportedEffortLevels(route.provider, route.model, proto, levels));
   surface?.setStatus({
     model: `${route.provider}/${route.model}`,
-    effort: clampEffortLevel(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels()),
+    effort: effectiveEffortFor(route.provider, route.model, effortWanted, proto, levels, effortExplicit),
   });
   logSettings();
 }
@@ -6612,6 +6622,7 @@ function dispatchLine(line: string, commitQueuedLine?: () => void): void {
     }
     const requested = effortCmd.effort;
     const prev = effortWanted;
+    effortExplicit = true;
     effortWanted = clampEffortLevel(route.provider, route.model, requested, providerProtocol(route.provider, route.model), routeReasoningLevels());
     if (effortWanted !== prev) {
       try {
@@ -6795,12 +6806,14 @@ async function main(): Promise<void> {
         requestProcessShutdown(0, "tui-exit");
       },
     });
-    effortWanted = clampEffortLevel(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels());
-    surface.setEffortLevels(supportedEffortLevels(route.provider, route.model, providerProtocol(route.provider, route.model), routeReasoningLevels()));
+    const bootProto = providerProtocol(route.provider, route.model);
+    const bootLevels = routeReasoningLevels();
+    if (effortExplicit) effortWanted = clampEffortLevel(route.provider, route.model, effortWanted, bootProto, bootLevels);
+    surface.setEffortLevels(supportedEffortLevels(route.provider, route.model, bootProto, bootLevels));
     surface.setSkillRows(skillCommandRows(frontMatter.skills));
     surface.setStatus({
       model: `${route.provider}/${route.model}`,
-      effort: clampEffortLevel(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels()),
+      effort: effectiveEffortFor(route.provider, route.model, effortWanted, bootProto, bootLevels, effortExplicit),
       permissions: permissionMode,
     });
     surface.setBusy(true);

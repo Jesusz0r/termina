@@ -72,6 +72,7 @@ export type CompletionsOpts = {
   explicitCacheBreakpoint?: boolean;
   maxTokens?: number;
   reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+  thinkingEnabled?: boolean;
   reasoningContext?: "all_turns" | "current_turn";
   textVerbosity?: "low" | "medium" | "high";
   googleThinking?: boolean;
