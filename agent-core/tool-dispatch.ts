@@ -147,7 +147,21 @@ export function providerToolAdmissionError(blocks: readonly Record<string, unkno
 export function toolInputError(call: ToolCall, definitions: readonly { name?: string; input_schema?: Schema }[]): string | null {
   const definition = definitions.find((tool) => tool.name === call.name);
   if (!definition?.input_schema) return null;
-  const error = inputError(call.input, definition.input_schema, call.name);
+  let error = inputError(call.input, definition.input_schema, call.name);
+  if (!error && call.name === "edit" && isRecord(call.input)) {
+    if (Object.hasOwn(call.input, "edits") && call.input.edits !== undefined) {
+      if (
+        (Object.hasOwn(call.input, "old_text") && call.input.old_text !== undefined) ||
+        (Object.hasOwn(call.input, "new_text") && call.input.new_text !== undefined)
+      ) {
+        error = "edit cannot combine edits with old_text or new_text";
+      }
+    } else if (!Object.hasOwn(call.input, "old_text") || call.input.old_text === undefined) {
+      error = "edit.old_text is required unless edits is provided";
+    } else if (!Object.hasOwn(call.input, "new_text") || call.input.new_text === undefined) {
+      error = "edit.new_text is required unless edits is provided";
+    }
+  }
   return error ? `error: invalid tool arguments: ${error}. Use the declared tool schema; nothing was executed.` : null;
 }
 

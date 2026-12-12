@@ -147,4 +147,16 @@ describe("tool batch admission and ordering", () => {
     ]);
     expect(entries[4]).toEqual({ index: 4 });
   });
+
+  it("validates single-vs-batch edit arguments at tool admission", () => {
+    const editSchema = builtinClientTools().find((tool) => tool.name === "edit")!;
+    expect(editSchema).toBeDefined();
+    expect(toolInputError(call("edit", { path: "a.ts", old_text: "a", new_text: "b" }), [editSchema])).toBeNull();
+    expect(toolInputError(call("edit", { path: "a.ts", edits: [{ old_text: "a", new_text: "b" }] }), [editSchema])).toBeNull();
+    expect(toolInputError(call("edit", { path: "a.ts", old_text: "a" }), [editSchema])).toContain("invalid tool arguments");
+    expect(toolInputError(call("edit", { path: "a.ts", new_text: "b" }), [editSchema])).toContain("invalid tool arguments");
+    expect(
+      toolInputError(call("edit", { path: "a.ts", old_text: "a", edits: [{ old_text: "a", new_text: "b" }] }), [editSchema]),
+    ).toContain("invalid tool arguments");
+  });
 });
