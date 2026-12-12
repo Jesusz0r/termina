@@ -8,6 +8,7 @@ export const openrouter: ProviderDefinition = {
   defaultModels: { main: "openai/gpt-5.6-terra", summary: "openai/gpt-5.6-luna" },
   loginMode: "browser",
   protocol: () => "openai-responses",
+  unifiedReasoningLevels: ["low", "medium", "high"],
   headers: (token) => ({ ...bearerHeaders(token), "http-referer": "https://selt.local", "x-title": "Selt agent-core" }),
-  catalog: { acceptsId: (n) => n.includes("/") },
+  catalog: { acceptsId: (n) => n.includes("/"), maxBodyBytes: 4 * 1024 * 1024, maxModels: 1_000 },
 };

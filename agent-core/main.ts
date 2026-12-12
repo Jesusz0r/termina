@@ -33,10 +33,13 @@ import {
   clampEffortLevel,
   effectiveEffortFor,
   postVerificationEffort,
+  resolveReasoningLevels,
   thinkingEnabledFor,
   thinkingRequestFor,
   adaptiveEffortFor,
   reasoningEffortFor,
+  isReasoningEffortRejected,
+  stripReasoningEffortFromBody,
   includeEncryptedReasoning,
   type EffortLevel,
 } from "./models/capabilities.ts";
@@ -414,8 +417,25 @@ let summaryRoute = (() => {
 const catalogs = new Map<ProviderId, ModelInfo[]>();
 const rateCatalog = createRateCatalog(providerProtocol);
 
-function routeReasoningLevels(provider: ProviderId = route.provider, model: string = route.model): string[] | undefined {
-  return findCatalogModel(catalogs.get(provider), model)?.reasoningLevels;
+function routeReasoningLevels(provider: ProviderId = route.provider, model: string = route.model): readonly string[] | undefined {
+  return resolveReasoningLevels({
+    provider,
+    model,
+    protocol: providerProtocol(provider, model),
+    catalogEntry: findCatalogModel(catalogs.get(provider), model),
+    sharedCatalogReasoning: rateCatalog.reasoning.get(contextCatalogEntryKey(provider, model)),
+  });
+}
+
+const rejectedEffortRoutes = new Set<string>();
+function effortRouteKey(provider: ProviderId, model: string, protocol: ProviderProtocol): string {
+  return `${provider}\0${model}\0${protocol}`;
+}
+function effortRouteRejected(provider: ProviderId, model: string, protocol: ProviderProtocol): boolean {
+  return rejectedEffortRoutes.has(effortRouteKey(provider, model, protocol));
+}
+function recordRejectedEffortRoute(provider: ProviderId, model: string, protocol: ProviderProtocol): void {
+  rejectedEffortRoutes.add(effortRouteKey(provider, model, protocol));
 }
 
 // Resolve model metadata from the existing catalog for every request role,
@@ -495,7 +515,11 @@ function routeUsesReasoningBudget(
   if (clampEffortLevel(providerId, model, effort, proto, levels) !== "off") return true;
   if (effort === "off") return false;
   const entry = findCatalogModel(catalogs.get(providerId), model);
-  if (catalogSupportsReasoning(entry) === true) return true;
+  const catalogReasoning = catalogSupportsReasoning(entry);
+  if (catalogReasoning === true) return true;
+  if (catalogReasoning === null && rateCatalog.reasoning.get(contextCatalogEntryKey(providerId, model)) === true) {
+    return true;
+  }
   return observedReasoningRoute === `${providerId}\0${model}`;
 }
 
@@ -939,9 +963,12 @@ async function writeTraceAttempt(
     requestedEffort: attempt.role === "main" ? effortWanted : "off",
     effectiveEffort: (() => {
       if (attempt.role !== "main") {
-        return clampEffortLevel(summaryRoute.provider, summaryRoute.model, "off", providerProtocol(summaryRoute.provider, summaryRoute.model), routeReasoningLevels(summaryRoute.provider, summaryRoute.model));
+        const sumProto = providerProtocol(summaryRoute.provider, summaryRoute.model);
+        if (effortRouteRejected(summaryRoute.provider, summaryRoute.model, sumProto)) return "provider-default";
+        return clampEffortLevel(summaryRoute.provider, summaryRoute.model, "off", sumProto, routeReasoningLevels(summaryRoute.provider, summaryRoute.model));
       }
       const proto = providerProtocol(route.provider, route.model);
+      if (effortRouteRejected(route.provider, route.model, proto)) return "provider-default";
       const levels = routeReasoningLevels();
       const { effort: turnEffort, explicit: turnEffortExplicit } = activeTurnEffort(proto, levels);
       return effectiveEffortFor(route.provider, route.model, turnEffort, proto, levels, turnEffortExplicit);
@@ -3605,11 +3632,13 @@ export function summaryRequestPolicy(providerId: ProviderId, model: string): {
   maxTokens: number;
 } {
   const proto = providerProtocol(providerId, model);
+  const rejected = effortRouteRejected(providerId, model, proto);
+  const levels = rejected ? undefined : routeReasoningLevels(providerId, model);
   // Lowest supported effort: "off" where the route disables reasoning, the
   // clamped floor (e.g. Grok low) where it cannot, undefined where the route
   // takes no effort control and the provider default applies.
-  const effort = clampEffortLevel(providerId, model, "off", proto, routeReasoningLevels(providerId, model));
-  const reasoning = reasoningEffortFor(providerId, model, "off", proto, routeReasoningLevels(providerId, model));
+  const effort: EffortLevel = rejected ? "off" : clampEffortLevel(providerId, model, "off", proto, levels);
+  const reasoning = rejected ? undefined : reasoningEffortFor(providerId, model, "off", proto, levels);
   const catalogLimit = catalogOutputLimit(catalogs.get(providerId)?.find((m) => m.id === model));
   const thinkingBudget = outputTokenBudget({ thinking: effort !== "off" });
   // Keep the small fixed cap for non-reasoning summaries; give reasoning
@@ -3642,18 +3671,20 @@ async function completeTextBody(
     requestBody: Record<string, unknown>,
     stream: boolean,
     parseResponse: (res: Response, requestCache: TraceCacheDiagnostics) => Promise<T>,
+    sentEffort = false,
   ): Promise<T> => {
-    const requestCache = cacheDiagnosticsForRequest(
-      requestBody,
+    let currentBody = requestBody;
+    let requestCache = cacheDiagnosticsForRequest(
+      currentBody,
       { provider: providerId, protocol: proto, model },
       cacheIdentity,
       null,
       null,
     );
     onCache?.(requestCache);
-    const res = await providerPost(
+    let res = await providerPost(
       providerId,
-      requestBody,
+      currentBody,
       signal,
       model,
       stream,
@@ -3661,7 +3692,34 @@ async function completeTextBody(
       cacheIdentity,
       onRetry ? async (event) => onRetry(event, requestCache) : undefined,
     );
-    if (!res.ok) await apiFailure(res);
+    if (!res.ok) {
+      const detail = (await readBoundedResponseBody(res, { maxBytes: PROVIDER_ERROR_BODY_CAP_BYTES })).text.slice(0, 300);
+      if (sentEffort && !effortRouteRejected(providerId, model, proto) && isReasoningEffortRejected(res.status, detail)) {
+        recordRejectedEffortRoute(providerId, model, proto);
+        currentBody = stripReasoningEffortFromBody(currentBody, proto);
+        requestCache = cacheDiagnosticsForRequest(
+          currentBody,
+          { provider: providerId, protocol: proto, model },
+          cacheIdentity,
+          null,
+          null,
+        );
+        onCache?.(requestCache);
+        res = await providerPost(
+          providerId,
+          currentBody,
+          signal,
+          model,
+          stream,
+          false,
+          cacheIdentity,
+          onRetry ? async (event) => onRetry(event, requestCache) : undefined,
+        );
+        if (!res.ok) await apiFailure(res);
+      } else {
+        throw new Error(`API ${res.status}${detail ? `: ${detail}` : ""}`);
+      }
+    }
     return parseResponse(res, requestCache);
   };
   if (proto === "anthropic-messages") {
@@ -3679,7 +3737,9 @@ async function completeTextBody(
     });
   }
   if (proto === "google-generate") {
-    const effort = reasoningEffortFor(providerId, model, "off", proto, routeReasoningLevels(providerId, model));
+    const effort = effortRouteRejected(providerId, model, proto)
+      ? undefined
+      : reasoningEffortFor(providerId, model, "off", proto, routeReasoningLevels(providerId, model));
     return sendSummary(googleGenerateBody(
       system,
       [{ role: "user", content: prompt }],
@@ -3694,7 +3754,7 @@ async function completeTextBody(
       const parsed = googleResultFromEvents(events, () => {}, Date.now());
       if (parsed.error) throw new Error(parsed.error);
       return { text: textFromStreamBlocks(parsed.blocks), usage: parsed.usage, ttftMs: parsed.ttftMs, cache: requestCache };
-    });
+    }, Boolean(effort));
   }
   if (usesResponsesApi(providerId, model)) {
     // Codex and Zen GPT require a streaming list input. String input and stream:false return 400.
@@ -3711,7 +3771,7 @@ async function completeTextBody(
       const parsed = responsesResultFromEvents(events, () => {}, Date.now());
       if (parsed.error) throw new Error(parsed.error);
       return { text: textFromStreamBlocks(parsed.blocks), usage: parsed.usage, ttftMs: parsed.ttftMs, cache: requestCache };
-    });
+    }, Boolean(summaryReasoning));
   }
   return sendSummary({
     model,
@@ -3727,7 +3787,7 @@ async function completeTextBody(
   }, false, async (res, requestCache) => {
     const got = textFromCompletionPayload(await readBoundedJson(res));
     return { text: got.text, usage: usageFromOpenAI(got.usage), ttftMs: null, cache: requestCache };
-  });
+  }, Boolean(summaryReasoning));
 }
 
 async function completeText(
@@ -3875,11 +3935,13 @@ async function callModel(
   // Never request more output than the catalog-reported completion ceiling.
   const maxTokens = catalogLimit === null ? budgeted : Math.max(1_024, Math.min(budgeted, catalogLimit));
   const mainProtocol = providerProtocol(route.provider, route.model);
-  const mainReasoningLevels = routeReasoningLevels();
+  const effortRejected = effortRouteRejected(route.provider, route.model, mainProtocol);
+  const mainReasoningLevels = effortRejected ? undefined : routeReasoningLevels();
   const { effort: turnEffort, explicit: turnEffortExplicit } = activeTurnEffort(mainProtocol, mainReasoningLevels);
   const thinking = thinkingRequestFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels);
-  const adaptiveEffort = adaptiveEffortFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels);
-  const reasoningEffort = reasoningEffortFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels, turnEffortExplicit);
+  const adaptiveEffort = effortRejected ? undefined : adaptiveEffortFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels);
+  const reasoningEffort = effortRejected ? undefined : reasoningEffortFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels, turnEffortExplicit);
+  const sentEffortControl = Boolean(reasoningEffort || adaptiveEffort);
   const completionsThinkingEnabled = mainProtocol === "openai-completions"
     && thinkingEnabledFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels);
   const cacheIdentity = cacheIdentityForRole("main", route.provider, route.model);
@@ -3961,13 +4023,16 @@ async function callModel(
     cacheDiagnostics = { ...cacheDiagnostics, retryPromptIdentical: true };
   };
   let res = await providerPost(route.provider, body, currentAbort?.signal, route.model, true, true, cacheIdentity, onRetry);
-  if (!res.ok || !res.body) {
+  let cacheFallbackApplied = false;
+  let effortFallbackApplied = false;
+  while (!res.ok || !res.body) {
     const detail = (await readBoundedResponseBody(res, { maxBytes: PROVIDER_ERROR_BODY_CAP_BYTES })).text.slice(0, 300);
-    const responsesFieldsRejected = res.status === 400 && /prompt_cache_(?:breakpoint|options)/i.test(detail) &&
+    const responsesFieldsRejected = !cacheFallbackApplied && res.status === 400 && /prompt_cache_(?:breakpoint|options)/i.test(detail) &&
       (sendExplicitCache || sendPromptCacheOptions) && usesResponsesApi(route.provider, route.model);
     // A documented route that rejects its markers is a request bug: surface it.
-    const relayMarkersRejected = res.status === 400 && /cache_control/i.test(detail) && anthropicMarkersProbed;
+    const relayMarkersRejected = !cacheFallbackApplied && res.status === 400 && /cache_control/i.test(detail) && anthropicMarkersProbed;
     if (responsesFieldsRejected || relayMarkersRejected) {
+      cacheFallbackApplied = true;
       if (relayMarkersRejected) {
         cacheGate.recordRejected(route.provider, route.model, CACHE_CAPABILITY_FEATURE.anthropicCacheControl, detail);
       } else {
@@ -4019,17 +4084,49 @@ async function callModel(
         true,
       );
       res = await providerPost(route.provider, body, currentAbort?.signal, route.model, true, true, cacheIdentity, onRetry);
-    } else {
-      const hint =
-        proto === "anthropic-messages" && /web_search/i.test(detail)
-          ? " — enable Web search in the Anthropic console"
-          : "";
-      throw new Error(`API ${res.status}: ${detail}${hint}`);
+      continue;
     }
-  }
-  if (!res.ok || !res.body) {
-    const detail = (await readBoundedResponseBody(res, { maxBytes: PROVIDER_ERROR_BODY_CAP_BYTES })).text.slice(0, 300);
-    throw new Error(`API ${res.status}: ${detail}`);
+    if (!effortFallbackApplied && !effortRejected && sentEffortControl && isReasoningEffortRejected(res.status, detail)) {
+      effortFallbackApplied = true;
+      await writeTraceAttempt(traceAttempt, {
+        status: "fallback",
+        storageSeqRange: null,
+        toolNames: [],
+        usage: null,
+        usd: null,
+        ttftMs: null,
+        turnMs: Date.now() - (traceAttempt?.started ?? started),
+        revisions,
+        revisionKinds,
+        wasteTokens: null,
+        wasteCause: null,
+        cache: cacheDiagnostics,
+      });
+      recordRejectedEffortRoute(route.provider, route.model, proto);
+      syncStatus();
+      const previousAttemptId = traceAttempt?.attemptId ?? null;
+      traceAttempt = beginTraceAttempt("main", {
+        parentAttemptId: previousAttemptId,
+        retryOfAttemptId: previousAttemptId,
+        fallbackReason: "unsupported-reasoning-effort",
+        retryCount: (traceAttempt?.retryCount ?? 0) + 1,
+      });
+      body = stripReasoningEffortFromBody(body, proto);
+      cacheDiagnostics = cacheDiagnosticsForRequest(
+        body,
+        { provider: route.provider, protocol: proto, model: route.model },
+        cacheIdentity,
+        overlay,
+        currentHostContext,
+      );
+      res = await providerPost(route.provider, body, currentAbort?.signal, route.model, true, true, cacheIdentity, onRetry);
+      continue;
+    }
+    const hint =
+      proto === "anthropic-messages" && /web_search/i.test(detail)
+        ? " — enable Web search in the Anthropic console"
+        : "";
+    throw new Error(`API ${res.status}: ${detail}${hint}`);
   }
 
   // Retries rotate the trace attempt while the logical call remains in
@@ -6245,6 +6342,7 @@ async function bootCatalog(): Promise<void> {
         retargetSummary(id);
       }
     }
+    void rateCatalog.ensureLoading();
     const loaded = await loadCatalog(route.provider, false);
     if (!loaded.ok) process.stderr.write(`agent-core: ${loaded.error}\n`);
     // The active provider blocks startup (availability check above); the
@@ -6448,12 +6546,13 @@ function startAuthCommand(line: string): void {
 
 function syncStatus(): void {
   const proto = providerProtocol(route.provider, route.model);
-  const levels = routeReasoningLevels();
-  if (effortExplicit) effortWanted = clampEffortLevel(route.provider, route.model, effortWanted, proto, levels);
-  surface?.setEffortLevels(supportedEffortLevels(route.provider, route.model, proto, levels));
+  const rejected = effortRouteRejected(route.provider, route.model, proto);
+  const levels = rejected ? undefined : routeReasoningLevels();
+  if (!rejected && effortExplicit) effortWanted = clampEffortLevel(route.provider, route.model, effortWanted, proto, levels);
+  surface?.setEffortLevels(rejected ? ["off"] : supportedEffortLevels(route.provider, route.model, proto, levels));
   surface?.setStatus({
     model: `${route.provider}/${route.model}`,
-    effort: effectiveEffortFor(route.provider, route.model, effortWanted, proto, levels, effortExplicit),
+    effort: rejected ? "provider-default" : effectiveEffortFor(route.provider, route.model, effortWanted, proto, levels, effortExplicit),
   });
   logSettings();
 }
@@ -6636,10 +6735,13 @@ function dispatchLine(line: string, commitQueuedLine?: () => void): void {
       showPrompt();
       return;
     }
-    const available = supportedEffortLevels(route.provider, route.model, providerProtocol(route.provider, route.model), routeReasoningLevels());
+    const effortProto = providerProtocol(route.provider, route.model);
+    const rejected = effortRouteRejected(route.provider, route.model, effortProto);
+    const levels = rejected ? undefined : routeReasoningLevels();
+    const available = rejected ? (["off"] as EffortLevel[]) : supportedEffortLevels(route.provider, route.model, effortProto, levels);
     if ("show" in effortCmd) {
-      const actual = clampEffortLevel(route.provider, route.model, effortWanted, providerProtocol(route.provider, route.model), routeReasoningLevels());
-      if (effortControlFor(route.provider, route.model, providerProtocol(route.provider, route.model), routeReasoningLevels()) === "provider-default") {
+      const actual = clampEffortLevel(route.provider, route.model, effortWanted, effortProto, levels);
+      if (rejected || effortControlFor(route.provider, route.model, effortProto, levels) === "provider-default") {
         out(`(effort provider-default; this route sends no effort control)\n`);
       } else {
         out(`(effort ${actual}; available: ${available.join(", ")})\n`);
@@ -6834,13 +6936,14 @@ async function main(): Promise<void> {
       },
     });
     const bootProto = providerProtocol(route.provider, route.model);
-    const bootLevels = routeReasoningLevels();
-    if (effortExplicit) effortWanted = clampEffortLevel(route.provider, route.model, effortWanted, bootProto, bootLevels);
-    surface.setEffortLevels(supportedEffortLevels(route.provider, route.model, bootProto, bootLevels));
+    const bootRejected = effortRouteRejected(route.provider, route.model, bootProto);
+    const bootLevels = bootRejected ? undefined : routeReasoningLevels();
+    if (!bootRejected && effortExplicit) effortWanted = clampEffortLevel(route.provider, route.model, effortWanted, bootProto, bootLevels);
+    surface.setEffortLevels(bootRejected ? ["off"] : supportedEffortLevels(route.provider, route.model, bootProto, bootLevels));
     surface.setSkillRows(skillCommandRows(frontMatter.skills));
     surface.setStatus({
       model: `${route.provider}/${route.model}`,
-      effort: effectiveEffortFor(route.provider, route.model, effortWanted, bootProto, bootLevels, effortExplicit),
+      effort: bootRejected ? "provider-default" : effectiveEffortFor(route.provider, route.model, effortWanted, bootProto, bootLevels, effortExplicit),
       permissions: permissionMode,
     });
     surface.setBusy(true);

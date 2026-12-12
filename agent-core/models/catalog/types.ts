@@ -12,4 +12,6 @@ export type CatalogPolicy = {
   acceptsRow?: (row: CatalogRow) => boolean;
   contextFallback?: (row: CatalogRow) => number | undefined;
   supportedEndpoints?: (row: CatalogRow) => string[] | undefined;
+  maxBodyBytes?: number;
+  maxModels?: number;
 };

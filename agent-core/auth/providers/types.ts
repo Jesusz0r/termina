@@ -27,6 +27,8 @@ export interface ProviderDefinition {
   defaultModels: { main: string; summary: string };
   loginMode: LoginMode;
   protocol: (model: string, supportedEndpoints?: readonly string[]) => ProviderProtocol;
+  /** Conservative effort levels sent when a provider's unified API exposes catalog-confirmed reasoning without explicit per-model levels. */
+  unifiedReasoningLevels?: readonly string[];
   headers?: (token: string, extra?: Record<string, unknown>) => Record<string, string>;
   protocolHeaders?: (headers: Record<string, string>, protocol: ProviderProtocol) => Record<string, string>;
   catalog: CatalogPolicy;

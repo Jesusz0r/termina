@@ -47,6 +47,7 @@ export const opencodeZen: ProviderDefinition = {
   defaultModels: { main: "gpt-5.6-sol", summary: "gpt-5.6-luna" },
   loginMode: "key",
   protocol: zenWireProtocol,
+  unifiedReasoningLevels: ["low", "medium", "high"],
   headers: openCodeHeaders,
   catalog: {
     acceptsId: (_n) => true,

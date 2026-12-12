@@ -272,6 +272,7 @@ function parseModelsPage(payload: unknown, provider: ProviderId, anthropicPagina
   const hasMore = anthropicPagination && payload.has_more === true;
   const lastId = typeof payload.last_id === "string" ? payload.last_id.trim() : "";
   if (hasMore && !lastId) throw new Error("models: invalid pagination");
+  const cap = providerDefinition(provider).catalog.maxModels ?? MODEL_LIST_CAP;
   const seen = new Set<string>();
   const models: ModelInfo[] = [];
   for (const item of rawList) {
@@ -279,7 +280,7 @@ function parseModelsPage(payload: unknown, provider: ProviderId, anthropicPagina
     if (!parsed || seen.has(parsed.id) || !isChatModel(parsed.id, provider)) continue;
     seen.add(parsed.id);
     models.push(parsed);
-    if (models.length >= MODEL_LIST_CAP) break;
+    if (models.length >= cap) break;
   }
   return { models, hasMore, lastId };
 }
@@ -436,9 +437,9 @@ async function fetchCatalog(
   }
 }
 
-async function readCatalogBody(res: Response): Promise<string> {
+async function readCatalogBody(res: Response, maxBytes = CATALOG_BODY_LIMIT): Promise<string> {
   try {
-    return await readBoundedUtf8(res, CATALOG_BODY_LIMIT);
+    return await readBoundedUtf8(res, maxBytes);
   } catch (error) {
     if (error instanceof BoundedUtf8Error) {
       throw new Error(error.kind === "too-large" ? "models response too large" : "models response is not valid UTF-8");
@@ -483,9 +484,12 @@ export async function loadProviderModels(
       if (!auth.ok) return { ok: false, error: catalogAbortError(signal, combined) ?? auth.error };
       const url = modelsUrl(providerId, auth.baseUrl);
       const headers = catalogHeaders(auth.headers);
+      const policy = providerDefinition(providerId).catalog;
+      const maxBodyBytes = policy.maxBodyBytes ?? CATALOG_BODY_LIMIT;
+      const modelCap = policy.maxModels ?? MODEL_LIST_CAP;
       const res = await fetchCatalog(url, headers, combined);
       if (res.status === 401) {
-        await readCatalogBody(res);
+        await readCatalogBody(res, maxBodyBytes);
         if (auth.kind === "oauth" && !replayed) {
           const refreshed = await refreshOauth(providerId, combined);
           if (!refreshed.ok) return { ok: false, error: catalogAbortError(signal, combined) ?? refreshed.error };
@@ -494,7 +498,7 @@ export async function loadProviderModels(
         }
         return { ok: false, error: auth.kind === "oauth" ? "auth expired — run /login" : "invalid API key" };
       }
-      const raw = await readCatalogBody(res);
+      const raw = await readCatalogBody(res, maxBodyBytes);
       if (!res.ok) {
         return { ok: false, error: modelsHttpError(res.status, raw) };
       }
@@ -506,7 +510,7 @@ export async function loadProviderModels(
       }
       const anthropic = providerProtocol(providerId) === "anthropic-messages";
       const { models, hasMore, lastId } = parseModelsPage(payload, providerId, anthropic);
-      const needsMore = hasMore && models.length < MODEL_LIST_CAP;
+      const needsMore = hasMore && models.length < modelCap;
       if (needsMore && testModelsUrl() === null) {
         const seen = new Set(models.map((model) => model.id));
         const more = await loadAnthropicPages(
@@ -514,7 +518,7 @@ export async function loadProviderModels(
           headers,
           lastId,
           seen,
-          MODEL_LIST_CAP - models.length,
+          modelCap - models.length,
           combined,
         );
         models.push(...more);

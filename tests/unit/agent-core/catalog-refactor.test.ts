@@ -54,6 +54,13 @@ describe("catalog provider policy composition", () => {
     expect(models.at(-1)).toEqual({ id: `custom-${MODEL_LIST_CAP - 2}` });
   });
 
+  it("allows OpenRouter to parse beyond MODEL_LIST_CAP up to its higher policy cap", () => {
+    const rows = Array.from({ length: MODEL_LIST_CAP + 50 }, (_, i) => ({ id: `org/model-${i}` }));
+    const models = parseModelsPayload({ data: rows }, "openrouter");
+    expect(models).toHaveLength(MODEL_LIST_CAP + 50);
+    expect(models.at(-1)).toEqual({ id: `org/model-${MODEL_LIST_CAP + 49}` });
+  });
+
   it("parses OpenCode Go and Zen metadata and filters non-chat rows", () => {
     const models = parseModelsPayload({
       data: [

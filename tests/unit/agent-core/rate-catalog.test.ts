@@ -5,11 +5,12 @@ import { contextCatalogEntryKey } from "../../../agent-core/models.ts";
 const payload = {
   version: "fixture-1",
   openai: { models: {
-    "fixture-model": { cost: { input: 2, output: 4, cache_read: 0.5 }, limit: { context: 100000 } },
-    "unpriced-model": { limit: { context: 64000 } },
+    "fixture-model": { cost: { input: 2, output: 4, cache_read: 0.5 }, limit: { context: 100000 }, reasoning: true },
+    "unpriced-model": { limit: { context: 64000 }, reasoning: false },
+    "bad-reasoning-model": { limit: { context: 32000 }, reasoning: "yes" },
   } },
   "github-copilot": { models: { "fixture-model": { limit: { context: 128000 } } } },
-  opencode: { models: { "fixture-model": { limit: { context: 256000 } } } },
+  opencode: { models: { "fixture-model": { limit: { context: 256000 }, reasoning: true } } },
 };
 
 afterEach(() => {
@@ -54,6 +55,11 @@ describe("shared rate/context catalog lifecycle", () => {
     expect(catalog.rates.get(catalogKey("github-copilot", "fixture-model", "main"))?.rates.input).toBe(2);
     expect(catalog.contexts.get(contextCatalogEntryKey("opencode-zen", "fixture-model"))).toBe(256000);
     expect(catalog.contexts.get(contextCatalogEntryKey("opencode-go", "fixture-model"))).toBe(256000);
+    expect(catalog.reasoning.get(contextCatalogEntryKey("openai", "fixture-model"))).toBe(true);
+    expect(catalog.reasoning.get(contextCatalogEntryKey("openai", "unpriced-model"))).toBe(false);
+    expect(catalog.reasoning.has(contextCatalogEntryKey("openai", "bad-reasoning-model"))).toBe(false);
+    expect(catalog.reasoning.get(contextCatalogEntryKey("opencode-go", "fixture-model"))).toBe(true);
+    expect(catalog.reasoning.get(contextCatalogEntryKey("opencode-zen", "fixture-model"))).toBe(true);
     expect(protocol).toHaveBeenCalledWith("github-copilot", "fixture-model");
     await catalog.ensureLoading();
     expect(fetch).toHaveBeenCalledTimes(1);

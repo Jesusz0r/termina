@@ -6,8 +6,11 @@ import {
   clampEffortLevel,
   effectiveEffortFor,
   effortControlFor,
+  isReasoningEffortRejected,
   postVerificationEffort,
   reasoningEffortFor,
+  resolveReasoningLevels,
+  stripReasoningEffortFromBody,
   supportedEffortLevels,
   thinkingRequestFor,
   usesModelEffort,
@@ -215,5 +218,235 @@ describe("shared model capabilities across provider protocols", () => {
     expect(postVerificationEffort("opencode-go", "deepseek-v4.1-flash", "medium", "openai-completions", undefined, true)).toBe("medium");
     expect(postVerificationEffort("opencode-go", "hy4", "medium", "openai-completions", ["none", "high"], false)).toBe("medium");
     expect(postVerificationEffort("opencode-go", "kimi-k3", "medium", "openai-completions", ["max"], false)).toBe("medium");
+  });
+
+  it("resolves unified reasoning effort across live catalogs, documented families, and models.dev fallback", () => {
+    // Layer 1: live catalog explicit reasoningLevels take precedence over everything.
+    expect(resolveReasoningLevels({
+      provider: "openrouter",
+      model: "meta/muse-ember-1.1:free",
+      protocol: "openai-responses",
+      catalogEntry: { id: "meta/muse-ember-1.1:free", reasoningLevels: ["low", "max"], supportedParameters: ["reasoning"] },
+      sharedCatalogReasoning: true,
+    })).toEqual(["low", "max"]);
+
+    // Layer 2: documented families return undefined so EFFORT_MAP_RULES governs their exact wire map.
+    for (const [provider, model, protocol] of [
+      ["xai", "grok-4.7", "openai-responses"],
+      ["openrouter", "z-ai/glm-5.2", "openai-responses"],
+      ["openrouter", "meta/muse-spark-1.3", "openai-responses"],
+      ["opencode-go", "deepseek-v4.1-flash", "openai-completions"],
+      ["anthropic", "claude-opus-4-7", "anthropic-messages"],
+      ["openai", "gpt-5.6-sol", "openai-responses"],
+    ] as const) {
+      expect(resolveReasoningLevels({
+        provider,
+        model,
+        protocol,
+        catalogEntry: { id: model, supportedParameters: ["reasoning"] },
+        sharedCatalogReasoning: true,
+      })).toBeUndefined();
+    }
+    expect(resolveReasoningLevels({
+      provider: "openrouter",
+      model: "x-ai/grok-4-fast-non-reasoning",
+      protocol: "openai-responses",
+      catalogEntry: { id: "x-ai/grok-4-fast-non-reasoning", supportedParameters: ["reasoning"] },
+      sharedCatalogReasoning: true,
+    })).toBeUndefined();
+
+    // Layer 3: OpenRouter arbitrary reasoning model via supportedParameters or models.dev fallback.
+    const fromLive = resolveReasoningLevels({
+      provider: "openrouter",
+      model: "meta/muse-ember-1.1:free",
+      protocol: "openai-responses",
+      catalogEntry: { id: "meta/muse-ember-1.1:free", supportedParameters: ["tools", "reasoning"] },
+      sharedCatalogReasoning: false,
+    });
+    expect(fromLive).toEqual(["low", "medium", "high"]);
+    expect(effectiveEffortFor("openrouter", "meta/muse-ember-1.1:free", "medium", "openai-responses", fromLive, false)).toBe("medium");
+    expect(reasoningEffortFor("openrouter", "meta/muse-ember-1.1:free", "medium", "openai-responses", fromLive, false)).toBe("medium");
+    expect(postVerificationEffort("openrouter", "meta/muse-ember-1.1:free", "medium", "openai-responses", fromLive, false)).toBe("low");
+    expect(clampEffortLevel("openrouter", "meta/muse-ember-1.1:free", "off", "openai-responses", fromLive)).toBe("low");
+
+    const fromShared = resolveReasoningLevels({
+      provider: "openrouter",
+      model: "meta/muse-ember-1.1:free",
+      protocol: "openai-responses",
+      catalogEntry: { id: "meta/muse-ember-1.1:free" },
+      sharedCatalogReasoning: true,
+    });
+    expect(fromShared).toEqual(["low", "medium", "high"]);
+
+    // Live catalog explicit false overrides sharedCatalogReasoning true.
+    expect(resolveReasoningLevels({
+      provider: "openrouter",
+      model: "meta/muse-ember-1.1:free",
+      protocol: "openai-responses",
+      catalogEntry: { id: "meta/muse-ember-1.1:free", supportedParameters: ["tools"] },
+      sharedCatalogReasoning: true,
+    })).toBeUndefined();
+    expect(resolveReasoningLevels({
+      provider: "opencode-go",
+      model: "future-reasoner",
+      protocol: "openai-completions",
+      catalogEntry: { id: "future-reasoner", reasoningSupported: false },
+      sharedCatalogReasoning: true,
+    })).toBeUndefined();
+
+    // OpenCode Go / Zen unified levels apply only to wire effort protocols.
+    for (const provider of ["opencode-go", "opencode-zen"] as const) {
+      expect(resolveReasoningLevels({
+        provider,
+        model: "future-reasoner",
+        protocol: "openai-completions",
+        catalogEntry: { id: "future-reasoner", reasoningSupported: true },
+      })).toEqual(["low", "medium", "high"]);
+      expect(resolveReasoningLevels({
+        provider,
+        model: "future-reasoner",
+        protocol: "openai-responses",
+        catalogEntry: { id: "future-reasoner", reasoningSupported: true },
+      })).toEqual(["low", "medium", "high"]);
+      expect(resolveReasoningLevels({
+        provider,
+        model: "future-reasoner",
+        protocol: "anthropic-messages",
+        catalogEntry: { id: "future-reasoner", reasoningSupported: true },
+      })).toBeUndefined();
+      expect(resolveReasoningLevels({
+        provider,
+        model: "future-reasoner",
+        protocol: "google-generate",
+        catalogEntry: { id: "future-reasoner", reasoningSupported: true },
+      })).toBeUndefined();
+    }
+
+    // Direct providers without unifiedReasoningLevels stay undefined for unknown models.
+    for (const [provider, protocol] of [
+      ["xai", "openai-responses"],
+      ["openai", "openai-responses"],
+      ["anthropic", "anthropic-messages"],
+      ["google", "google-generate"],
+      ["github-copilot", "openai-responses"],
+    ] as const) {
+      expect(resolveReasoningLevels({
+        provider,
+        model: "unknown-future-model",
+        protocol,
+        sharedCatalogReasoning: true,
+      })).toBeUndefined();
+    }
+  });
+
+  it("applies deepseek-v4.1-flash effort map on OpenRouter Responses and gates OpenRouter include_reasoning", () => {
+    const levels = resolveReasoningLevels({
+      provider: "openrouter",
+      model: "deepseek/deepseek-v4.1-flash",
+      protocol: "openai-responses",
+      catalogEntry: { id: "deepseek/deepseek-v4.1-flash", supportedParameters: ["tools", "reasoning"] },
+    });
+    expect(levels).toBeUndefined();
+    expect(supportedEffortLevels("openrouter", "deepseek/deepseek-v4.1-flash", "openai-responses", levels))
+      .toEqual(["low", "high", "max"]);
+    expect(effectiveEffortFor("openrouter", "deepseek/deepseek-v4.1-flash", "medium", "openai-responses", levels, false))
+      .toBe("provider-default");
+    expect(reasoningEffortFor("openrouter", "deepseek/deepseek-v4.1-flash", "medium", "openai-responses", levels, true))
+      .toBe("high");
+
+    expect(resolveReasoningLevels({
+      provider: "openrouter",
+      model: "vendor/legacy-thinker",
+      protocol: "openai-responses",
+      catalogEntry: { id: "vendor/legacy-thinker", supportedParameters: ["tools", "include_reasoning"] },
+      sharedCatalogReasoning: true,
+    })).toBeUndefined();
+
+    expect(resolveReasoningLevels({
+      provider: "openrouter",
+      model: "vendor/effort-only",
+      protocol: "openai-responses",
+      catalogEntry: { id: "vendor/effort-only", supportedParameters: ["tools", "reasoning_effort"] },
+    })).toEqual(["low", "medium", "high"]);
+  });
+
+  it("classifies reasoning effort rejections without misclassifying DeepSeek history or generic 400s", () => {
+    for (const detail of [
+      "Invalid value: 'medium'. reasoning.effort is not supported for this model",
+      "Unsupported parameter: reasoning_effort",
+      "Invalid thinking_level value",
+      "Unknown parameter output_config.effort",
+      "Invalid thinking_config passed",
+      "Model does not support reasoning effort",
+    ]) {
+      expect(isReasoningEffortRejected(400, detail), detail).toBe(true);
+    }
+
+    for (const [status, detail] of [
+      [400, "Missing reasoning_content field in assistant tool-call message"],
+      [400, "Malformed reasoning_details block"],
+      [400, "reasoning_tokens exceeded billing quota"],
+      [400, "Invalid JSON in request body"],
+      [429, "Unsupported reasoning_effort"],
+      [500, "reasoning.effort failed"],
+    ] as const) {
+      expect(isReasoningEffortRejected(status, detail), `${status}:${detail}`).toBe(false);
+    }
+  });
+
+  it("strips reasoning effort controls cleanly per wire protocol", () => {
+    expect(stripReasoningEffortFromBody({
+      model: "gpt-5.6-sol",
+      reasoning: { effort: "medium", summary: "auto", context: "all_turns" },
+      input: [],
+    }, "openai-responses")).toEqual({
+      model: "gpt-5.6-sol",
+      reasoning: { context: "all_turns" },
+      input: [],
+    });
+
+    expect(stripReasoningEffortFromBody({
+      model: "meta/muse-ember-1.1:free",
+      reasoning: { effort: "medium", summary: "auto" },
+      input: [],
+    }, "openai-codex-responses")).toEqual({
+      model: "meta/muse-ember-1.1:free",
+      input: [],
+    });
+
+    expect(stripReasoningEffortFromBody({
+      model: "gemini-3.7-flash",
+      reasoning_effort: "medium",
+      extra_body: { google: { thinking_config: { thinking_level: "medium", include_thoughts: true } }, trace: true },
+      messages: [],
+    }, "openai-completions")).toEqual({
+      model: "gemini-3.7-flash",
+      extra_body: { trace: true },
+      messages: [],
+    });
+
+    expect(stripReasoningEffortFromBody({
+      model: "gemini-3.7-flash",
+      extra_body: { google: { thinking_config: { thinking_level: "low" } } },
+    }, "openai-completions")).toEqual({
+      model: "gemini-3.7-flash",
+    });
+
+    expect(stripReasoningEffortFromBody({
+      contents: [],
+      generationConfig: { maxOutputTokens: 2048, thinkingConfig: { thinkingLevel: "low", includeThoughts: true } },
+    }, "google-generate")).toEqual({
+      contents: [],
+      generationConfig: { maxOutputTokens: 2048 },
+    });
+
+    expect(stripReasoningEffortFromBody({
+      model: "claude-opus-4-7",
+      output_config: { effort: "medium" },
+      messages: [],
+    }, "anthropic-messages")).toEqual({
+      model: "claude-opus-4-7",
+      messages: [],
+    });
   });
 });

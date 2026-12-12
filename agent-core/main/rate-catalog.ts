@@ -11,7 +11,7 @@ import { cacheRouteForProvider } from "./cache-capabilities.ts";
 // arithmetic so missing counters/rates remain unknown and cache-write prices
 // never fall back to input pricing.
 type CatalogCost = Record<string, unknown>;
-type CatalogModelEntry = { cost?: CatalogCost; limit?: { context?: unknown } };
+type CatalogModelEntry = { cost?: CatalogCost; limit?: { context?: unknown }; reasoning?: unknown };
 type CatalogProvider = { models?: Record<string, CatalogModelEntry>; version?: unknown; updatedAt?: unknown };
 type CatalogResponse = Record<string, CatalogProvider> & { version?: unknown; updatedAt?: unknown };
 
@@ -107,6 +107,7 @@ function snapshotForCatalogEntry(
 export function createRateCatalog(providerProtocol: (provider: ProviderId, model: string) => ProviderProtocol) {
   let rateSnapshotMap: ReadonlyMap<string, RateSnapshot> = new Map();
   let contextCatalogMap: ReadonlyMap<string, number> = new Map();
+  let reasoningCatalogMap: ReadonlyMap<string, boolean> = new Map();
   let ratesLoadPromise: Promise<void> | null = null;
 
   async function loadRates(): Promise<boolean> {
@@ -132,6 +133,7 @@ export function createRateCatalog(providerProtocol: (provider: ProviderId, model
       // already carries `limit.context` for every model of every provider, and
       // this loop already walks exactly the (provider, model) pairs we route to.
       const nextContext = new Map<string, number>();
+      const nextReasoning = new Map<string, boolean>();
       for (const providerId of AUTH_PROVIDER_ORDER) {
         // Context is gathered first and independently of pricing: it comes from a
         // different provider entry (Copilot is billed as OpenAI but serves its own
@@ -143,6 +145,9 @@ export function createRateCatalog(providerProtocol: (provider: ProviderId, model
             const window = acceptedContextWindow(context);
             if (window !== undefined) {
               nextContext.set(contextCatalogEntryKey(providerId, model), window);
+            }
+            if (typeof entry?.reasoning === "boolean") {
+              nextReasoning.set(contextCatalogEntryKey(providerId, model), entry.reasoning);
             }
           }
         }
@@ -162,6 +167,7 @@ export function createRateCatalog(providerProtocol: (provider: ProviderId, model
       // half-loaded or changing catalog.
       rateSnapshotMap = next;
       contextCatalogMap = nextContext;
+      reasoningCatalogMap = nextReasoning;
       return true;
     } catch {
       /* Offline/catalog failure leaves the scoped snapshot unknown. */
@@ -214,6 +220,7 @@ export function createRateCatalog(providerProtocol: (provider: ProviderId, model
   return {
     get rates() { return rateSnapshotMap; },
     get contexts() { return contextCatalogMap; },
+    get reasoning() { return reasoningCatalogMap; },
     ensureLoading: ensureRatesLoading,
     awaitInitial: awaitInitialRates,
   };

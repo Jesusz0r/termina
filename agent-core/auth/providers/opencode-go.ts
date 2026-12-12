@@ -12,6 +12,7 @@ export const opencodeGo: ProviderDefinition = {
   protocol: (model, supportedEndpoints) =>
     openCodeEndpointProtocol(supportedEndpoints) ??
     (modelLeaf(model).startsWith("minimax-") ? "anthropic-messages" : zenWireProtocol(model)),
+  unifiedReasoningLevels: ["low", "medium", "high"],
   headers: openCodeHeaders,
   catalog: {
     acceptsId: (_n) => true,

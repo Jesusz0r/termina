@@ -1,7 +1,9 @@
 import { grokEffortLevelMap, grokHasDocumentedEffort, modelLooksGrok, nonReasoningGrok } from "./families/xai.ts";
 import { openaiProviderEffortLevelMap, openaiResponsesReasoningFamily } from "./families/openai.ts";
 import type { ProviderId, ProviderProtocol } from "../auth.ts";
+import { providerDefinition } from "../auth/providers/index.ts";
 import type { ModelInfo } from "../models.ts";
+import { isRecord } from "../../shared/guards.ts";
 import { gptVersion, modelLeaf, oSeriesModel } from "./families/identity.ts";
 import { claudeThinkingApi, claudeEffortLevelMap, opus45ComposesEffort } from "./families/anthropic.ts";
 import { gemini25Model, gemini3Model, geminiEffortLevelMap, modelLooksGemini } from "./families/google.ts";
@@ -79,6 +81,50 @@ export function effortControlFor(
   return usesModelEffort(provider, model, protocol, reasoningLevels) ? "explicit" : "provider-default";
 }
 
+/**
+ * Resolve wire effort levels across catalog and family sources in precedence order:
+ * 1. Explicit per-model levels reported by the live provider catalog.
+ * 2. Documented family wire rules (where `undefined` lets `EFFORT_MAP_RULES` govern exact maps).
+ * 3. Explicit non-reasoning model guard (returns `undefined`).
+ * 4. Provider unified reasoning API (`unifiedReasoningLevels`) when live catalog or `models.dev` confirms `reasoning`.
+ */
+export function resolveReasoningLevels(sources: {
+  provider: ProviderId;
+  model: string;
+  protocol: ProviderProtocol;
+  catalogEntry?: ModelInfo;
+  sharedCatalogReasoning?: boolean;
+}): readonly string[] | undefined {
+  if (sources.catalogEntry?.reasoningLevels?.length) {
+    return sources.catalogEntry.reasoningLevels;
+  }
+  if (EFFORT_MAP_RULES.some((rule) => rule.match(sources.provider, sources.model, sources.protocol))) {
+    return undefined;
+  }
+  if (nonReasoningGrok(sources.model)) {
+    return undefined;
+  }
+  if (!wireEffortProtocol(sources.protocol)) {
+    return undefined;
+  }
+  const unified = providerDefinition(sources.provider).unifiedReasoningLevels;
+  if (!unified?.length) {
+    return undefined;
+  }
+  const liveReasoning = sources.provider === "openrouter" && Array.isArray(sources.catalogEntry?.supportedParameters)
+    ? (
+        sources.catalogEntry.supportedParameters.includes("reasoning") ||
+        sources.catalogEntry.supportedParameters.includes("reasoning_effort")
+      )
+    : catalogSupportsReasoning(sources.catalogEntry);
+  const supportsReasoning = liveReasoning !== null
+    ? liveReasoning
+    : typeof sources.sharedCatalogReasoning === "boolean"
+      ? sources.sharedCatalogReasoning
+      : null;
+  return supportsReasoning === true ? unified : undefined;
+}
+
 type EffortMapRule = {
   match: (provider: ProviderId, model: string, protocol: ProviderProtocol) => boolean;
   map: (provider: ProviderId, model: string, protocol: ProviderProtocol) => EffortLevelMap;
@@ -126,7 +172,7 @@ const EFFORT_MAP_RULES: readonly EffortMapRule[] = [
   {
     match: (provider, model, protocol) =>
       (provider === "opencode-go" || provider === "opencode-zen" || provider === "openrouter") &&
-      protocol === "openai-completions" &&
+      wireEffortProtocol(protocol) &&
       deepseekFlashReasoningFamily(model),
     map: () => deepseekFlashEffortLevelMap(),
   },
@@ -383,6 +429,65 @@ export function catalogSupportsReasoning(entry: ModelInfo | undefined): boolean 
     entry.supportedParameters.includes("reasoning") ||
     entry.supportedParameters.includes("include_reasoning")
   );
+}
+
+const EXPLICIT_EFFORT_PARAM_RE =
+  /\b(?:reasoning_effort|reasoning\.effort|thinking_level|thinking_config|output_config\.effort)\b/i;
+const REASONING_REJECT_CONTEXT_RE =
+  /\b(?:unsupported|invalid|unknown|unrecognized|not supported|not allowed|does not support|cannot|must be|expected|bad value)\b/i;
+// Exclude message-history fields (reasoning_content/details) and usage counters so they never disable effort.
+const REASONING_FIELD_RE = /\b(?:reasoning(?!_(?:content|details|tokens))|effort)\b/i;
+
+/** Detect HTTP 400 responses that reject reasoning/effort request parameters for fallback retry. */
+export function isReasoningEffortRejected(status: number, detail: string): boolean {
+  if (status !== 400 || !detail) return false;
+  if (EXPLICIT_EFFORT_PARAM_RE.test(detail)) return true;
+  return REASONING_FIELD_RE.test(detail) && REASONING_REJECT_CONTEXT_RE.test(detail);
+}
+
+/** Return a shallow copy of the request body with protocol-specific reasoning/effort controls removed. */
+export function stripReasoningEffortFromBody(
+  body: Record<string, unknown>,
+  protocol: ProviderProtocol,
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...body };
+  if (protocol === "openai-responses" || protocol === "openai-codex-responses") {
+    if (isRecord(next.reasoning)) {
+      const { effort: _effort, summary: _summary, ...rest } = next.reasoning;
+      if (Object.keys(rest).length === 0) delete next.reasoning;
+      else next.reasoning = rest;
+    }
+    return next;
+  }
+  if (protocol === "openai-completions") {
+    delete next.reasoning_effort;
+    if (isRecord(next.extra_body) && isRecord(next.extra_body.google) && "thinking_config" in next.extra_body.google) {
+      const { thinking_config: _thinkingConfig, ...googleRest } = next.extra_body.google;
+      const { google: _google, ...extraRest } = next.extra_body;
+      const nextExtra: Record<string, unknown> = { ...extraRest };
+      if (Object.keys(googleRest).length > 0) nextExtra.google = googleRest;
+      if (Object.keys(nextExtra).length === 0) delete next.extra_body;
+      else next.extra_body = nextExtra;
+    }
+    return next;
+  }
+  if (protocol === "google-generate") {
+    if (isRecord(next.generationConfig) && "thinkingConfig" in next.generationConfig) {
+      const { thinkingConfig: _thinkingConfig, ...genRest } = next.generationConfig;
+      if (Object.keys(genRest).length === 0) delete next.generationConfig;
+      else next.generationConfig = genRest;
+    }
+    return next;
+  }
+  if (protocol === "anthropic-messages") {
+    if (isRecord(next.output_config) && "effort" in next.output_config) {
+      const { effort: _effort, ...configRest } = next.output_config;
+      if (Object.keys(configRest).length === 0) delete next.output_config;
+      else next.output_config = configRest;
+    }
+    return next;
+  }
+  return next;
 }
 
 /**
