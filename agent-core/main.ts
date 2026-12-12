@@ -5164,6 +5164,7 @@ async function runPrompt(
         const failedAttempt = inFlightTraceAttempt;
         const providerMessage = err instanceof Error ? err.message : String(err);
         const failedTurnMs = Math.max(0, Date.now() - callStarted);
+        const hasSalvageableOutput = salvageAssistantBlocks(salvageBlocksFromError(err) as SalvageBlock[]).length > 0;
         // Emergency mid-turn revision: the provider
         // rejected the window; reclaim hard and retry exactly once.
         if (!retriedOverflow && isContextOverflowMessage(providerMessage)) {
@@ -5187,6 +5188,7 @@ async function runPrompt(
         } else if (
           !retriedProviderTermination &&
           !interrupted &&
+          !hasSalvageableOutput &&
           (isRetriableProviderTermination(providerMessage) || isRetryableNetworkError(err))
         ) {
           // Bare provider termination or a dropped dial: retry once with
