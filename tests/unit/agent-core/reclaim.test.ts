@@ -5,6 +5,7 @@ import * as session from "../../../agent-core/session.ts";
 const {
   estimateReclaimTokens,
   makePruneRevision,
+  manualPruneCacheGuard,
   planManualPruneStubs,
   planPruneStubs,
   pruneCooldownHolds,
@@ -302,5 +303,24 @@ describe("Agent Core Reclaim Contract", () => {
       { role: "user", sseq: 1, content: "hi" },
       { role: "assistant", sseq: 2, content: [{ type: "tool_result", tool: "read_file", content: largeUnicode }] },
     ], { protectRecentMessages: 2 })).toEqual([]);
+  });
+
+  it("protects a warm prompt cache from low-fill small prunes while allowing cold, high-pressure, or high-payoff prunes", () => {
+    const base = {
+      reclaimedTokens: 3_000,
+      contextTokens: 25_000,
+      usableTokens: 100_000,
+      cacheReadTokens: 20_000,
+      cacheReadShare: 0.9,
+      noiseFloorTokens: 1_024,
+    };
+
+    expect(manualPruneCacheGuard(base)).toMatchObject({ allow: false });
+    expect(manualPruneCacheGuard({ ...base, cacheReadTokens: null })).toEqual({ allow: true });
+    expect(manualPruneCacheGuard({ ...base, cacheReadShare: null })).toEqual({ allow: true });
+    expect(manualPruneCacheGuard({ ...base, cacheReadTokens: 900 })).toEqual({ allow: true });
+    expect(manualPruneCacheGuard({ ...base, cacheReadShare: 0.4 })).toEqual({ allow: true });
+    expect(manualPruneCacheGuard({ ...base, contextTokens: 50_000 })).toEqual({ allow: true });
+    expect(manualPruneCacheGuard({ ...base, reclaimedTokens: 10_000 })).toEqual({ allow: true });
   });
 });

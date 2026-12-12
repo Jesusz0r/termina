@@ -26,6 +26,9 @@ import { HIGH_WATER, LOW_WATER, PROTECT_TURNS, isUserPrompt } from "./compaction
 import { isRecord } from "../shared/guards.ts";
 const PRUNE_MIN_CHARS = 2_048;
 export const MANUAL_PRUNE_MIN_CHARS = 1_024;
+export const MANUAL_PRUNE_WARM_CACHE_SHARE = 0.5;
+export const MANUAL_PRUNE_PRESSURE_FLOOR = 0.5;
+export const MANUAL_PRUNE_BREAK_EVEN_RATIO = 0.5;
 const MAX_RECEIPT_TARGETS = 256;
 
 type PruneAction = "stub" | "drop";
@@ -344,6 +347,51 @@ export function planManualPruneStubs(
     maxTargets,
     jsonCache,
   });
+}
+
+/**
+ * Guard model-initiated working-memory pruning against breaking a warm prompt
+ * cache when context pressure is low and the projected savings are small
+ * compared to the cached prefix that would be rewritten.
+ */
+export function manualPruneCacheGuard(input: {
+  reclaimedTokens: number;
+  contextTokens: number;
+  usableTokens: number;
+  cacheReadTokens: number | null;
+  cacheReadShare: number | null;
+  noiseFloorTokens: number;
+}): { allow: true } | { allow: false; reason: string } {
+  const {
+    reclaimedTokens,
+    contextTokens,
+    usableTokens,
+    cacheReadTokens,
+    cacheReadShare,
+    noiseFloorTokens,
+  } = input;
+  if (
+    cacheReadTokens === null ||
+    !Number.isFinite(cacheReadTokens) ||
+    cacheReadTokens < noiseFloorTokens ||
+    cacheReadShare === null ||
+    !Number.isFinite(cacheReadShare) ||
+    cacheReadShare < MANUAL_PRUNE_WARM_CACHE_SHARE
+  ) {
+    return { allow: true };
+  }
+  if (usableTokens > 0 && contextTokens >= usableTokens * MANUAL_PRUNE_PRESSURE_FLOOR) {
+    return { allow: true };
+  }
+  if (reclaimedTokens >= cacheReadTokens * MANUAL_PRUNE_BREAK_EVEN_RATIO) {
+    return { allow: true };
+  }
+  const hitPct = Math.round(cacheReadShare * 100);
+  const fillPct = usableTokens > 0 ? Math.round((contextTokens / usableTokens) * 100) : 0;
+  return {
+    allow: false,
+    reason: `warm cache ${hitPct}% (${cacheReadTokens} tok) at ${fillPct}% context exceeds ~${reclaimedTokens} tok reclaimed`,
+  };
 }
 
 /** Baseline for growth-based prune pacing, owned by the caller. */

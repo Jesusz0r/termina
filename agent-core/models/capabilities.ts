@@ -321,24 +321,6 @@ export function effectiveEffortFor(
   return clampEffortLevel(provider, model, effort, protocol, reasoningLevels);
 }
 
-/** Downshift implicit reasoning effort to low/minimal once edits have passed verification. */
-export function postVerificationEffort(
-  provider: ProviderId,
-  model: string,
-  effort: EffortLevel,
-  protocol: ProviderProtocol,
-  reasoningLevels?: readonly string[],
-  explicit = false,
-): EffortLevel {
-  if (explicit || effort === "off" || effort === "minimal" || effort === "low") return effort;
-  const available = supportedEffortLevels(provider, model, protocol, reasoningLevels);
-  const baseline = clampEffortLevel(provider, model, effort, protocol, reasoningLevels);
-  const baselineIdx = EFFORT_LEVELS.indexOf(baseline);
-  const candidate = (available.includes("low") ? "low" : available.includes("minimal") ? "minimal" : null) as EffortLevel | null;
-  if (candidate && EFFORT_LEVELS.indexOf(candidate) < baselineIdx) return candidate;
-  return effort;
-}
-
 export function thinkingRequestFor(
   provider: ProviderId,
   model: string,

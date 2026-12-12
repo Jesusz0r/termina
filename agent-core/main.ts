@@ -32,7 +32,6 @@ import {
   supportedEffortLevels,
   clampEffortLevel,
   effectiveEffortFor,
-  postVerificationEffort,
   resolveReasoningLevels,
   thinkingEnabledFor,
   thinkingRequestFor,
@@ -328,6 +327,7 @@ import {
 import {
   estimateReclaimTokens,
   makePruneRevision,
+  manualPruneCacheGuard,
   planManualPruneStubs,
   planPruneStubs as planReclaimStubs,
   pruneCooldownHolds,
@@ -643,16 +643,6 @@ let lastRunOutcome: { status: string; failure: string | null } | null = null;
 const envEffortValue = (process.env.SELT_CORE_EFFORT ?? "").trim().toLowerCase();
 let effortExplicit = (EFFORT_LEVELS as readonly string[]).includes(envEffortValue);
 let effortWanted: EffortLevel = effortExplicit ? (envEffortValue as EffortLevel) : "medium";
-let activeRunVerifiedClean = false;
-
-function activeTurnEffort(
-  proto: ProviderProtocol = providerProtocol(route.provider, route.model),
-  levels: readonly string[] | undefined = routeReasoningLevels(),
-): { effort: EffortLevel; explicit: boolean } {
-  if (!activeRunVerifiedClean || effortExplicit) return { effort: effortWanted, explicit: effortExplicit };
-  const effort = postVerificationEffort(route.provider, route.model, effortWanted, proto, levels, false);
-  return { effort, explicit: effort !== effortWanted };
-}
 let currentHostContext: HostContextTrace | null = null;
 let activeRequestOverlay: RequestOverlay | null = null;
 
@@ -970,8 +960,7 @@ async function writeTraceAttempt(
       const proto = providerProtocol(route.provider, route.model);
       if (effortRouteRejected(route.provider, route.model, proto)) return "provider-default";
       const levels = routeReasoningLevels();
-      const { effort: turnEffort, explicit: turnEffortExplicit } = activeTurnEffort(proto, levels);
-      return effectiveEffortFor(route.provider, route.model, turnEffort, proto, levels, turnEffortExplicit);
+      return effectiveEffortFor(route.provider, route.model, effortWanted, proto, levels, effortExplicit);
     })(),
     status: fields.status,
     retryCount: attempt.retryCount,
@@ -2179,6 +2168,9 @@ async function executeAdmittedTool(use: ToolUse, parentTruncated: boolean): Prom
   if (use.name === "prune_context") {
     const keepRecent = typeof use.input.keep_recent === "number" ? use.input.keep_recent : undefined;
     const pruned = await applyManualPrune(keepRecent);
+    if (pruned.skippedReason) {
+      return done(use, `skipped prune (${pruned.skippedReason})`);
+    }
     if (pruned.targets === 0) {
       return done(use, "nothing eligible to prune (working memory is already compact)");
     }
@@ -2977,7 +2969,7 @@ async function applyPruneRevision(plan: ReclaimPick[]): Promise<{ targets: numbe
   return { targets: revision.targets.length, tokens: reclaimedTokens };
 }
 
-async function applyManualPrune(protectRecentMessages?: number): Promise<{ targets: number; tokens: number }> {
+async function applyManualPrune(protectRecentMessages?: number): Promise<{ targets: number; tokens: number; skippedReason?: string }> {
   const plan = planManualPruneStubs(
     history.map((message) => ({
       role: message.role,
@@ -2988,6 +2980,33 @@ async function applyManualPrune(protectRecentMessages?: number): Promise<{ targe
     { protectRecentMessages },
   );
   if (plan.length === 0) return { targets: 0, tokens: 0 };
+  const projectedTokens = plan.reduce((sum, pick) => sum + pick.reclaimedTokens, 0);
+  const guard = manualPruneCacheGuard({
+    reclaimedTokens: projectedTokens,
+    contextTokens: effectiveTotalTokens(),
+    usableTokens: usableTokens(),
+    cacheReadTokens: previousCacheAttempt?.usage.cacheReadTokens ?? null,
+    cacheReadShare: lastCacheReadShare,
+    noiseFloorTokens: NOISE_FLOOR_TOKENS,
+  });
+  if (!guard.allow) {
+    pendingReclaimEvidence = {
+      attempted: false,
+      planned: true,
+      applied: false,
+      recovered: null,
+      revisionId: null,
+      targetCount: 0,
+      reclaimedBytes: 0,
+      reclaimedTokens: 0,
+      source: null,
+      recovery: null,
+      error: null,
+      targets: [],
+      skipped: "warm-cache-guard",
+    };
+    return { targets: 0, tokens: 0, skippedReason: guard.reason };
+  }
   return applyPruneRevision(plan as ReclaimPick[]);
 }
 
@@ -3937,13 +3956,12 @@ async function callModel(
   const mainProtocol = providerProtocol(route.provider, route.model);
   const effortRejected = effortRouteRejected(route.provider, route.model, mainProtocol);
   const mainReasoningLevels = effortRejected ? undefined : routeReasoningLevels();
-  const { effort: turnEffort, explicit: turnEffortExplicit } = activeTurnEffort(mainProtocol, mainReasoningLevels);
-  const thinking = thinkingRequestFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels);
-  const adaptiveEffort = effortRejected ? undefined : adaptiveEffortFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels);
-  const reasoningEffort = effortRejected ? undefined : reasoningEffortFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels, turnEffortExplicit);
+  const thinking = thinkingRequestFor(route.provider, route.model, effortWanted, mainProtocol, mainReasoningLevels);
+  const adaptiveEffort = effortRejected ? undefined : adaptiveEffortFor(route.provider, route.model, effortWanted, mainProtocol, mainReasoningLevels);
+  const reasoningEffort = effortRejected ? undefined : reasoningEffortFor(route.provider, route.model, effortWanted, mainProtocol, mainReasoningLevels, effortExplicit);
   const sentEffortControl = Boolean(reasoningEffort || adaptiveEffort);
   const completionsThinkingEnabled = mainProtocol === "openai-completions"
-    && thinkingEnabledFor(route.provider, route.model, turnEffort, mainProtocol, mainReasoningLevels);
+    && thinkingEnabledFor(route.provider, route.model, effortWanted, mainProtocol, mainReasoningLevels);
   const cacheIdentity = cacheIdentityForRole("main", route.provider, route.model);
   const cacheKey = cacheIdentity?.key;
   const sendCacheKey = Boolean(cacheKey) && cacheCapabilitySupported(route.provider, route.model, CACHE_CAPABILITY_FEATURE.promptCacheKey);
@@ -5085,8 +5103,6 @@ async function runPrompt(
   let pauseTurnContinuations = 0;
   let emptyTruncatedContinuations = 0;
   let runEditedSinceCheck = false;
-  let runHasEdited = false;
-  activeRunVerifiedClean = false;
   let unverifiedEditNudges = 0;
   let lastPlanText = "";
   let cacheCostCompactionAttempted = false;
@@ -5479,18 +5495,13 @@ async function runPrompt(
       const traceOutcomes = outcomes.map((outcome, index) => toolOutcomeTraceInput(uses[index]!, outcome));
       for (const traceOutcome of traceOutcomes) {
         if ((traceOutcome.toolName === "edit" || traceOutcome.toolName === "write_file") && traceOutcome.isError !== true) {
-          runHasEdited = true;
           runEditedSinceCheck = true;
-          activeRunVerifiedClean = false;
         } else if (traceOutcome.toolName === "bash") {
           if (
             traceOutcome.isError !== true &&
             (traceOutcome.exitCode === 0 || traceOutcome.exitCode === null || traceOutcome.exitCode === undefined)
           ) {
             runEditedSinceCheck = false;
-            if (runHasEdited) activeRunVerifiedClean = true;
-          } else {
-            activeRunVerifiedClean = false;
           }
         }
       }
@@ -5536,7 +5547,6 @@ async function runPrompt(
       out(`\nerror: ${taskFailure}${terminatedDiagnostics ? ` (${terminatedDiagnostics})` : ""}\n`);
     }
   } finally {
-    activeRunVerifiedClean = false;
     currentAbort = null;
   }
   if (interrupted) {
